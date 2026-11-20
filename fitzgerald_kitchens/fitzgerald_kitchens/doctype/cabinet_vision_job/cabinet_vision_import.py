@@ -4,13 +4,14 @@
 """Import a Cabinet Vision report database (exported to JSON by export_cabinet_vision.ps1) into a Cabinet Vision Job.
 
 The export holds every table of the report database, keyed by table name, with Cabinet Vision's own column
-names. From it the job gets its header, rooms, moldings and material totals; each cabinet becomes a
-Cabinet Vision Cabinet with its parts, doors, drawers / roll-outs and accessories; and every material the
-job uses becomes (or updates) a shared Cabinet Vision Material. CV works in inches: sizes are kept as CV
-had them and in mm, areas in m².
+names. Everything lands in the job's own tables: its rooms and moldings; a row per cabinet, with the
+cabinets' parts, doors, drawers / roll-outs and accessories in their own tables (each row says which
+cabinet it's from); and a row per material, which parts, doors, drawers and moldings refer to by name.
+CV works in inches: sizes are kept as CV had them and in mm, areas in m².
 
-Importing again replaces the job's rooms, cabinets and totals with the file's, so a re-exported job can be
-brought up to date. Materials keep their ERPNext Item, and cabinets that already have a BOM are kept.
+Importing again replaces those tables with the file's, so a re-exported job can be brought up to date.
+Cabinets and materials keep their ERPNext Item (and cabinets their BOM), matched on CV's IDs; a cabinet
+with a BOM that's no longer in the file is kept, with its rows.
 """
 
 import json
@@ -97,7 +98,7 @@ def _import(doc, tables: dict) -> dict:
 	job_info = (tables.get("Job Info") or [{}])[0]
 	db_info = (tables.get("DB Info") or [{}])[0]
 
-	materials = _import_materials(tables)  # {CV material ID: Cabinet Vision Material name}
+	materials = _read_materials(tables)  # {CV material ID: material row}
 
 	doc.job_name = job_info.get("Job Name") or tables.get("_database")
 	doc.job_number = job_info.get("Job Number")
@@ -121,17 +122,16 @@ def _import(doc, tables: dict) -> dict:
 	doc.set("rooms", [_room(r) for r in rooms])
 	doc.set("moldings", [_molding(m, room_names, materials) for m in tables.get("Molding") or []])
 
-	cabinets, parts_by_cabinet = _build_cabinets(doc.name, tables, room_names, materials)
-	kept_with_bom = _save_cabinets(doc.name, cabinets)
+	cabinets, parts_by_cabinet = _build_cabinets(tables, room_names, materials)
+	kept_with_bom = _set_cabinets(doc, cabinets)
 
-	doc.set("cabinets", [_job_cabinet(doc.name, c) for c in cabinets])
-	doc.set("materials", _job_materials(tables, parts_by_cabinet, materials))
+	doc.set("materials", _job_materials(doc, tables, parts_by_cabinet, materials))
 	doc.cabinet_count = len(cabinets)
 	doc.part_count = sum(len(c["parts"]) for c in cabinets)
 	doc.import_status = "Imported"
 	doc.imported_on = now_datetime()
 
-	unlinked = sum(1 for c in cabinets for p in c["parts"] if p["cv_material_id"] and not p["material"])
+	unlinked = sum(1 for c in cabinets for p in c["parts"] if p["cv_material_id"] not in (None, *materials))
 	by_others = sum(1 for c in cabinets if c["by_others"])
 	summary = [
 		_("{0} room(s), {1} cabinet(s), {2} part(s), {3} material(s) from {4}.").format(
@@ -170,8 +170,8 @@ def _used_material_ids(tables: dict) -> set:
 	return {i for i in ids if i > 0}
 
 
-def _import_materials(tables: dict) -> dict:
-	"""Create or update a Cabinet Vision Material for each material the job uses. {CV ID: record name}"""
+def _read_materials(tables: dict) -> dict:
+	"""Every material the job uses, from the export's material library. {CV ID: material row}"""
 	used = _used_material_ids(tables)
 	library = {cint(m.get("ID")): m for m in tables.get("CxMaterial") or [] if cint(m.get("ID")) in used}
 	thickness = {cint(b.get("MaterialID")): flt(b.get("Thickness")) for b in tables.get("CxMaterialExtraBoardInfo") or []}
@@ -179,95 +179,85 @@ def _import_materials(tables: dict) -> dict:
 
 	out = {}
 	for cv_id, m in library.items():
-		name = (m.get("Name") or "").strip() or _("CV material {0}").format(cv_id)
-		guid = (m.get("rGUID") or "").strip() or None
-		existing = (guid and frappe.db.get_value("Cabinet Vision Material", {"cv_guid": guid})) or frappe.db.get_value(
-			"Cabinet Vision Material", {"material_name": name, "cv_material_id": cv_id}
-		)
-		mat = frappe.get_doc("Cabinet Vision Material", existing) if existing else frappe.new_doc("Cabinet Vision Material")
 		size = sizes.get(cv_id) or {}
 		type_id = cint(m.get("MaterialTypeID"))
-		mat.update(
-			{
-				"material_name": name,
-				"description": m.get("Description"),
-				"material_type": MATERIAL_TYPES.get(type_id, "Other"),
-				"unit_of_issue": UNITS_OF_ISSUE.get(cint(m.get("UnitOfIssueID"))),
-				"cv_material_id": cv_id,
-				"cv_material_type_id": type_id,
-				"cv_guid": guid,
-				"thickness_mm": thickness.get(cv_id) or flt(size.get("Thickness")),
-				"sheet_width_mm": flt(size.get("Width")),
-				"sheet_length_mm": flt(size.get("Length")),
-				"cv_default_cost": flt(m.get("DefaultCost")),
-				"waste_pct": flt(m.get("Waste")),
-			}
-		)
-		mat.flags.ignore_permissions = True  # the job's write permission was checked; materials are shared
-		mat.save()
-		out[cv_id] = mat.name
+		out[cv_id] = {
+			"material_name": (m.get("Name") or "").strip() or _("CV material {0}").format(cv_id),
+			"description": m.get("Description"),
+			"material_type": MATERIAL_TYPES.get(type_id, "Other"),
+			"unit_of_issue": UNITS_OF_ISSUE.get(cint(m.get("UnitOfIssueID"))),
+			"cv_material_id": cv_id,
+			"cv_material_type_id": type_id,
+			"cv_guid": (m.get("rGUID") or "").strip() or None,
+			"thickness_mm": thickness.get(cv_id) or flt(size.get("Thickness")),
+			"sheet_width_mm": flt(size.get("Width")),
+			"sheet_length_mm": flt(size.get("Length")),
+			"cv_default_cost": flt(m.get("DefaultCost")),
+			"waste_pct": flt(m.get("Waste")),
+		}
 	return out
 
 
-def _material_info(names: set) -> dict:
-	if not names:
-		return {}
-	return {
-		m.name: m
-		for m in frappe.get_all(
-			"Cabinet Vision Material",
-			filters={"name": ["in", list(names)]},
-			fields=["name", "material_type", "waste_pct", "cv_material_id"],
-		)
-	}
+def _material_name(materials: dict, cv_id) -> str | None:
+	m = materials.get(cint(cv_id))
+	return m["material_name"] if m else None
 
 
-def _job_materials(tables: dict, parts_by_cabinet: dict, materials: dict) -> list[dict]:
-	"""The job's take-off per material: parts, sheet area, banding / molding length, hardware count."""
-	info = _material_info(set(materials.values()))
+def _job_materials(doc, tables: dict, parts_by_cabinet: dict, materials: dict) -> list[dict]:
+	"""The job's materials with their take-off: parts, sheet area, banding / molding length, hardware count.
+
+	The ERPNext Item set on a material is carried over from the job's previous import (matched on CV's GUID,
+	else on CV ID and name)."""
+	items = {}
+	for row in doc.get("materials") or []:
+		if row.item:
+			if row.cv_guid:
+				items.setdefault(("guid", row.cv_guid), row.item)
+			items.setdefault(("id", cint(row.cv_material_id), row.material_name), row.item)
+
 	overrides = {cint(o.get("MatID")): flt(o.get("Waste")) for o in tables.get("MaterialOverride") or []}
 	totals = defaultdict(lambda: {"part_count": 0, "area_m2": 0.0, "length_m": 0.0, "qty": 0.0})
 
 	for parts in parts_by_cabinet.values():
 		for p in parts:
-			if not p["material"]:
+			cv_id = p["cv_material_id"]
+			if cv_id not in materials:
 				continue
-			t = totals[p["material"]]
+			t = totals[cv_id]
 			t["part_count"] += 1
 			if p["is_hardware"]:
 				t["qty"] += 1
-			elif info[p["material"]].material_type == "Edge Banding":
+			elif materials[cv_id]["material_type"] == "Edge Banding":
 				t["length_m"] += p["length_mm"] / 1000
 			else:
 				t["area_m2"] += p["area_m2"]
 	for m in tables.get("Molding") or []:
-		name = materials.get(cint(m.get("Material ID")))
-		if name:
-			totals[name]["length_m"] += flt(m.get("Lineal Total")) * MM_PER_INCH / 1000
+		cv_id = cint(m.get("Material ID"))
+		if cv_id in materials:
+			totals[cv_id]["length_m"] += flt(m.get("Lineal Total")) * MM_PER_INCH / 1000
 
 	rows = []
-	for name, t in totals.items():
-		mat = info[name]
-		cv_id = cint(mat.cv_material_id)
+	for cv_id, mat in materials.items():
+		t = totals[cv_id]
 		rows.append(
 			{
-				"material": name,
+				**mat,
+				"item": items.get(("guid", mat["cv_guid"])) or items.get(("id", cv_id, mat["material_name"])),
 				"part_count": t["part_count"],
 				"area_m2": round(t["area_m2"], 4),
 				"length_m": round(t["length_m"], 3),
 				"qty": t["qty"],
-				"waste_pct": overrides[cv_id] if cv_id in overrides else flt(mat.waste_pct),
+				"waste_pct": overrides.get(cv_id, mat["waste_pct"]),
 			}
 		)
-	rows.sort(key=lambda r: (-r["area_m2"], -r["length_m"], -r["qty"]))
+	rows.sort(key=lambda r: (-r["area_m2"], -r["length_m"], -r["qty"], r["material_name"]))
 	return rows
 
 
 # ----------------------------------------------------------------------------------------- cabinets
 
 
-def _build_cabinets(job: str, tables: dict, room_names: dict, materials: dict):
-	info = _material_info(set(materials.values()))
+def _build_cabinets(tables: dict, room_names: dict, materials: dict):
 	by_cabinet = defaultdict(lambda: defaultdict(list))
 	for p in tables.get("Parts") or []:
 		by_cabinet[cint(p.get("Cabinet ID"))]["parts"].append(p)
@@ -286,11 +276,10 @@ def _build_cabinets(job: str, tables: dict, room_names: dict, materials: dict):
 		cv_id = cint(c.get("Cabinet ID"))
 		children = by_cabinet.get(cv_id, {})
 		name, description = (c.get("Cabinet Name") or "").strip(), (c.get("Description") or "").strip()
-		parts = [_part(p, materials, info) for p in children.get("parts", [])]
+		parts = [_part(p, materials) for p in children.get("parts", [])]
 		parts_by_cabinet[cv_id] = parts
 		cabinets.append(
 			{
-				"job": job,
 				"cv_cabinet_id": cv_id,
 				"cabinet_name": name,
 				"description": description,
@@ -324,47 +313,44 @@ def _build_cabinets(job: str, tables: dict, room_names: dict, materials: dict):
 	return cabinets, parts_by_cabinet
 
 
-def _save_cabinets(job: str, cabinets: list[dict]) -> list[str]:
-	"""Upsert the cabinets; delete the job's cabinets that aren't in the file, unless they have a BOM."""
-	keep = set()
-	for data in cabinets:
-		name = f"{job}-{data['cv_cabinet_id']}"
-		if frappe.db.exists("Cabinet Vision Cabinet", name):
-			cab = frappe.get_doc("Cabinet Vision Cabinet", name)
-			for table in ("parts", "doors", "drawers", "accessories"):
-				cab.set(table, [])
-		else:
-			cab = frappe.new_doc("Cabinet Vision Cabinet")
-		cab.update(data)
-		cab.flags.ignore_permissions = True  # the job's write permission was checked
-		cab.save()
-		keep.add(cab.name)
+CABINET_TABLES = ("parts", "doors", "drawers", "accessories")
+
+
+def _set_cabinets(doc, cabinets: list[dict]) -> list[str]:
+	"""Replace the job's cabinet rows and their parts / doors / drawers / accessories with the file's.
+
+	A cabinet keeps its Item and BOM (matched on CV's cabinet ID). One that's no longer in the file but has a
+	BOM is kept, rows and all. Returns the names of those kept cabinets."""
+	old = {cint(c.cv_cabinet_id): c for c in doc.get("cabinets") or []}
+	old_rows = {t: [r.as_dict(no_default_fields=True) for r in doc.get(t) or []] for t in CABINET_TABLES}
+	in_file = {c["cv_cabinet_id"] for c in cabinets}
+
+	out = {"cabinets": [], **{t: [] for t in CABINET_TABLES}}
+	for c in cabinets:
+		previous = old.get(c["cv_cabinet_id"])
+		out["cabinets"].append(
+			{
+				**{k: v for k, v in c.items() if k not in CABINET_TABLES},
+				"item": previous.item if previous else None,
+				"bom": previous.bom if previous else None,
+			}
+		)
+		mark = {"cv_cabinet_id": c["cv_cabinet_id"], "cabinet_name": c["cabinet_name"]}
+		for table in CABINET_TABLES:
+			out[table] += [{**row, **mark} for row in c[table]]
 
 	kept_with_bom = []
-	for old in frappe.get_all("Cabinet Vision Cabinet", filters={"job": job}, fields=["name", "bom"]):
-		if old.name in keep:
+	for cv_id, previous in old.items():
+		if cv_id in in_file or not previous.bom:
 			continue
-		if old.bom:
-			kept_with_bom.append(old.name)
-		else:
-			frappe.delete_doc("Cabinet Vision Cabinet", old.name, ignore_permissions=True)
+		kept_with_bom.append(previous.cabinet_name or str(cv_id))
+		out["cabinets"].append(previous.as_dict(no_default_fields=True))
+		for table in CABINET_TABLES:
+			out[table] += [r for r in old_rows[table] if cint(r.get("cv_cabinet_id")) == cv_id]
+
+	for table, rows in out.items():
+		doc.set(table, rows)
 	return kept_with_bom
-
-
-def _job_cabinet(job: str, c: dict) -> dict:
-	"""The job's overview row for a cabinet, linking to its full record."""
-	return {
-		"cabinet": f"{job}-{c['cv_cabinet_id']}",
-		"cabinet_name": c["cabinet_name"],
-		"cabinet_type": c["cabinet_type"],
-		"category": c["category"],
-		"width_mm": c["width_mm"],
-		"height_mm": c["height_mm"],
-		"depth_mm": c["depth_mm"],
-		"part_count": c["part_count"],
-		"room": c["room"],
-		"by_others": c["by_others"],
-	}
 
 
 def _category(name: str, description: str) -> str:
@@ -392,10 +378,10 @@ def _size(row: dict, *keys: str) -> dict:
 	return out
 
 
-def _part(p: dict, materials: dict, info: dict) -> dict:
+def _part(p: dict, materials: dict) -> dict:
 	cv_material_id = cint(p.get("Material ID"))
-	material = materials.get(cv_material_id)
-	material_type = info[material].material_type if material else None
+	material = _material_name(materials, cv_material_id)
+	material_type = materials[cv_material_id]["material_type"] if material else None
 	area_in2 = flt(p.get("Area")) or flt(p.get("Width")) * flt(p.get("Length"))
 	return {
 		"description": p.get("Description"),
@@ -432,7 +418,7 @@ def _door(d: dict, materials: dict) -> dict:
 		"panel_detail": d.get("Raised Panel Detail"),
 		"pulls": cint(d.get("Pulls")),
 		"hinges": cint(d.get("Hinges")),
-		"hinge_material": materials.get(cint(d.get("HingeMatID"))),
+		"hinge_material": _material_name(materials, d.get("HingeMatID")),
 		"end_panel": 1 if cint(d.get("EndPanel")) else 0,
 		"cv_door_id": cint(d.get("Door ID")),
 	}
@@ -444,7 +430,7 @@ def _drawer(kind: str, d: dict, materials: dict) -> dict:
 		"drawer_name": d.get("Drawer Name") or d.get("Rollout Name"),
 		**_size(d, "Width", "Height", "Depth"),
 		"material_schedule": d.get("MaterialSchedule"),
-		"guide_material": materials.get(cint(d.get("GuideMaterialID"))),
+		"guide_material": _material_name(materials, d.get("GuideMaterialID")),
 		"guide_location": d.get("Guide Location"),
 		"cv_drawer_id": cint(d.get("Drawer ID") or d.get("Rollout ID")),
 	}
@@ -500,7 +486,7 @@ def _molding(m: dict, room_names: dict, materials: dict) -> dict:
 	return {
 		"room": room_names.get(cint(m.get("Room ID"))),
 		"style": m.get("Style"),
-		"material": materials.get(cint(m.get("Material ID"))),
+		"material": _material_name(materials, m.get("Material ID")),
 		"lineal_in": round(lineal_in, 4),
 		"lineal_m": round(lineal_in * MM_PER_INCH / 1000, 3),
 		"miters": cint(m.get("Miter")),

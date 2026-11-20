@@ -38,6 +38,12 @@
   "moldings",
   "cabinets_tab",
   "cabinets",
+  "parts_tab",
+  "parts",
+  "fronts_tab",
+  "doors",
+  "drawers",
+  "accessories",
   "materials_tab",
   "materials"
  ],
@@ -237,10 +243,49 @@
    "label": "Cabinets"
   },
   {
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1,
    "fieldname": "cabinets",
    "fieldtype": "Table",
    "label": "Cabinets",
-   "options": "Cabinet Vision Job Cabinet",
+   "options": "Cabinet Vision Job Cabinet"
+  },
+  {
+   "fieldname": "parts_tab",
+   "fieldtype": "Tab Break",
+   "label": "Parts"
+  },
+  {
+   "fieldname": "parts",
+   "fieldtype": "Table",
+   "label": "Parts",
+   "options": "Cabinet Vision Part",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fronts_tab",
+   "fieldtype": "Tab Break",
+   "label": "Doors & Drawers"
+  },
+  {
+   "fieldname": "doors",
+   "fieldtype": "Table",
+   "label": "Doors & Drawer Fronts",
+   "options": "Cabinet Vision Door",
+   "read_only": 1
+  },
+  {
+   "fieldname": "drawers",
+   "fieldtype": "Table",
+   "label": "Drawers & Roll-outs",
+   "options": "Cabinet Vision Drawer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "accessories",
+   "fieldtype": "Table",
+   "label": "Accessories",
+   "options": "Cabinet Vision Accessory",
    "read_only": 1
   },
   {
@@ -249,22 +294,17 @@
    "label": "Materials"
   },
   {
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1,
    "fieldname": "materials",
    "fieldtype": "Table",
    "label": "Materials",
-   "options": "Cabinet Vision Job Material",
-   "read_only": 1
+   "options": "Cabinet Vision Job Material"
   }
  ],
  "grid_page_length": 50,
- "links": [
-  {
-   "group": "Cabinet Vision",
-   "link_doctype": "Cabinet Vision Cabinet",
-   "link_fieldname": "job"
-  }
- ],
- "modified": "2026-11-11 07:13:06.409178",
+ "links": [],
+ "modified": "2026-11-20 13:09:30.482449",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Cabinet Vision Job",

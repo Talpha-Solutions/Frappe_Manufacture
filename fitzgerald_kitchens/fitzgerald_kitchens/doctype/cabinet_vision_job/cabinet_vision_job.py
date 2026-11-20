@@ -16,13 +16,11 @@ class CabinetVisionJob(Document):
 			self.job_name = _("New Cabinet Vision Job")
 
 	def on_trash(self):
-		with_bom = frappe.get_all("Cabinet Vision Cabinet", filters={"job": self.name, "bom": ["is", "set"]}, pluck="name")
+		with_bom = [c.cabinet_name or str(c.cv_cabinet_id) for c in self.cabinets if c.bom]
 		if with_bom:
 			frappe.throw(
 				_("Cabinets {0} have BOMs made from them, so this job can't be deleted.").format(", ".join(with_bom))
 			)
-		for name in frappe.get_all("Cabinet Vision Cabinet", filters={"job": self.name}, pluck="name"):
-			frappe.delete_doc("Cabinet Vision Cabinet", name, ignore_permissions=True)
 
 
 @frappe.whitelist()

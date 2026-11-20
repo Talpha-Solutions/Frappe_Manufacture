@@ -22,6 +22,9 @@ frappe.treeview_settings["Cabinet Vision Job"] = {
 				setTimeout(() => {
 					const view = frappe.views.trees["Cabinet Vision Job"];
 					if (!view) return;
+					// on a first visit the filter's default is the raw route option ("CVJ-…" in quotes,
+					// see cv_take_route_job); onload sets the decoded job straight after, so skip this one
+					if (String(view.args.job || "").startsWith('"')) return;
 					if (view.args.job) cv_show_detail(view, view.args.job);
 					else cv_panel_message(view, __("Pick a job to browse."));
 				}, 0),
@@ -55,11 +58,6 @@ frappe.treeview_settings["Cabinet Vision Job"] = {
 
 	toolbar: [
 		{
-			label: __("Open Cabinet"),
-			condition: (node) => !!node.data.cabinet,
-			click: (node) => frappe.set_route("Form", "Cabinet Vision Cabinet", node.data.cabinet),
-		},
-		{
 			label: __("Open Job"),
 			condition: (node) => node.is_root && node.data.value !== "Cabinet Vision Job",
 			click: (node) => frappe.set_route("Form", "Cabinet Vision Job", node.data.value),
@@ -80,9 +78,8 @@ frappe.treeview_settings["Cabinet Vision Job"] = {
 			if (view.args.job) frappe.set_route("Form", "Cabinet Vision Job", view.args.job);
 		});
 
-		// the job to open: from the route (View in Browser on a job), else the latest imported one
-		const from_route = frappe.route_options && frappe.route_options.job;
-		if (from_route) delete frappe.route_options.job;
+		// the job to open: from the route (View → Browser on a job), else the latest imported one
+		const from_route = cv_take_route_job();
 		const pick = from_route
 			? Promise.resolve(from_route)
 			: frappe.db
@@ -116,6 +113,39 @@ frappe.treeview_settings["Cabinet Vision Job"] = {
 		cv_show_detail(view, node.is_root ? view.args.job : node.data.value);
 	},
 };
+
+// Frappe keeps the tree page once it's built and only re-shows it, so onload doesn't run again when
+// View → Browser is used on another job. Pick up the job from the route each time the page is shown.
+if (!frappe.cv_browser_route_hooked) {
+	frappe.cv_browser_route_hooked = true;
+	frappe.router.on("change", () => {
+		const route = frappe.get_route();
+		if (route[0] !== "Tree" || route[1] !== "Cabinet Vision Job") return;
+		const view = frappe.views.trees["Cabinet Vision Job"];
+		if (!view || !view.page || !view.page.fields_dict.job) return; // first visit: onload handles it
+		const job = cv_take_route_job();
+		if (!job) return;
+		// setting the filter rebuilds the tree (TreeView's filter change) and refreshes the panel (our onchange)
+		if (view.args.job !== job) view.page.fields_dict.job.set_value(job);
+	});
+}
+
+// The job passed in frappe.route_options (and removes it, so it isn't applied twice). set_route puts
+// route options in the URL as JSON and the router reads them back as text, so the value arrives
+// wrapped in quotes ("CVJ-2026-0001") and has to be decoded, as the list view does.
+function cv_take_route_job() {
+	let job = frappe.route_options && frappe.route_options.job;
+	if (!job) return null;
+	delete frappe.route_options.job;
+	if (typeof job === "string") {
+		try {
+			job = JSON.parse(job);
+		} catch (e) {
+			// plain text, e.g. ?job=CVJ-2026-0001 typed into the URL
+		}
+	}
+	return typeof job === "string" ? job : null;
+}
 
 // ------------------------------------------------------------------------------------- panel
 
@@ -193,7 +223,7 @@ function cv_takeoff(rows) {
 		<tbody>${rows
 			.map(
 				(r) => `<tr>
-					<td>${r.material ? cv_link("Cabinet Vision Material", r.material, r.material_name) : cv_esc(r.material_name)}</td>
+					<td>${cv_esc(r.material_name)}</td>
 					<td class="text-muted">${cv_esc(r.material_type)}</td>
 					<td class="text-right">${cv_esc(r.part_count)}</td>
 					<td class="text-right">${cv_quantity(r)}</td>
@@ -209,7 +239,7 @@ function cv_cabinet_table(cabinets) {
 		<tbody>${cabinets
 			.map(
 				(c) => `<tr class="${c.by_others ? "text-muted" : ""}">
-					<td>${cv_link("Cabinet Vision Cabinet", c.name, c.cabinet_name)}${c.by_others ? ` <small>(${__("by others")})</small>` : ""}</td>
+					<td>${cv_esc(c.cabinet_name)}${c.by_others ? ` <small>(${__("by others")})</small>` : ""}</td>
 					<td>${cv_esc(c.size)}</td>
 					<td class="text-right">${cv_esc(c.part_count)}</td>
 				</tr>`
@@ -252,7 +282,7 @@ function cv_render_cabinet(d) {
 				.join("")}</tbody></table>`
 		: "";
 	return (
-		cv_header(d, cv_open_button("Cabinet Vision Cabinet", d.name, __("Open Cabinet"))) +
+		cv_header(d) +
 		cv_cards(d.cards) +
 		cv_specs(d.specs) +
 		cv_section(__("Material take-off"), cv_takeoff(d.takeoff)) +
@@ -274,7 +304,7 @@ function cv_render_part_material(d) {
 				</tr>`
 			)
 			.join("")}</tbody></table>`;
-	const links = d.material ? cv_open_button("Cabinet Vision Material", d.material, __("Open Material")) : "";
+	const links = d.job ? cv_open_button("Cabinet Vision Job", d.job, __("Open Job")) : "";
 	const item = d.material
 		? `<div class="small text-muted cv-item">${__("ERPNext Item")}: ${d.item ? cv_link("Item", d.item) : __("not mapped yet")}</div>`
 		: "";
@@ -282,8 +312,7 @@ function cv_render_part_material(d) {
 }
 
 function cv_render_row(d) {
-	const links = d.cabinet ? cv_open_button("Cabinet Vision Cabinet", d.cabinet, __("Open Cabinet")) : "";
-	return cv_header(d, links) + cv_specs(d.specs);
+	return cv_header(d) + cv_specs(d.specs);
 }
 
 // ------------------------------------------------------------------------------------- styles

@@ -71,7 +71,7 @@
    "reqd": 1
   },
   {
-   "description": "Houses / apartments on the site. One unit can take several pre production manifests (kitchen, robe, utility…)",
+   "description": "Houses / apartments on the site. One unit can take several pre production manifests (kitchen, robe, utility\u2026)",
    "fieldname": "number_of_units",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -83,7 +83,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Lead",
+   "default": "Customer",
    "description": "A Lead until we've won work from them, then a Customer",
    "fieldname": "party_type",
    "fieldtype": "Link",
@@ -326,7 +326,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-08 12:58:57.483073",
+ "modified": "2026-11-16 02:09:44.791902",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

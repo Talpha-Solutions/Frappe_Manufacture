@@ -9,12 +9,6 @@ frappe.ui.form.on("Cabinet Vision Job", {
 			window.open(`/api/method/${CV_JOB_METHOD}.download_export_script`);
 		}, __("Cabinet Vision"));
 
-		if (!frm.is_new()) {
-			frm.add_custom_button(__("Cabinets"), () => {
-				frappe.set_route("List", "Cabinet Vision Cabinet", { job: frm.doc.name });
-			}, __("View"));
-		}
-
 		if (frm.doc.import_status === "Imported") {
 			frm.add_custom_button(__("Browser"), () => {
 				frappe.route_options = { job: frm.doc.name };

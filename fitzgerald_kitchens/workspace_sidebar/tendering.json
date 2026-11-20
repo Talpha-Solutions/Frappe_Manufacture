@@ -148,42 +148,6 @@
    "type": "Link"
   },
   {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Browser",
-   "link_type": "URL",
-   "show_arrow": 0,
-   "type": "Link",
-   "url": "/app/cabinet-vision-job/view/tree"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Cabinets",
-   "link_to": "Cabinet Vision Cabinet",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Materials",
-   "link_to": "Cabinet Vision Material",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
    "child": 0,
    "collapsible": 1,
    "icon": "file-chart-column",
@@ -290,7 +254,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-11 07:27:31.234216",
+ "modified": "2026-11-20 13:10:58.473989",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
