@@ -303,8 +303,14 @@
   }
  ],
  "grid_page_length": 50,
- "links": [],
- "modified": "2026-11-20 13:09:30.482449",
+ "links": [
+  {
+   "group": "Tendering",
+   "link_doctype": "Pre Production Manifest",
+   "link_fieldname": "cabinet_vision_job"
+  }
+ ],
+ "modified": "2026-11-20 13:24:36.624544",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Cabinet Vision Job",

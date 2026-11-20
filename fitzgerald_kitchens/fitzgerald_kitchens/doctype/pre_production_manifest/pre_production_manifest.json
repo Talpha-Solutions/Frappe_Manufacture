@@ -14,6 +14,7 @@
   "column_break_details",
   "template",
   "project_type",
+  "cabinet_vision_job",
   "naming_series",
   "section_break_builder",
   "configuration_builder",
@@ -87,6 +88,14 @@
    "label": "Project Type",
    "options": "Project Type",
    "reqd": 1
+  },
+  {
+   "description": "The Cabinet Vision drawing of this unit type",
+   "fieldname": "cabinet_vision_job",
+   "fieldtype": "Link",
+   "label": "Cabinet Vision Job",
+   "options": "Cabinet Vision Job",
+   "search_index": 1
   },
   {
    "default": "KC-.YYYY.-.#####",
@@ -178,7 +187,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-13 04:37:00.171136",
+ "modified": "2026-11-20 13:24:36.624544",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Manifest",

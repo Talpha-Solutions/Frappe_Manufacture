@@ -10,6 +10,12 @@ frappe.ui.form.on("Pre Production Manifest", {
 			query: "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest_template.pre_production_manifest_template.template_query",
 			filters: { tender: frm.doc.pre_production_plan || "" },
 		}));
+		// Cabinet Vision jobs for this manifest's plan, or not given a plan yet
+		frm.set_query("cabinet_vision_job", () => ({
+			filters: frm.doc.pre_production_plan
+				? [["pre_production_plan", "in", [frm.doc.pre_production_plan, ""]]]
+				: [],
+		}));
 	},
 	async refresh(frm) {
 		// "Create a new Pre Production Manifest Template" from the Template field starts it for the

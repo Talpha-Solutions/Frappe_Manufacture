@@ -38,7 +38,20 @@ class PreProductionManifest(Document):
 		if not self.template:
 			frappe.throw(_("Template is required."))
 		validate_template_party(self.template, *tender_party(self.pre_production_plan))
+		self.validate_cabinet_vision_job()
 		self.calculate_costs()
+
+	def validate_cabinet_vision_job(self):
+		"""The Cabinet Vision job must be drawn for this manifest's plan (or not be given a plan yet)."""
+		if not self.cabinet_vision_job:
+			return
+		job_plan = frappe.db.get_value("Cabinet Vision Job", self.cabinet_vision_job, "pre_production_plan")
+		if job_plan and job_plan != self.pre_production_plan:
+			frappe.throw(
+				_("Cabinet Vision Job {0} is for Pre Production Plan {1}, not this manifest's plan.").format(
+					frappe.bold(self.cabinet_vision_job), frappe.bold(job_plan)
+				)
+			)
 
 	def calculate_costs(self):
 		"""Cost every row and charge, and work out the totals and tender price."""
@@ -59,6 +72,13 @@ class PreProductionManifest(Document):
 		update_tender_totals(self.pre_production_plan)
 		if previous and previous.pre_production_plan and previous.pre_production_plan != self.pre_production_plan:
 			update_tender_totals(previous.pre_production_plan)
+
+		# a Cabinet Vision job without a plan takes this manifest's
+		if self.cabinet_vision_job and self.pre_production_plan:
+			if not frappe.db.get_value("Cabinet Vision Job", self.cabinet_vision_job, "pre_production_plan"):
+				frappe.db.set_value(
+					"Cabinet Vision Job", self.cabinet_vision_job, "pre_production_plan", self.pre_production_plan
+				)
 
 	def after_delete(self):
 		update_tender_totals(self.pre_production_plan)
