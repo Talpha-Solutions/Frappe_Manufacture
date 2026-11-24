@@ -92,17 +92,32 @@ def _rows(doctype: str, job: str, cabinet, fields=None) -> list:
 	)
 
 
-def _job_materials(job: str) -> dict:
-	"""The job's Materials table by material name (what parts, doors, drawers and moldings refer to)."""
-	return {
-		m.material_name: m
-		for m in frappe.get_all(
-			"Cabinet Vision Job Material",
-			filters={"parent": job, "parenttype": JOB},
-			fields=["material_name", "material_type", "unit_of_issue", "item"],
-			order_by="idx",
-		)
-	}
+MATERIAL_FIELDS = ["room", "material_name", "material_type", "unit_of_issue", "item", "part_count", "area_m2",
+                   "length_m", "net_qty", "qty"]
+
+
+def _material_rows(job: str, room: str | None = None) -> list:
+	"""The job's material rows, or one room's (NO_ROOM: the rows with no room)."""
+	filters = {"parent": job, "parenttype": JOB}
+	if room == NO_ROOM:
+		filters["room"] = ["is", "not set"]
+	elif room:
+		filters["room"] = room
+	return frappe.get_all("Cabinet Vision Job Material", filters=filters, fields=MATERIAL_FIELDS, order_by="idx")
+
+
+def _job_materials(job: str, room: str | None) -> dict:
+	"""The job's material rows by material name (what parts, doors, drawers and moldings refer to), for a
+	room: its own row where it has one, else the material's row with no room."""
+	out = {}
+	for m in _material_rows(job):
+		if (m.room or None) == (room or None) or (not m.room and m.material_name not in out):
+			out[m.material_name] = m
+	return out
+
+
+def _takeoff_row(m) -> dict:
+	return {k: m.get(k) for k in MATERIAL_FIELDS}
 
 
 def _size(row) -> str:
@@ -323,17 +338,7 @@ def _job_detail(job: str) -> dict:
 			{"label": _("Materials"), "value": len(doc.materials)},
 		],
 		"groups": [{"label": _(GROUP_LABELS[g]), "value": groups[g]} for g in GROUPS if groups.get(g)],
-		"takeoff": [
-			{
-				"material_name": m.material_name,
-				"material_type": m.material_type,
-				"part_count": m.part_count,
-				"area_m2": m.area_m2,
-				"length_m": m.length_m,
-				"qty": m.qty,
-			}
-			for m in doc.materials
-		],
+		"takeoff": [_takeoff_row(m) for m in doc.materials],
 		"moldings": [{"style": m.style, "length_m": m.lineal_m, "miters": m.miters} for m in doc.moldings],
 	}
 
@@ -362,6 +367,7 @@ def _room_detail(job: str, room: str) -> dict:
 		"subtitle": _("{0} cabinets").format(len(cabinets)),
 		"specs": [{"label": k, "value": v} for k, v in specs if v and v != "None"],
 		"cabinets": [_cabinet_row(c) for c in cabinets],
+		"takeoff": [_takeoff_row(m) for m in _material_rows(job, room)],
 	}
 
 
@@ -384,8 +390,9 @@ def _cabinet_row(c) -> dict:
 	}
 
 
-def _takeoff(job: str, parts) -> list[dict]:
-	mats = _job_materials(job)
+def _takeoff(job: str, room: str | None, parts) -> list[dict]:
+	"""A cabinet's take-off from its parts, with each material's type and Item for the cabinet's room."""
+	mats = _job_materials(job, room)
 	totals = defaultdict(lambda: {"part_count": 0, "area_m2": 0.0, "length_m": 0.0, "qty": 0})
 	for p in parts:
 		t = totals[p.material or ""]
@@ -404,6 +411,7 @@ def _takeoff(job: str, parts) -> list[dict]:
 			{
 				"material_name": material or _(NO_MATERIAL),
 				"material_type": m.material_type if m else "",
+				"item": m.item if m else None,
 				"part_count": t["part_count"],
 				"area_m2": round(t["area_m2"], 3),
 				"length_m": round(t["length_m"], 2),
@@ -447,22 +455,23 @@ def _cabinet_detail(job: str, cabinet) -> dict:
 		],
 		"drawers": [{"kind": d.kind, "name": d.drawer_name, "size": _size(d)} for d in drawers],
 		"accessories": [{"name": a.accessory, "qty": a.qty} for a in accessories],
-		"takeoff": _takeoff(job, parts),
+		"takeoff": _takeoff(job, cab.room, parts),
 	}
 
 
 def _part_material_detail(job: str, cabinet, material: str) -> dict:
 	material = "" if material == "-" else material
 	parts = [p for p in _cabinet_parts(job, cabinet) if (p.material or "") == material]
-	m = _job_materials(job).get(material)
+	cab = _cabinet(job, cabinet)
+	m = _job_materials(job, cab.room).get(material)
 	return {
 		"kind": "part_material",
 		"title": material or _(NO_MATERIAL),
-		"subtitle": " · ".join(x for x in (m.material_type if m else None, _cabinet(job, cabinet).cabinet_name) if x),
+		"subtitle": " · ".join(x for x in (m.material_type if m else None, cab.cabinet_name, cab.room) if x),
 		"job": job,
 		"material": material,
 		"item": m.item if m else None,
-		"takeoff": _takeoff(job, parts),
+		"takeoff": _takeoff(job, cab.room, parts),
 		"parts": [
 			{"description": p.description, "w": flt(p.width_mm), "l": flt(p.length_mm), "area_m2": flt(p.area_m2),
 			 "edge_band": p.edge_band, "is_hardware": p.is_hardware}

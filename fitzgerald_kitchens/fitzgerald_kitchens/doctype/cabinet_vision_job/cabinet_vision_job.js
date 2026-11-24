@@ -21,9 +21,9 @@ frappe.ui.form.on("Cabinet Vision Job", {
 			frm.add_custom_button(label, () => import_export(frm)).addClass("btn-primary");
 		}
 
-		if (frm.is_new() || !frm.doc.export_file) {
+		if ((frm.is_new() || !frm.doc.export_file) && frm.doc.import_status !== "Imported") {
 			frm.set_intro(
-				__("Run the export script (Cabinet Vision → Download Export Script) on the restored report database, attach the JSON file it makes to Export File, save, then click Import."),
+				__("Attach one of these to Export File, save, then click Import: the JSON file the export script makes from the restored report database (Cabinet Vision → Download Export Script), for cabinets, parts and materials; or Cabinet Vision's Material Summary saved as .xlsx, for rooms and materials only."),
 				"blue"
 			);
 		} else if (frm.doc.import_status === "Failed") {
@@ -54,7 +54,7 @@ function import_export(frm) {
 
 	if (frm.doc.import_status === "Imported") {
 		frappe.confirm(
-			__("Replace this job's rooms, cabinets and parts with the ones in the attached file? Cabinets with a BOM are kept."),
+			__("Replace this job's rooms, cabinets, parts and materials with the ones in the attached file? Cabinets with a BOM and the Items set on materials are kept."),
 			run
 		);
 	} else {

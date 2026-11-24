@@ -208,7 +208,19 @@ function cv_open_button(doctype, name, label) {
 	return `<a class="btn btn-default btn-xs" href="/app/${frappe.router.slug(doctype)}/${encodeURIComponent(name)}">${cv_esc(label)}</a>`;
 }
 
+// CV's units of issue, as shown next to a quantity
+const CV_UNITS = { Each: __("pcs"), Pair: __("pairs"), Sheet: __("sheets"), M: "m", "Per M": "m", "Sq M": "m²", "SQ M": "m²" };
+
+function cv_qty(v, unit) {
+	return `${cv_num(v, Number.isInteger(flt(v)) ? 0 : 2)} ${CV_UNITS[unit] || unit || ""}`.trim();
+}
+
 function cv_quantity(r) {
+	// from a Material Summary: CV's quantity before and after waste, in its unit of issue
+	if (flt(r.net_qty)) {
+		if (flt(r.qty) <= flt(r.net_qty)) return cv_qty(r.qty, r.unit_of_issue);
+		return `${cv_qty(r.net_qty, r.unit_of_issue)} · ${cv_qty(r.qty, r.unit_of_issue)} ${__("incl. waste")}`;
+	}
 	const out = [];
 	if (flt(r.area_m2)) out.push(`${cv_num(r.area_m2, 3)} m²`);
 	if (flt(r.length_m)) out.push(`${cv_num(r.length_m, 2)} m`);
@@ -219,12 +231,13 @@ function cv_quantity(r) {
 function cv_takeoff(rows) {
 	if (!rows || !rows.length) return "";
 	return `<table class="table table-sm cv-table">
-		<thead><tr><th>${__("Material")}</th><th>${__("Type")}</th><th class="text-right">${__("Parts")}</th><th class="text-right">${__("Quantity")}</th></tr></thead>
+		<thead><tr><th>${__("Material")}</th><th>${__("Type")}</th><th>${__("Item")}</th><th class="text-right">${__("Parts")}</th><th class="text-right">${__("Quantity")}</th></tr></thead>
 		<tbody>${rows
 			.map(
 				(r) => `<tr>
 					<td>${cv_esc(r.material_name)}</td>
 					<td class="text-muted">${cv_esc(r.material_type)}</td>
+					<td>${r.item ? cv_link("Item", r.item) : `<span class="text-muted">${__("Not set")}</span>`}</td>
 					<td class="text-right">${cv_esc(r.part_count)}</td>
 					<td class="text-right">${cv_quantity(r)}</td>
 				</tr>`
@@ -257,13 +270,31 @@ function cv_render_job(d) {
 		cv_header(d, cv_open_button("Cabinet Vision Job", d.name, __("Open Job"))) +
 		cv_cards(d.cards) +
 		cv_section(__("Cabinets"), cv_cards(d.groups)) +
-		cv_section(__("Material take-off"), cv_takeoff(d.takeoff)) +
+		cv_takeoff_by_room(d.takeoff) +
 		cv_section(__("Moldings"), moldings)
 	);
 }
 
+// the job's take-off, a table per room (each room's materials take their own Item)
+function cv_takeoff_by_room(rows) {
+	const rooms = new Map();
+	for (const r of rows || []) {
+		const room = r.room || __("No room");
+		if (!rooms.has(room)) rooms.set(room, []);
+		rooms.get(room).push(r);
+	}
+	return [...rooms]
+		.map(([room, room_rows]) => cv_section(__("Material take-off: {0}", [room]), cv_takeoff(room_rows)))
+		.join("");
+}
+
 function cv_render_room(d) {
-	return cv_header(d) + cv_section(__("Room specification"), cv_specs(d.specs)) + cv_section(__("Cabinets"), cv_cabinet_table(d.cabinets));
+	return (
+		cv_header(d) +
+		cv_section(__("Room specification"), cv_specs(d.specs)) +
+		cv_section(__("Cabinets"), cv_cabinet_table(d.cabinets)) +
+		cv_section(__("Material take-off"), cv_takeoff(d.takeoff))
+	);
 }
 
 function cv_render_group(d) {

@@ -62,9 +62,16 @@ def import_job(job: str) -> dict:
 	if not doc.export_file:
 		frappe.throw(_("Attach the Cabinet Vision export file first."))
 
-	tables = read_export(doc.export_file)
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_summary_import import (
+		import_summary,
+		is_material_summary,
+	)
+
 	try:
-		counts = _import(doc, tables)
+		if is_material_summary(doc.export_file):
+			counts = import_summary(doc)
+		else:
+			counts = _import(doc, read_export(doc.export_file))
 	except Exception:
 		frappe.db.rollback()
 		frappe.db.set_value("Cabinet Vision Job", job, {"import_status": "Failed", "imported_on": now_datetime()})
@@ -100,6 +107,7 @@ def _import(doc, tables: dict) -> dict:
 
 	materials = _read_materials(tables)  # {CV material ID: material row}
 
+	doc.source = "Report Database"
 	doc.job_name = job_info.get("Job Name") or tables.get("_database")
 	doc.job_number = job_info.get("Job Number")
 	doc.designer = job_info.get("Key Name")
@@ -122,10 +130,10 @@ def _import(doc, tables: dict) -> dict:
 	doc.set("rooms", [_room(r) for r in rooms])
 	doc.set("moldings", [_molding(m, room_names, materials) for m in tables.get("Molding") or []])
 
-	cabinets, parts_by_cabinet = _build_cabinets(tables, room_names, materials)
+	cabinets, _parts_by_cabinet = _build_cabinets(tables, room_names, materials)
 	kept_with_bom = _set_cabinets(doc, cabinets)
 
-	doc.set("materials", _job_materials(doc, tables, parts_by_cabinet, materials))
+	doc.set("materials", _job_materials(doc, tables, cabinets, room_names, materials))
 	doc.cabinet_count = len(cabinets)
 	doc.part_count = sum(len(c["parts"]) for c in cabinets)
 	doc.import_status = "Imported"
@@ -203,27 +211,49 @@ def _material_name(materials: dict, cv_id) -> str | None:
 	return m["material_name"] if m else None
 
 
-def _job_materials(doc, tables: dict, parts_by_cabinet: dict, materials: dict) -> list[dict]:
-	"""The job's materials with their take-off: parts, sheet area, banding / molding length, hardware count.
+def item_lookup(old_rows):
+	"""What Item each material had in each room on the job's previous import, as lookup(room, name, guid).
 
-	The ERPNext Item set on a material is carried over from the job's previous import (matched on CV's GUID,
-	else on CV ID and name)."""
-	items = {}
-	for row in doc.get("materials") or []:
-		if row.item:
-			if row.cv_guid:
-				items.setdefault(("guid", row.cv_guid), row.item)
-			items.setdefault(("id", cint(row.cv_material_id), row.material_name), row.item)
+	Matched on room and CV's GUID, else room and name. Rows from before materials were split by room
+	(no room) give their Item to the material in every room."""
+	by_room, unsplit = {}, {}
+	for r in old_rows or []:
+		if not r.item:
+			continue
+		keys = ([("guid", r.cv_guid)] if r.cv_guid else []) + [("name", r.material_name)]
+		for key in keys:
+			by_room.setdefault((r.room or "", *key), r.item)
+			if not r.room:
+				unsplit.setdefault(key, r.item)
 
+	def lookup(room, name, guid=None):
+		keys = ([("guid", guid)] if guid else []) + [("name", name)]
+		for key in keys:
+			if (room or "", *key) in by_room:
+				return by_room[(room or "", *key)]
+		for key in keys:
+			if key in unsplit:
+				return unsplit[key]
+		return None
+
+	return lookup
+
+
+def _job_materials(doc, tables: dict, cabinets: list[dict], room_names: dict, materials: dict) -> list[dict]:
+	"""The job's materials room by room, with their take-off: parts, sheet area, banding / molding length,
+	hardware count. A material used in no part or molding gets one row with no room.
+
+	The ERPNext Item set on a material in a room is carried over from the job's previous import."""
+	item_for = item_lookup(doc.get("materials"))
 	overrides = {cint(o.get("MatID")): flt(o.get("Waste")) for o in tables.get("MaterialOverride") or []}
 	totals = defaultdict(lambda: {"part_count": 0, "area_m2": 0.0, "length_m": 0.0, "qty": 0.0})
 
-	for parts in parts_by_cabinet.values():
-		for p in parts:
+	for c in cabinets:
+		for p in c["parts"]:
 			cv_id = p["cv_material_id"]
 			if cv_id not in materials:
 				continue
-			t = totals[cv_id]
+			t = totals[(c["room"] or "", cv_id)]
 			t["part_count"] += 1
 			if p["is_hardware"]:
 				t["qty"] += 1
@@ -234,15 +264,21 @@ def _job_materials(doc, tables: dict, parts_by_cabinet: dict, materials: dict) -
 	for m in tables.get("Molding") or []:
 		cv_id = cint(m.get("Material ID"))
 		if cv_id in materials:
-			totals[cv_id]["length_m"] += flt(m.get("Lineal Total")) * MM_PER_INCH / 1000
+			room = room_names.get(cint(m.get("Room ID"))) or ""
+			totals[(room, cv_id)]["length_m"] += flt(m.get("Lineal Total")) * MM_PER_INCH / 1000
+	for cv_id in materials:
+		if not any(key[1] == cv_id for key in totals):
+			totals[("", cv_id)]  # used by a door / drawer only: one row with no room
 
+	room_order = {room: i for i, room in enumerate(dict.fromkeys([*room_names.values(), *(c["room"] for c in cabinets)]))}
 	rows = []
-	for cv_id, mat in materials.items():
-		t = totals[cv_id]
+	for (room, cv_id), t in totals.items():
+		mat = materials[cv_id]
 		rows.append(
 			{
 				**mat,
-				"item": items.get(("guid", mat["cv_guid"])) or items.get(("id", cv_id, mat["material_name"])),
+				"room": room or None,
+				"item": item_for(room, mat["material_name"], mat["cv_guid"]),
 				"part_count": t["part_count"],
 				"area_m2": round(t["area_m2"], 4),
 				"length_m": round(t["length_m"], 3),
@@ -250,7 +286,7 @@ def _job_materials(doc, tables: dict, parts_by_cabinet: dict, materials: dict) -
 				"waste_pct": overrides.get(cv_id, mat["waste_pct"]),
 			}
 		)
-	rows.sort(key=lambda r: (-r["area_m2"], -r["length_m"], -r["qty"], r["material_name"]))
+	rows.sort(key=lambda r: (room_order.get(r["room"], len(room_order)), -r["area_m2"], -r["length_m"], -r["qty"], r["material_name"]))
 	return rows
 
 

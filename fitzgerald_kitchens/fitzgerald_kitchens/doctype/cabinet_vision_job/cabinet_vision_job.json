@@ -27,6 +27,7 @@
   "install_date",
   "import_section",
   "export_file",
+  "source",
   "import_status",
   "imported_on",
   "import_col",
@@ -169,11 +170,20 @@
    "label": "Import"
   },
   {
-   "description": "The JSON file from the Cabinet Vision export script, then click Import",
+   "description": "The JSON file from the Cabinet Vision export script, or Cabinet Vision's Material Summary (.xlsx), then click Import",
    "fieldname": "export_file",
    "fieldtype": "Attach",
    "label": "Export File",
    "no_copy": 1
+  },
+  {
+   "description": "Report Database: cabinets, parts and materials. Material Summary: rooms and materials only.",
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "no_copy": 1,
+   "options": "\nReport Database\nMaterial Summary",
+   "read_only": 1
   },
   {
    "default": "Not Imported",
@@ -310,7 +320,7 @@
    "link_fieldname": "cabinet_vision_job"
   }
  ],
- "modified": "2026-11-20 13:24:36.624544",
+ "modified": "2026-11-24 17:00:31.481557",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Cabinet Vision Job",
