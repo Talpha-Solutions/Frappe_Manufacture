@@ -117,7 +117,8 @@ def _job_materials(job: str, room: str | None) -> dict:
 
 
 def _takeoff_row(m) -> dict:
-	return {k: m.get(k) for k in MATERIAL_FIELDS}
+	# "mappable": the row is a Materials row, so an Item can be set on it (see set_material_item)
+	return {**{k: m.get(k) for k in MATERIAL_FIELDS}, "mappable": 1}
 
 
 def _size(row) -> str:
@@ -412,6 +413,9 @@ def _takeoff(job: str, room: str | None, parts) -> list[dict]:
 				"material_name": material or _(NO_MATERIAL),
 				"material_type": m.material_type if m else "",
 				"item": m.item if m else None,
+				# the Materials row the Item comes from: the cabinet room's, else the material's row with no room
+				"room": m.room if m else None,
+				"mappable": 1 if m else 0,
 				"part_count": t["part_count"],
 				"area_m2": round(t["area_m2"], 3),
 				"length_m": round(t["length_m"], 2),
@@ -471,6 +475,8 @@ def _part_material_detail(job: str, cabinet, material: str) -> dict:
 		"job": job,
 		"material": material,
 		"item": m.item if m else None,
+		"room": m.room if m else None,
+		"mappable": 1 if m else 0,
 		"takeoff": _takeoff(job, cab.room, parts),
 		"parts": [
 			{"description": p.description, "w": flt(p.width_mm), "l": flt(p.length_mm), "area_m2": flt(p.area_m2),
@@ -509,3 +515,27 @@ def _row_detail(job: str, kind: str, rowname: str) -> dict:
 		"subtitle": row.cabinet_name,
 		"specs": specs,
 	}
+
+
+# ------------------------------------------------------------------------------------------- mapping
+
+
+@frappe.whitelist()
+def set_material_item(job: str, material_name: str, room: str | None = None, item: str | None = None, all_rooms=0) -> int:
+	"""Set (or clear) the ERPNext Item a placeholder material stands for: on its row for the room, or on
+	its rows in every room. Saved through the job, as editing its Materials table would. Returns the rows set."""
+	doc = frappe.get_doc(JOB, job)
+	doc.check_permission("write")
+	all_rooms = sbool(all_rooms)
+	rows = [
+		m for m in doc.materials
+		if m.material_name == material_name and (all_rooms or (m.room or "") == (room or ""))
+	]
+	if not rows:
+		frappe.throw(_("{0} isn't one of this job's materials{1}.").format(
+			frappe.bold(material_name), "" if all_rooms or not room else _(" in {0}").format(frappe.bold(room))
+		))
+	for m in rows:
+		m.item = item or None
+	doc.save()
+	return len(rows)

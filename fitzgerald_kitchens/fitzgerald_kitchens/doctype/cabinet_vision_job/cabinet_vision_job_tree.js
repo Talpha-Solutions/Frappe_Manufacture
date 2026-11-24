@@ -73,6 +73,10 @@ frappe.treeview_settings["Cabinet Vision Job"] = {
 		view.body = $('<div class="col-lg-5 col-md-6 col-12 cv-browser-tree"></div>').appendTo($row);
 		view.$panel = $('<div class="col-lg-7 col-md-6 col-12 cv-browser-panel"></div>').appendTo($row);
 		cv_panel_message(view, __("Pick a job to browse."));
+		view.$panel.on("click", ".cv-set-item", (e) => {
+			const $b = $(e.currentTarget);
+			cv_set_item_dialog(view, $b.attr("data-material"), $b.attr("data-room") || null, $b.attr("data-item") || null);
+		});
 
 		view.page.add_inner_button(__("Open Job"), () => {
 			if (view.args.job) frappe.set_route("Form", "Cabinet Vision Job", view.args.job);
@@ -154,6 +158,7 @@ function cv_panel_message(view, message) {
 }
 
 function cv_show_detail(view, value) {
+	view.cv_value = value; // so the panel can be refreshed after an Item is set
 	view.$panel.html(`<div class="cv-empty text-muted">${__("Loading...")}</div>`);
 	frappe
 		.call({ method: `${CV_BROWSER}.get_node_detail`, args: { job: view.args.job, value } })
@@ -237,12 +242,66 @@ function cv_takeoff(rows) {
 				(r) => `<tr>
 					<td>${cv_esc(r.material_name)}</td>
 					<td class="text-muted">${cv_esc(r.material_type)}</td>
-					<td>${r.item ? cv_link("Item", r.item) : `<span class="text-muted">${__("Not set")}</span>`}</td>
+					<td>${cv_item_cell(r)}</td>
 					<td class="text-right">${cv_esc(r.part_count)}</td>
 					<td class="text-right">${cv_quantity(r)}</td>
 				</tr>`
 			)
 			.join("")}</tbody></table>`;
+}
+
+// ------------------------------------------------------------------------------- item mapping
+
+// a material's ERPNext Item, with a button to set it where the row is one of the job's Materials rows
+function cv_item_cell(r) {
+	const item = r.item ? cv_link("Item", r.item) : `<span class="text-muted">${__("Not set")}</span>`;
+	if (!r.mappable || !frappe.model.can_write("Cabinet Vision Job")) return item;
+	return `${item} <button class="btn btn-xs btn-default cv-set-item"
+		data-material="${cv_esc(r.material_name)}" data-room="${cv_esc(r.room || "")}" data-item="${cv_esc(r.item || "")}"
+		title="${__("Map this placeholder material to an ERPNext Item")}">${r.item ? __("Change") : __("Set Item")}</button>`;
+}
+
+function cv_set_item_dialog(view, material, room, item) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Item for {0}", [material]),
+		fields: [
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted small">${
+					room
+						? __("The ERPNext Item this placeholder material stands for in {0}.", [`<b>${cv_esc(room)}</b>`])
+						: __("The ERPNext Item this placeholder material stands for.")
+				}</p>`,
+			},
+			{ fieldname: "item", fieldtype: "Link", options: "Item", label: __("Item"), default: item },
+			{
+				fieldname: "all_rooms",
+				fieldtype: "Check",
+				label: __("Use it for this material in every room"),
+				hidden: room ? 0 : 1,
+			},
+		],
+		primary_action_label: __("Save"),
+		primary_action(values) {
+			frappe
+				.call({
+					method: `${CV_BROWSER}.set_material_item`,
+					args: { job: view.args.job, material_name: material, room, item: values.item || "", all_rooms: values.all_rooms ? 1 : 0 },
+					freeze: true,
+				})
+				.then((r) => {
+					dialog.hide();
+					frappe.show_alert({
+						message: values.item
+							? __("{0} mapped to {1} ({2} row(s))", [material, values.item, r.message])
+							: __("Item cleared for {0}", [material]),
+						indicator: "green",
+					});
+					if (view.cv_value) cv_show_detail(view, view.cv_value);
+				});
+		},
+	});
+	dialog.show();
 }
 
 function cv_cabinet_table(cabinets) {
@@ -337,7 +396,7 @@ function cv_render_part_material(d) {
 			.join("")}</tbody></table>`;
 	const links = d.job ? cv_open_button("Cabinet Vision Job", d.job, __("Open Job")) : "";
 	const item = d.material
-		? `<div class="small text-muted cv-item">${__("ERPNext Item")}: ${d.item ? cv_link("Item", d.item) : __("not mapped yet")}</div>`
+		? `<div class="small text-muted cv-item">${__("ERPNext Item")}: ${cv_item_cell({ ...d, material_name: d.material })}</div>`
 		: "";
 	return cv_header(d, links) + item + cv_takeoff(d.takeoff) + parts;
 }
