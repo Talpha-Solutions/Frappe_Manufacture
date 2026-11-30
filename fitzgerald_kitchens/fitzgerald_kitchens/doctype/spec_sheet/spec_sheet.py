@@ -92,3 +92,31 @@ def get_unit_types(plan: str, sheet: str | None = None) -> list[dict]:
 	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
 	taken = _types_on_other_sheets(plan, sheet)
 	return [{**t, "spec_sheet": taken.get(key)} for key, t in sorted(plan_unit_types(plan).items())]
+
+
+@frappe.whitelist()
+def get_plan_spec_sheets(plan: str) -> dict:
+	"""Rows for the Spec Sheets table on the Pre Production Plan form, and the plan's apartment types
+	that no spec sheet covers yet."""
+	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
+	if not frappe.has_permission("Spec Sheet", "read"):
+		return {"spec_sheets": [], "not_covered": [], "can_read": False}
+	sheets = frappe.get_all("Spec Sheet", filters={"pre_production_plan": plan},
+	                        fields=["name", "spec_name", "spec_template", "revision", "modified"], order_by="creation asc")
+	names = [s.name for s in sheets] or [""]
+	types: dict[str, list] = {}
+	for t in frappe.get_all("Spec Sheet Unit Type", filters={"parent": ["in", names], "parenttype": "Spec Sheet"},
+	                        fields=["parent", "unit_type", "units"], order_by="idx"):
+		types.setdefault(t.parent, []).append(t)
+	lines = {name: (total, filled) for name, total, filled in frappe.db.sql(
+		"""select parent, count(*), sum(ifnull(item, '') != '' or ifnull(value, '') != '')
+		from `tabSpec Sheet Line` where parent in %s and parenttype = 'Spec Sheet' group by parent""", (names,))}
+	units = plan_unit_types(plan)
+	for s in sheets:
+		s.unit_types = [t.unit_type for t in types.get(s.name, [])]
+		# the plan's current count, else what the sheet last saw
+		s.units = sum(units.get(t.unit_type.upper(), {}).get("units", t.units or 0) for t in types.get(s.name, []))
+		s.lines, s.filled = (int(v or 0) for v in lines.get(s.name, (0, 0)))
+	covered = {t.upper() for s in sheets for t in s.unit_types}
+	not_covered = [t["unit_type"] for key, t in sorted(units.items()) if key not in covered]
+	return {"spec_sheets": sheets, "not_covered": not_covered, "can_read": True}

@@ -3,6 +3,7 @@
 
 const TENDER_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan";
 const EXCEL_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.utils.tender_excel.download_tender_excel";
+const SPEC_SHEET_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_sheet.spec_sheet";
 const UNITS_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units";
 
 frappe.ui.form.on("Pre Production Plan", {
@@ -17,6 +18,7 @@ frappe.ui.form.on("Pre Production Plan", {
 	refresh(frm) {
 		add_download_buttons(frm);
 		add_material_order_plan_button(frm);
+		render_spec_sheets(frm);
 		render_manifests(frm);
 		render_units_preview(frm);
 		listen_for_unit_projects(frm);
@@ -303,20 +305,7 @@ function manifests_html(manifests) {
 	const add_btn = frappe.model.can_create("Pre Production Manifest")
 		? `<button class="btn btn-${manifests.length ? "xs" : "sm"} btn-default add-manifest-btn">${__("+ New Pre Production Manifest")}</button>`
 		: "";
-	const style = `
-		<style>
-			.tender-manifest-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); color: var(--text-color); }
-			.tender-manifest-table thead tr { background: var(--subtle-fg); }
-			.tender-manifest-table th { padding: 8px 10px; font-weight: 400; color: var(--text-muted); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
-			.tender-manifest-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); }
-			.tender-manifest-table tbody tr:last-child td { border-bottom: none; }
-			.tender-manifest-table tr.manifest-row { cursor: pointer; }
-			.tender-manifest-table tr.manifest-row:hover { background: var(--fg-hover-color); }
-			.tender-manifest-table .col-num { text-align: right; font-variant-numeric: tabular-nums; }
-			.tender-manifest-table tfoot td { font-weight: var(--weight-semibold); border-top: 1px solid var(--border-color); border-bottom: none; }
-			.tender-manifests-footer { display: flex; justify-content: flex-end; margin-top: 10px; margin-bottom: 16px; }
-		</style>
-	`;
+	const style = SUMMARY_TABLE_STYLE;
 
 	if (!manifests.length) {
 		return `${style}
@@ -367,5 +356,116 @@ function manifests_html(manifests) {
 				</tfoot>
 			</table>
 		</div>
+		<div class="tender-manifests-footer">${add_btn}</div>`;
+}
+
+// the summary tables on the plan (spec sheets, manifests) share one look
+const SUMMARY_TABLE_STYLE = `
+		<style>
+			.tender-manifest-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); color: var(--text-color); }
+			.tender-manifest-table thead tr { background: var(--subtle-fg); }
+			.tender-manifest-table th { padding: 8px 10px; font-weight: 400; color: var(--text-muted); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+			.tender-manifest-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); }
+			.tender-manifest-table tbody tr:last-child td { border-bottom: none; }
+			.tender-manifest-table tr.manifest-row { cursor: pointer; }
+			.tender-manifest-table tr.manifest-row:hover { background: var(--fg-hover-color); }
+			.tender-manifest-table .col-num { text-align: right; font-variant-numeric: tabular-nums; }
+			.tender-manifest-table tfoot td { font-weight: var(--weight-semibold); border-top: 1px solid var(--border-color); border-bottom: none; }
+			.tender-manifests-footer { display: flex; justify-content: flex-end; margin-top: 10px; margin-bottom: 16px; }
+			.tender-manifest-note { color: var(--text-muted); font-size: var(--text-sm); margin-top: 8px; }
+		</style>
+	`;
+
+// ---------------------------------------------------------------- Spec Sheets
+
+// a spec sheet for this plan; its apartment types are added from the sheet (Add the Plan's Apt Types)
+function new_spec_sheet(frm) {
+	frappe.new_doc("Spec Sheet", { pre_production_plan: frm.doc.name });
+}
+
+function render_spec_sheets(frm) {
+	const field = frm.fields_dict.spec_sheets_html;
+	if (!field) return;
+	const container = field.$wrapper;
+	if (frm.is_new()) {
+		container.html(`<div class="text-muted" style="padding: 12px 0;">${__("Save the plan to add spec sheets.")}</div>`);
+		return;
+	}
+	const requested = frm.doc.name;
+	container.html(`<div class="text-muted text-center" style="padding: 20px;">${__("Loading...")}</div>`);
+	frappe.call({
+		method: `${SPEC_SHEET_METHOD}.get_plan_spec_sheets`,
+		args: { plan: requested },
+		callback(r) {
+			if (requested !== frm.doc.name) return;
+			const data = r.message || {};
+			if (data.can_read === false) {
+				frm.toggle_display("section_break_spec_sheets", false);
+				return;
+			}
+			container.html(spec_sheets_html(data.spec_sheets || [], data.not_covered || []));
+			container.find(".add-spec-sheet-btn").on("click", () => new_spec_sheet(frm));
+			container.find(".spec-sheet-row").on("click", function () {
+				frappe.set_route("Form", "Spec Sheet", $(this).data("name"));
+			});
+		},
+	});
+}
+
+function spec_sheets_html(sheets, not_covered) {
+	const esc = frappe.utils.escape_html;
+	const add_btn = frappe.model.can_create("Spec Sheet")
+		? `<button class="btn btn-${sheets.length ? "xs" : "sm"} btn-default add-spec-sheet-btn">${__("+ New Spec Sheet")}</button>`
+		: "";
+	const uncovered = not_covered.length
+		? `<div class="tender-manifest-note">${__("Apartment types not on a spec sheet yet: {0}", [not_covered.map((t) => `<b>${esc(t)}</b>`).join(", ")])}</div>`
+		: "";
+	if (!sheets.length) {
+		return `${SUMMARY_TABLE_STYLE}
+			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
+				<p style="margin-bottom: 12px;">${__("No spec sheets yet. Add one for each group of apartment types with the same specification (e.g. Houses, Apartments).")}</p>
+				${add_btn}
+			</div>${uncovered}`;
+	}
+	const rows = sheets
+		.map(
+			(s) => `
+			<tr class="manifest-row spec-sheet-row" data-name="${esc(s.name)}">
+				<td>${esc(s.name)}</td>
+				<td>${esc(s.spec_name || "")}</td>
+				<td>${s.unit_types.length ? s.unit_types.map(esc).join(", ") : `<span class="text-muted">${__("None yet")}</span>`}</td>
+				<td class="col-num">${format_number(flt(s.units), null, 0)}</td>
+				<td class="col-num">${s.lines ? `${s.filled} / ${s.lines}` : "-"}</td>
+				<td class="col-num">${cint(s.revision) || 1}</td>
+				<td class="text-muted">${comment_when(s.modified)}</td>
+			</tr>`
+		)
+		.join("");
+	const total_units = sheets.reduce((sum, s) => sum + flt(s.units), 0);
+	return `${SUMMARY_TABLE_STYLE}
+		<div style="border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden;">
+			<table class="tender-manifest-table">
+				<thead>
+					<tr>
+						<th>${__("Spec Sheet")}</th>
+						<th>${__("Name")}</th>
+						<th>${__("Apt Types")}</th>
+						<th class="col-num">${__("Units")}</th>
+						<th class="col-num">${__("Lines Filled")}</th>
+						<th class="col-num">${__("Revision")}</th>
+						<th>${__("Last Changed")}</th>
+					</tr>
+				</thead>
+				<tbody>${rows}</tbody>
+				<tfoot>
+					<tr>
+						<td colspan="3">${__("Total")}</td>
+						<td class="col-num">${format_number(total_units, null, 0)}</td>
+						<td colspan="3"></td>
+					</tr>
+				</tfoot>
+			</table>
+		</div>
+		${uncovered}
 		<div class="tender-manifests-footer">${add_btn}</div>`;
 }

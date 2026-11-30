@@ -23,6 +23,8 @@
   "template",
   "column_break_defaults",
   "target_margin_pct",
+  "section_break_spec_sheets",
+  "spec_sheets_html",
   "section_break_manifests",
   "manifests_html",
   "section_break_totals",
@@ -71,7 +73,7 @@
    "reqd": 1
   },
   {
-   "description": "Houses / apartments on the site. One unit can take several pre production manifests (kitchen, robe, utility\u2026)",
+   "description": "Houses / apartments on the site. One unit can take several pre production manifests (kitchen, robe, utility…)",
    "fieldname": "number_of_units",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -152,6 +154,16 @@
    "fieldname": "target_margin_pct",
    "fieldtype": "Percent",
    "label": "Target Margin %"
+  },
+  {
+   "fieldname": "section_break_spec_sheets",
+   "fieldtype": "Section Break",
+   "label": "Spec Sheets"
+  },
+  {
+   "fieldname": "spec_sheets_html",
+   "fieldtype": "HTML",
+   "label": "Spec Sheets HTML"
   },
   {
    "fieldname": "section_break_manifests",
@@ -326,7 +338,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-16 02:09:44.791902",
+ "modified": "2026-11-30 08:45:40.785908",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",
