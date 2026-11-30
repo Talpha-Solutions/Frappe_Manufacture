@@ -10,7 +10,6 @@ from fitzgerald_kitchens.setup.project_unit_fields import KITCHEN_PROJECT_TYPE
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest_template.pre_production_manifest_template import (
 	party_title,
 	validate_party_type,
-	validate_template_party,
 )
 
 # tasks for the unit projects a tender creates, unless another template is picked
@@ -29,7 +28,6 @@ class PreProductionPlan(Document):
 	def validate(self):
 		validate_party_type(self.party_type)
 		self.party_title = party_title(self.party_type, self.party_name)
-		validate_template_party(self.template, self.party_type, self.party_name)
 		self._set_unit_defaults()
 		self._validate_unit_types()
 		# the totals belong to the manifests; recompute rather than trust what the form sent
