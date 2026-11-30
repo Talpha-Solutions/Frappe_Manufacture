@@ -21,6 +21,10 @@
   "applies_to",
   "cv_role",
   "show_to_factory",
+  "appliance_details",
+  "model_number",
+  "energy_rating",
+  "image",
   "notes"
  ],
  "fields": [
@@ -141,6 +145,31 @@
    "label": "Show to Factory"
   },
   {
+   "fieldname": "appliance_details",
+   "fieldtype": "Check",
+   "label": "Model Number & Energy Rating",
+   "depends_on": "eval:doc.kind!='Attribute'",
+   "description": "An appliance: the sheet asks for its model number and energy rating"
+  },
+  {
+   "fieldname": "model_number",
+   "fieldtype": "Data",
+   "label": "Model Number",
+   "depends_on": "eval:doc.appliance_details"
+  },
+  {
+   "fieldname": "energy_rating",
+   "fieldtype": "Data",
+   "label": "Energy Rating",
+   "depends_on": "eval:doc.appliance_details"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Image",
+   "description": "A photo or sample of what's specified"
+  },
+  {
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
@@ -150,7 +179,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-30 07:51:35.876739",
+ "modified": "2026-11-30 09:44:01.954457",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Spec Sheet Line",

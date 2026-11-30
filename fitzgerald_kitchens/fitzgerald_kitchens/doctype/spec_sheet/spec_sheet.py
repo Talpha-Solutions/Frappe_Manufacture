@@ -21,6 +21,13 @@ class SpecSheet(Document):
 		self.spec_name = (self.spec_name or "").strip()
 		self._validate_lines()
 		self._validate_unit_types()
+		# one note per category, and none left blank
+		notes = {}
+		for row in self.category_notes:
+			text = (row.notes or "").strip()
+			if text:
+				notes[(row.category or "").strip()] = text
+		self.set("category_notes", [{"category": c, "notes": t} for c, t in notes.items()])
 		for change in self.changes:
 			change.changed_by = change.changed_by or frappe.session.user
 		self.revision = 1 + len(self.changes)
