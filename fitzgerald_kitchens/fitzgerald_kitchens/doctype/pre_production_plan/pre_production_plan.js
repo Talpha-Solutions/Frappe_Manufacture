@@ -4,6 +4,7 @@
 const TENDER_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan";
 const EXCEL_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.utils.tender_excel.download_tender_excel";
 const SPEC_SHEET_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_sheet.spec_sheet";
+const CV_JOB_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job";
 const UNITS_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units";
 
 frappe.ui.form.on("Pre Production Plan", {
@@ -19,6 +20,7 @@ frappe.ui.form.on("Pre Production Plan", {
 		add_download_buttons(frm);
 		add_material_order_plan_button(frm);
 		render_spec_sheets(frm);
+		render_cabinet_vision(frm);
 		render_manifests(frm);
 		render_units_preview(frm);
 		listen_for_unit_projects(frm);
@@ -366,6 +368,7 @@ const SUMMARY_TABLE_STYLE = `
 			.tender-manifest-table thead tr { background: var(--subtle-fg); }
 			.tender-manifest-table th { padding: 8px 10px; font-weight: 400; color: var(--text-muted); border-bottom: 1px solid var(--border-color); white-space: nowrap; }
 			.tender-manifest-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); }
+			.tender-manifest-table td:first-child { white-space: nowrap; }
 			.tender-manifest-table tbody tr:last-child td { border-bottom: none; }
 			.tender-manifest-table tr.manifest-row { cursor: pointer; }
 			.tender-manifest-table tr.manifest-row:hover { background: var(--fg-hover-color); }
@@ -468,4 +471,126 @@ function spec_sheets_html(sheets, not_covered) {
 		</div>
 		${uncovered}
 		<div class="tender-manifests-footer">${add_btn}</div>`;
+}
+
+// ---------------------------------------------------------------- Cabinet Vision
+// The plan's Cabinet Vision jobs (a drawing per apartment type), uploaded from here.
+
+function render_cabinet_vision(frm) {
+	const field = frm.fields_dict.cabinet_vision_html;
+	if (!field) return;
+	const container = field.$wrapper;
+	if (frm.is_new()) {
+		container.html(`<div class="text-muted" style="padding: 12px 0;">${__("Save the plan to upload Cabinet Vision files.")}</div>`);
+		return;
+	}
+	const requested = frm.doc.name;
+	container.html(`<div class="text-muted text-center" style="padding: 20px;">${__("Loading...")}</div>`);
+	frappe.call({
+		method: `${CV_JOB_METHOD}.get_plan_jobs`,
+		args: { plan: requested },
+		callback(r) {
+			if (requested !== frm.doc.name) return;
+			const data = r.message || {};
+			if (data.can_read === false) {
+				frm.toggle_display("section_break_cabinet_vision", false);
+				return;
+			}
+			container.html(cabinet_vision_html(data));
+			container.find(".upload-cv-btn").on("click", () => upload_cabinet_vision(frm, data.apt_types || []));
+			container.find(".cv-job-row").on("click", function () {
+				frappe.set_route("Form", "Cabinet Vision Job", $(this).data("name"));
+			});
+		},
+	});
+}
+
+function cabinet_vision_html({ jobs = [], apt_types = [], can_create }) {
+	const esc = frappe.utils.escape_html;
+	const add_btn = can_create
+		? `<button class="btn btn-${jobs.length ? "xs" : "sm"} btn-default upload-cv-btn">${__("+ Upload Cabinet Vision File")}</button>`
+		: "";
+	const drawn = new Set(jobs.map((j) => (j.unit_type || "").toUpperCase()).filter(Boolean));
+	const missing = apt_types.filter((t) => !drawn.has(t.toUpperCase()));
+	const note = missing.length
+		? `<div class="tender-manifest-note">${__("Apartment types without a Cabinet Vision drawing yet: {0}", [missing.map((t) => `<b>${esc(t)}</b>`).join(", ")])}</div>`
+		: "";
+	if (!jobs.length) {
+		return `${SUMMARY_TABLE_STYLE}
+			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
+				<p style="margin-bottom: 12px;">${__("No Cabinet Vision files yet. Upload the Material Summary (or report database export) drawn for each apartment type.")}</p>
+				${add_btn}
+			</div>${note}`;
+	}
+	const status = (j) => {
+		const colour = { Imported: "green", Failed: "red" }[j.import_status] || "gray";
+		return `<span class="indicator-pill ${colour}">${esc(__(j.import_status || "Not Imported"))}</span>`;
+	};
+	const rows = jobs
+		.map(
+			(j) => `
+			<tr class="manifest-row cv-job-row" data-name="${esc(j.name)}">
+				<td>${esc(j.name)}</td>
+				<td>${esc(j.job_name || "")}</td>
+				<td>${j.unit_type ? esc(j.unit_type) : `<span class="text-muted">-</span>`}</td>
+				<td>${j.spec_sheet ? esc(j.spec_sheet) : `<span class="text-muted">-</span>`}</td>
+				<td class="text-muted">${esc(__(j.source || ""))}</td>
+				<td class="col-num">${cint(j.rooms)}</td>
+				<td class="col-num">${cint(j.materials)}</td>
+				<td>${status(j)}</td>
+				<td class="text-muted">${j.imported_on ? comment_when(j.imported_on) : ""}</td>
+			</tr>`
+		)
+		.join("");
+	return `${SUMMARY_TABLE_STYLE}
+		<div style="border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden;">
+			<table class="tender-manifest-table">
+				<thead><tr>
+					<th>${__("Job")}</th><th>${__("Name")}</th><th>${__("Apt Type")}</th><th>${__("Spec Sheet")}</th><th>${__("Source")}</th>
+					<th class="col-num">${__("Rooms")}</th><th class="col-num">${__("Materials")}</th><th>${__("Status")}</th><th>${__("Imported")}</th>
+				</tr></thead>
+				<tbody>${rows}</tbody>
+			</table>
+		</div>
+		${note}
+		<div class="tender-manifests-footer">${add_btn}</div>`;
+}
+
+// pick the apartment type, then the file; the job is made, imported and listed
+function upload_cabinet_vision(frm, apt_types) {
+	const go = (unit_type) =>
+		new frappe.ui.FileUploader({
+			doctype: frm.doctype,
+			docname: frm.doc.name,
+			restrictions: { allowed_file_types: [".xlsx", ".json", ".txt"] },
+			on_success: (file) =>
+				frappe.call({
+					method: `${CV_JOB_METHOD}.create_job_from_file`,
+					args: { plan: frm.doc.name, file_url: file.file_url, unit_type },
+					freeze: true,
+					freeze_message: __("Importing from Cabinet Vision..."),
+					callback: (r) => {
+						const res = r.message || {};
+						frappe.show_alert({ message: __("{0}: {1} material lines imported.", [res.job, res.materials || 0]), indicator: "green" }, 8);
+						render_cabinet_vision(frm);
+						frm.sidebar?.reload_docinfo?.();
+					},
+					error: () => render_cabinet_vision(frm),
+				}),
+		});
+	if (!apt_types.length) return go(null);
+	const dialog = new frappe.ui.Dialog({
+		title: __("Upload Cabinet Vision File"),
+		fields: [
+			{ fieldname: "unit_type", fieldtype: "Select", label: __("Apt Type"), options: ["", ...apt_types], reqd: 1,
+				description: __("The apartment type this drawing is for") },
+			{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Next, choose Cabinet Vision's Material Summary (.xlsx) or the report database export (.json).")}</p>` },
+		],
+		primary_action_label: __("Choose File"),
+		primary_action({ unit_type }) {
+			dialog.hide();
+			go(unit_type);
+		},
+	});
+	dialog.show();
 }

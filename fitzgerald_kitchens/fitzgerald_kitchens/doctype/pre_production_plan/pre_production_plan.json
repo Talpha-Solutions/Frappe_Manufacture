@@ -25,6 +25,8 @@
   "target_margin_pct",
   "section_break_spec_sheets",
   "spec_sheets_html",
+  "section_break_cabinet_vision",
+  "cabinet_vision_html",
   "section_break_manifests",
   "manifests_html",
   "section_break_totals",
@@ -164,6 +166,16 @@
    "fieldname": "spec_sheets_html",
    "fieldtype": "HTML",
    "label": "Spec Sheets HTML"
+  },
+  {
+   "fieldname": "section_break_cabinet_vision",
+   "fieldtype": "Section Break",
+   "label": "Cabinet Vision"
+  },
+  {
+   "fieldname": "cabinet_vision_html",
+   "fieldtype": "HTML",
+   "label": "Cabinet Vision HTML"
   },
   {
    "fieldname": "section_break_manifests",
@@ -338,7 +350,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 08:45:40.785908",
+ "modified": "2026-11-30 10:35:37.938604",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",
