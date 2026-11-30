@@ -423,6 +423,13 @@ def _get_linked_tender_price_per_kitchen(site: str) -> float:
 	return flt(frappe.db.get_value("Pre Production Manifest", tender, "tender_price_per_kitchen"))
 
 
+def _copy_rows(source, doc):
+	"""The reference manifest's rows and other costs, as the new manifest's own."""
+	for table in ("rows", "other_costs"):
+		for row in source.get(table):
+			doc.append(table, {k: v for k, v in row.as_dict().items() if k not in ("name", "parent", "parentfield", "parenttype", "idx", "creation", "modified", "owner", "modified_by", "docstatus")})
+
+
 def _create_tender_with_name(name: str, tender_name: str, kitchens: int) -> str:
 	reference = frappe.get_all("Pre Production Manifest", pluck="name", limit=1)
 	if not reference:
@@ -436,9 +443,9 @@ def _create_tender_with_name(name: str, tender_name: str, kitchens: int) -> str:
 			"tender_name": tender_name,
 			"kitchens_to_tender": kitchens,
 			"target_margin_pct": ref_doc.target_margin_pct,
-			"config_rows_json": ref_doc.config_rows_json,
 		}
 	)
+	_copy_rows(ref_doc, doc)
 	doc.insert(ignore_permissions=True, set_name=name)
 	return doc.name
 
@@ -456,9 +463,9 @@ def _create_tender_from_reference(tender_name: str, kitchens: int) -> str:
 			"tender_name": tender_name,
 			"kitchens_to_tender": kitchens,
 			"target_margin_pct": ref_doc.target_margin_pct,
-			"config_rows_json": ref_doc.config_rows_json,
 		}
 	)
+	_copy_rows(ref_doc, doc)
 	doc.insert(ignore_permissions=True)
 	return doc.name
 

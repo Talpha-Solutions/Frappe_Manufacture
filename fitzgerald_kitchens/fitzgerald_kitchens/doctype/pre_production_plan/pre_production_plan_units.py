@@ -222,12 +222,11 @@ def _write_manifest_sheet(ws, m):
 			cell.font = Font(name=FONT, size=10)
 			cell.alignment = Alignment(vertical="top")
 		row += 1
-	charges = json.loads(doc.other_costs_json or "[]")
-	if charges:
+	if doc.other_costs:
 		ws.cell(row=row + 1, column=1, value=_("Other costs (priced in the tender, not in the manifest)")).font = Font(name=FONT, size=10, bold=True)
-		for i, charge in enumerate(charges, start=row + 2):
-			ws.cell(row=i, column=1, value=charge.get("description") or charge.get("item_code"))
-			ws.cell(row=i, column=5, value=flt(charge.get("qty")))
+		for i, charge in enumerate(doc.other_costs, start=row + 2):
+			ws.cell(row=i, column=1, value=charge.description or charge.item_code)
+			ws.cell(row=i, column=5, value=flt(charge.qty))
 
 
 # ---------------------------------------------------------------- workbook: upload
@@ -773,9 +772,6 @@ def _party_customer(doc) -> str:
 		customer = new.name
 	title = frappe.db.get_value("Customer", customer, "customer_name") or customer
 	frappe.db.set_value("Pre Production Plan", doc.name, {"party_type": "Customer", "party_name": customer, "party_title": title}, update_modified=False)
-	# the lead's own tender templates follow it
-	for name in frappe.get_all("Pre Production Manifest Template", filters={"party_type": "Lead", "party_name": lead}, pluck="name"):
-		frappe.db.set_value("Pre Production Manifest Template", name, {"party_type": "Customer", "party_name": customer, "party_title": title}, update_modified=False)
 	doc.party_type, doc.party_name = "Customer", customer
 	return customer
 
@@ -918,8 +914,8 @@ def _manifest_label(m) -> str:
 
 
 def _manifest_rows(manifest) -> list[dict]:
-	"""A tender manifest's item rows with a quantity, in builder order."""
-	rows = [r for r in json.loads(manifest.config_rows_json or "[]") if r.get("item_code") and flt(r.get("qty")) > 0]
+	"""A Pre Production Manifest's item rows with a quantity, in order."""
+	rows = [r.as_dict() for r in manifest.rows if r.item_code and flt(r.qty) > 0]
 	items = {i.name: i for i in frappe.get_all("Item", filters={"name": ["in", [r["item_code"] for r in rows] or [""]]},
 	                                          fields=["name", "item_name", "stock_uom"])}
 	out = []

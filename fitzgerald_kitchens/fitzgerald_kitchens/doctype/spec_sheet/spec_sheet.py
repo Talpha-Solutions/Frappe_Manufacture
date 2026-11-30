@@ -9,9 +9,8 @@ after that its lines are its own. Each entry under Changes adds one to the revis
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
-
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_template.spec_template import clean_line, get_template_lines
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
 
 
 class SpecSheet(Document):
@@ -36,7 +35,7 @@ class SpecSheet(Document):
 						frappe.throw(_("Row {0} ({1}): answer Yes or No.").format(row.idx, frappe.bold(row.line)))
 					row.value = value.title()
 				continue
-			if row.item and row.item_group and not _in_group(row.item, row.item_group):
+			if row.item and row.item_group and not item_in_group(row.item, row.item_group):
 				frappe.throw(_("Row {0} ({1}): {2} isn't in Item Group {3}.").format(
 					row.idx, frappe.bold(row.line), frappe.bold(row.item), frappe.bold(row.item_group)))
 
@@ -57,18 +56,6 @@ class SpecSheet(Document):
 			if key in taken:
 				frappe.throw(_("Apt Type {0} is already on Spec Sheet {1}.").format(frappe.bold(row.unit_type), taken[key]))
 			row.units = types.get(key, {}).get("units", 0)
-
-
-def _in_group(item: str, item_group: str) -> bool:
-	"""Whether the Item is in the Item Group or one under it."""
-	group = frappe.db.get_value("Item", item, "item_group")
-	if not group:
-		return False
-	if group == item_group:
-		return True
-	bounds = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"], as_dict=True)
-	lft = frappe.db.get_value("Item Group", group, "lft")
-	return bool(bounds and lft and bounds.lft < cint(lft) < bounds.rgt)
 
 
 def plan_unit_types(plan: str | None) -> dict:

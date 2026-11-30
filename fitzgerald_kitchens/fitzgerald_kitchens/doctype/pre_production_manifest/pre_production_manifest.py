@@ -1,6 +1,11 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
+"""Pre Production Manifest: what one fitted unit type needs (its rows: an Item per line, with a
+quantity per unit) and, optionally, what it costs. Picking a template copies the template's rows in;
+after that the rows are the manifest's own, like a Spec Sheet's lines. Each row is costed from a BOM
+(manufactured items), a price or the last purchase rate (bought-in items)."""
+
 import json
 
 import frappe
@@ -9,14 +14,13 @@ from frappe.model.document import Document
 from frappe.utils import cint, cstr, flt, fmt_money
 
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import update_tender_totals
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
 from fitzgerald_kitchens.setup.project_unit_fields import SITE_PROJECT_TYPE
-from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest_template.pre_production_manifest_template import (
-	tender_party,
-	validate_template_party,
-)
 
-# template row details a tender row always follows (its item, qty, costing, etc. are its own)
-TEMPLATE_ROW_FIELDS = ("tag", "subtitle", "item_group", "qty_label")
+# what a manifest row takes from its template row
+TEMPLATE_ROW_FIELDS = ("section", "tag", "label", "subtitle", "item_group", "qty_label")
+# what costing sets on a row
+COSTING_FIELDS = ("item_code", "cost_from", "bom", "price_row", "price_list", "uom", "currency", "list_rate", "rate", "rate_override", "amount")
 
 # where a row's rate comes from: a manufactured item (Default Material Request Type "Manufacture")
 # costs what one of its BOMs costs; any other item is bought in and costs a price from any price list,
@@ -34,10 +38,10 @@ class PreProductionManifest(Document):
 
 	def validate(self):
 		if self.project_type == SITE_PROJECT_TYPE:
-			frappe.throw(_("A tender manifest prices a unit's room, so its Project Type can't be Site."))
-		if not self.template:
-			frappe.throw(_("Template is required."))
-		validate_template_party(self.template, *tender_party(self.pre_production_plan))
+			frappe.throw(_("A manifest is for a unit's room, so its Project Type can't be Site."))
+		if self.is_new() and self.template and not self.rows:
+			for row in get_template_rows(self.template):
+				self.append("rows", row)
 		self.validate_cabinet_vision_job()
 		self.calculate_costs()
 
@@ -55,16 +59,20 @@ class PreProductionManifest(Document):
 
 	def calculate_costs(self):
 		"""Cost every row and charge, and work out the totals and tender price."""
-		rows = _parse_rows_json(self.config_rows_json)
-		template_rows = _get_template_rows(self.template)
-		rows_total = _validate_and_calculate_rows(rows, template_rows)
-		other_costs = _parse_rows_json(self.other_costs_json)
-		self.other_costs_total = _validate_and_calculate_other_costs(other_costs)
-		self.other_costs_json = json.dumps(other_costs)
+		rows_total = 0.0
+		for row in self.rows:
+			row.label = cstr(row.label).strip()
+			row.remark = cstr(row.remark).strip()
+			if flt(row.qty) < 0:
+				frappe.throw(_("Row {0} ({1}): Qty can't be negative.").format(row.idx, row.label))
+			values = row.as_dict()
+			_apply_costing(values)
+			row.update({field: values.get(field) for field in COSTING_FIELDS})
+			rows_total += flt(row.amount)
+		self.other_costs_total = _calculate_other_costs(self)
 		self.total_cost_per_kitchen = rows_total + self.other_costs_total
 		self.grand_total_cost = self.total_cost_per_kitchen * flt(self.kitchens_to_tender or 0)
 		_apply_tender_pricing(self)
-		self.config_rows_json = json.dumps(rows)
 
 	def on_update(self):
 		# keep the tender's totals in step; if the manifest moved, the old tender loses it
@@ -84,14 +92,8 @@ class PreProductionManifest(Document):
 		update_tender_totals(self.pre_production_plan)
 
 	def get_print_summary(self) -> dict:
-		"""Pre-computed values for custom Print Format (Jinja cannot parse JSON reliably)."""
-		rows = []
-		if self.config_rows_json:
-			try:
-				parsed = json.loads(self.config_rows_json)
-				rows = parsed if isinstance(parsed, list) else []
-			except Exception:
-				rows = []
+		"""Pre-computed values for custom Print Format."""
+		rows = [row.as_dict() for row in self.rows]
 		cabinets_builder_total = 0.0
 		hardware_total = 0.0
 		worktops_total = 0.0
@@ -177,44 +179,6 @@ class PreProductionManifest(Document):
 		}
 
 
-def _parse_rows_json(config_rows_json: str) -> list[dict]:
-	if not config_rows_json:
-		return []
-	try:
-		rows = json.loads(config_rows_json)
-	except Exception:
-		frappe.throw(_("Configuration rows data is invalid JSON."))
-	if not isinstance(rows, list):
-		frappe.throw(_("Configuration rows data is invalid."))
-	return rows
-
-
-def _validate_and_calculate_rows(rows: list[dict], template_rows: list[dict]) -> float:
-	template_keys = {(r["section"], r["label"]) for r in template_rows}
-	provided_keys = {(r.get("section"), r.get("label")) for r in rows}
-	if template_keys != provided_keys:
-		frappe.throw(_("Configuration rows must match the selected template rows."))
-
-	# row details come from the current template, never from the browser or an old copy on the
-	# tender, so editing a template row (e.g. its item group) applies to tenders already using it
-	template_by_key = {(r["section"], r["label"]): r for r in template_rows}
-
-	total = 0.0
-	for row in rows:
-		template_row = template_by_key[(row.get("section"), row.get("label"))]
-		for field in TEMPLATE_ROW_FIELDS:
-			row[field] = template_row.get(field)
-		row["remark"] = cstr(row.get("remark")).strip()
-		row["qty"] = flt(row.get("qty"))
-		if row["qty"] < 0:
-			frappe.throw(_("Qty cannot be negative for row {0}.").format(row.get("label")))
-
-		_apply_costing(row)
-		total += flt(row["amount"])
-
-	return total
-
-
 def _apply_costing(row: dict):
 	"""Check the row's item and where its cost comes from, and set its rate and amount.
 
@@ -235,12 +199,8 @@ def _apply_costing(row: dict):
 	)
 	if not item:
 		frappe.throw(_("Item {0} not found for row {1}.").format(item_code, row.get("label")))
-	if row.get("item_group") and item.item_group != row.get("item_group"):
-		frappe.throw(
-			_("Selected item does not belong to Item Group {0} for row {1}.").format(
-				row.get("item_group"), row.get("label")
-			)
-		)
+	if row.get("item_group") and not item_in_group(item_code, row["item_group"]):
+		frappe.throw(_("{0} isn't in Item Group {1} (row {2}).").format(frappe.bold(item_code), row["item_group"], row.get("label")))
 
 	_match_cost_source(row, item_code, item)
 
@@ -350,26 +310,20 @@ def _default_currency() -> str:
 	return frappe.db.get_default("currency") or ""
 
 
-def _validate_and_calculate_other_costs(charges: list[dict]) -> float:
-	"""Per-unit charges added by the user in the Other Costs section; returns their total."""
-	charges[:] = [c for c in charges if cstr(c.get("description")).strip() or c.get("item_code")]
+def _calculate_other_costs(doc) -> float:
+	"""Per-unit charges in the Other Costs table: blank ones are dropped; returns their total."""
+	doc.set("other_costs", [c for c in doc.other_costs if cstr(c.description).strip() or c.item_code])
 	total = 0.0
-	for charge in charges:
-		charge["description"] = cstr(charge.get("description")).strip()
-		charge["remark"] = cstr(charge.get("remark")).strip()
-		item_code = charge.get("item_code") or ""
-		if item_code:
-			item_name = frappe.db.get_value("Item", item_code, "item_name")
-			if not item_name:
-				frappe.throw(_("Item {0} in Other Costs not found.").format(item_code))
-			charge["description"] = charge["description"] or item_name
-		charge["item_code"] = item_code
-		charge["qty"] = flt(charge.get("qty"))
-		charge["rate"] = flt(charge.get("rate"))
-		if charge["qty"] < 0 or charge["rate"] < 0:
-			frappe.throw(_("Qty and rate cannot be negative for {0} in Other Costs.").format(charge["description"]))
-		charge["amount"] = charge["qty"] * charge["rate"]
-		total += charge["amount"]
+	for i, charge in enumerate(doc.other_costs, start=1):
+		charge.idx = i
+		charge.description = cstr(charge.description).strip()
+		charge.remark = cstr(charge.remark).strip()
+		if charge.item_code and not charge.description:
+			charge.description = frappe.db.get_value("Item", charge.item_code, "item_name") or charge.item_code
+		if flt(charge.qty) < 0 or flt(charge.rate) < 0:
+			frappe.throw(_("Qty and rate can't be negative for {0} in Other Costs.").format(charge.description))
+		charge.amount = flt(charge.qty) * flt(charge.rate)
+		total += charge.amount
 	return total
 
 
@@ -398,30 +352,30 @@ def _apply_tender_pricing(doc: PreProductionManifest):
 
 
 @frappe.whitelist()
-def get_template_rows(template: str):
+def get_template_rows(template: str) -> list[dict]:
+	"""A template's rows as manifest rows, in order, each with its default quantity."""
 	if not template:
 		return []
-	return _get_template_rows(template)
+	doc = frappe.get_doc("Pre Production Manifest Template", template)
+	doc.check_permission("read")
+	return [{**{field: row.get(field) for field in TEMPLATE_ROW_FIELDS}, "qty": flt(row.default_qty or 1)} for row in doc.rows]
 
 
-def _get_template_rows(template: str) -> list[dict]:
-	rows = frappe.get_all(
-		"Pre Production Manifest Template Row",
-		filters={"parent": template},
-		fields=[
-			"section",
-			"tag",
-			"label",
-			"subtitle",
-			"item_group",
-			"qty_label",
-			"default_qty",
-		],
-		order_by="idx asc",
-	)
-	for row in rows:
-		row["qty"] = flt(row.get("default_qty") or 1)
-	return rows
+@frappe.whitelist()
+def cost_row(row: str | dict, pick_default: int | bool = 0) -> dict:
+	"""A row's costing (rate, amount, where it comes from) for the form, without saving. With
+	pick_default (a newly picked item), the item's default cost source is chosen."""
+	frappe.has_permission("Pre Production Manifest", "read", throw=True)
+	row = frappe._dict(json.loads(row) if isinstance(row, str) else row)
+	if cint(pick_default):
+		row.update(cost_from="", bom="", price_row="", price_list="", rate_override=0)
+		if row.get("item_code"):
+			item = frappe.db.get_value("Item", row.item_code, ["default_material_request_type", "last_purchase_rate"], as_dict=True)
+			if item and item.default_material_request_type != MANUFACTURE_REQUEST_TYPE:
+				row.update(_default_bought_in_source(row.item_code, item))
+	row.qty = flt(row.get("qty"))
+	_apply_costing(row)
+	return {field: row.get(field) for field in COSTING_FIELDS}
 
 
 @frappe.whitelist()
@@ -483,73 +437,3 @@ def item_price_query(doctype, txt, searchfield, start, page_len, filters):
 
 def _money(rate: float, currency: str | None, uom: str | None) -> str:
 	return fmt_money(flt(rate), currency=currency) + (f" / {uom}" if uom else "")
-
-
-@frappe.whitelist()
-def get_cost_options(item_codes: str | list) -> dict:
-	"""Where each item's cost can come from, for the builder's Cost From picker.
-
-	{item_code: {"manufactured", "stock_uom", "boms": [{name, is_default, unit_cost, currency}],
-	"prices": [{price_row, price_list, buying, selling, rate, currency, uom}], "last_purchase_rate"}}.
-	An item whose Default Material Request Type is Manufacture is costed from one of its submitted,
-	active BOMs; any other item is bought in and costed from a price list or its last purchase rate.
-	"""
-	if isinstance(item_codes, str):
-		item_codes = json.loads(item_codes)
-	codes = sorted({c for c in item_codes or [] if c})
-	if not codes:
-		return {}
-	frappe.has_permission("Pre Production Manifest", "read", throw=True)
-
-	options = {
-		i.name: {
-			"manufactured": i.default_material_request_type == MANUFACTURE_REQUEST_TYPE,
-			"stock_uom": i.stock_uom,
-			"last_purchase_rate": flt(i.last_purchase_rate),
-			"boms": [],
-			"prices": [],
-		}
-		for i in frappe.get_all(
-			"Item",
-			filters={"name": ["in", codes]},
-			fields=["name", "default_material_request_type", "stock_uom", "last_purchase_rate"],
-		)
-	}
-	manufactured = [code for code, o in options.items() if o["manufactured"]]
-	bought_in = [code for code, o in options.items() if not o["manufactured"]]
-	for bom in frappe.get_all(
-		"BOM",
-		filters={"item": ["in", manufactured or [""]], "docstatus": 1, "is_active": 1},
-		fields=["name", "item", "is_default", "total_cost", "quantity", "currency"],
-		order_by="is_default desc, creation desc",
-	):
-		options[bom.item]["boms"].append(
-			{"name": bom.name, "is_default": bom.is_default, "unit_cost": _bom_unit_cost(bom), "currency": bom.currency}
-		)
-
-	ItemPrice = frappe.qb.DocType("Item Price")
-	PriceList = frappe.qb.DocType("Price List")
-	prices = (
-		frappe.qb.from_(ItemPrice)
-		.inner_join(PriceList)
-		.on(PriceList.name == ItemPrice.price_list)
-		.select(
-			ItemPrice.name.as_("price_row"),
-			ItemPrice.item_code,
-			ItemPrice.price_list,
-			PriceList.buying,
-			PriceList.selling,
-			ItemPrice.price_list_rate.as_("rate"),
-			ItemPrice.currency,
-			ItemPrice.uom,
-		)
-		.where(ItemPrice.item_code.isin(bought_in or [""]))
-		.where(PriceList.enabled == 1)
-		.orderby(PriceList.buying, order=frappe.qb.desc)
-		.orderby(ItemPrice.price_list)
-		.orderby(ItemPrice.uom)
-		.run(as_dict=True)
-	)
-	for price in prices:
-		options[price.pop("item_code")]["prices"].append(price)
-	return options

@@ -14,7 +14,6 @@ Time in Days). Placeholder components (item group "Placeholders", e.g. "Carcass 
 can't be ordered: they show the date the real item has to be chosen by.
 """
 
-import json
 import math
 from collections import defaultdict
 
@@ -203,9 +202,9 @@ def _plans(filters) -> list[str]:
 
 def _tender_manifest_lines(manifest: str) -> list[tuple]:
 	"""A Pre Production Manifest's item rows: (item_code, qty, uom, BOM it was costed from)."""
-	rows = json.loads(frappe.db.get_value("Pre Production Manifest", manifest, "config_rows_json") or "[]")
-	return [(r["item_code"], flt(r.get("qty")), r.get("uom"), r.get("bom") or None)
-	        for r in rows if r.get("item_code") and flt(r.get("qty")) > 0]
+	rows = frappe.get_all("Pre Production Manifest Row", filters={"parent": manifest, "parenttype": "Pre Production Manifest"},
+	                      fields=["item_code", "qty", "uom", "bom"], order_by="idx")
+	return [(r.item_code, flt(r.qty), r.uom, r.bom or None) for r in rows if r.item_code and flt(r.qty) > 0]
 
 
 def _explode(bom: str, cache: dict) -> list[tuple]:
