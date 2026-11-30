@@ -57,6 +57,9 @@ def after_install():
 	ensure_manufacturing_sidebar()
 	ensure_my_tasks_desk()
 	ensure_tender_permissions()
+	from fitzgerald_kitchens.setup.spec_template import ensure_standard_spec_template
+
+	ensure_standard_spec_template()
 	patch_project_website_list()
 	patch_project_website_tasks()
 
