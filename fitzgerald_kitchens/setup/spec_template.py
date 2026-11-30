@@ -54,7 +54,24 @@ STANDARD_LINES = [
 	("Extras", "Work-from-home desk", A, None, None, "All", "Yes/No"),
 ]
 
-QTY_LABEL = {"Wardrobe": "per wardrobe", "Utility": "per utility"}
+# as on the client's spec sheet: the factory doesn't see the accessories, the appliances, the utility
+# worktop and upstand, or the bathroom / desk questions
+NOT_SHOWN_TO_FACTORY = {"Utility worktop", "Utility upstand", "Bathroom", "Work-from-home desk"}
+NOT_SHOWN_CATEGORIES = {"Accessories", "Appliances"}
+# only the handles are counted on the sheet
+QTY_LABELS = {"Handle / knob": "per kitchen", "Wardrobe handles": "per wardrobe"}
+# the appliances list their model number and energy rating
+APPLIANCE_CATEGORY = "Appliances"
+
+
+def standard_settings(category: str, line: str, kind: str) -> dict:
+	"""How a standard line behaves on the sheet: shown to the factory, counted, an appliance."""
+	return {
+		"show_to_factory": 0 if category in NOT_SHOWN_CATEGORIES or line in NOT_SHOWN_TO_FACTORY else 1,
+		"qty_label": QTY_LABELS.get(line) if kind != A else None,
+		"default_qty": None,
+		"appliance_details": 1 if category == APPLIANCE_CATEGORY and kind != A else 0,
+	}
 
 
 def ensure_standard_spec_template():
@@ -71,10 +88,25 @@ def ensure_standard_spec_template():
 			# a group this site doesn't have is left blank, for the client to pick
 			"item_group": item_group if item_group and frappe.db.exists("Item Group", item_group) else None,
 			"attribute_type": attribute_type,
-			"qty_label": None if kind == A else QTY_LABEL.get(category, "per kitchen"),
-			"default_qty": 1 if kind == G else None,
 			"applies_to": applies_to,
 			"cv_role": cv_role,
-			"show_to_factory": 1,
+			**standard_settings(category, line, kind),
 		})
 	doc.insert(ignore_permissions=True)
+
+
+def apply_standard_settings(template: str) -> int:
+	"""Give an existing template's standard lines (matched by line name) the standard factory, quantity
+	and appliance settings; other lines are left as they are. Returns how many lines changed."""
+	doc = frappe.get_doc("Spec Template", template)
+	changed = 0
+	for row in doc.lines:
+		settings = standard_settings(row.category, row.line, row.kind)
+		if row.line not in {line for _c, line, *_rest in STANDARD_LINES}:
+			continue
+		if any((row.get(k) or 0) != (v or 0) for k, v in settings.items()):
+			row.update(settings)
+			changed += 1
+	if changed:
+		doc.save()
+	return changed
