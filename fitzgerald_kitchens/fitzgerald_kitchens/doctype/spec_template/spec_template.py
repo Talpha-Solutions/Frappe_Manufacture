@@ -1,0 +1,54 @@
+# Copyright (c) 2026, talpha solutions and contributors
+# For license information, please see license.txt
+
+"""Spec Template: the categories and lines a new Spec Sheet starts with, like a Project Template's
+tasks. A sheet copies them when it's made and is changed freely after; changing the template doesn't
+change sheets already made."""
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+
+# what a spec line carries from the template to a sheet
+LINE_FIELDS = (
+	"category", "line", "kind", "item_group", "attribute_type", "qty_label", "applies_to", "cv_role", "show_to_factory",
+)
+
+
+class SpecTemplate(Document):
+	def validate(self):
+		seen = set()
+		for row in self.lines:
+			clean_line(row)
+			key = (row.category.lower(), row.line.lower())
+			if key in seen:
+				frappe.throw(_("Row {0}: {1} is in {2} twice.").format(row.idx, frappe.bold(row.line), frappe.bold(row.category)))
+			seen.add(key)
+
+
+def clean_line(row):
+	"""Trim a template or sheet line and clear what doesn't apply to its kind."""
+	row.category = (row.category or "").strip()
+	row.line = (row.line or "").strip()
+	if row.kind == "Attribute":
+		for field in ("item_group", "qty_label", "default_qty", "item", "item_name", "qty", "cv_role"):
+			if row.meta.has_field(field):
+				row.set(field, None)
+		row.applies_to = "All"
+	else:
+		row.attribute_type = None
+		if row.kind != "Material":
+			row.applies_to = "All"
+			row.cv_role = None
+	row.applies_to = row.applies_to or "All"
+
+
+@frappe.whitelist()
+def get_template_lines(template: str) -> list[dict]:
+	"""A template's lines as Spec Sheet lines, in order, with their default quantity."""
+	doc = frappe.get_doc("Spec Template", template)
+	doc.check_permission("read")
+	return [
+		{**{field: row.get(field) for field in LINE_FIELDS}, "qty": row.default_qty or None}
+		for row in doc.lines
+	]
