@@ -51,6 +51,9 @@ class CabinetVisionJob(Document):
 			frappe.throw(
 				_("Cabinets {0} have BOMs made from them, so this job can't be deleted.").format(", ".join(with_bom))
 			)
+		# the fitted units and manifests made from it keep going (a new job can rebuild them): unlinked
+		frappe.db.set_value("Fitted Unit Type", {"cabinet_vision_job": self.name}, "cabinet_vision_job", None, update_modified=False)
+		frappe.db.set_value("Pre Production Manifest", {"cabinet_vision_job": self.name}, "cabinet_vision_job", None, update_modified=False)
 
 
 @frappe.whitelist()

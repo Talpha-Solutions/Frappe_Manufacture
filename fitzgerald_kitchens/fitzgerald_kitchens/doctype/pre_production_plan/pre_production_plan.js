@@ -178,8 +178,8 @@ function units_preview_html(p, frm) {
 		const apartments = (p.apartments || []).filter((a) => a.type === t.code);
 		const shown = apartments.slice(0, 200);
 		const rows = shown.map((a) => {
-			const cells = (p.project_types || []).map((pt) => {
-				const r = a.rows.find((x) => x.project_type === pt);
+			const cells = (p.slots || []).map(([slot]) => {
+				const r = a.rows.find((x) => x.slot === slot);
 				return `<td>${r ? `${esc(r.manifest)}${r.qty > 1 ? ` × ${r.qty}` : ""}` : ""}</td>`;
 			}).join("");
 			const pill = {
@@ -197,7 +197,7 @@ function units_preview_html(p, frm) {
 				<div class="fk-units-type-head"><span>${esc(t.code || __("(no type)"))}</span><span class="text-muted">${__("{0} apartments", [t.apartments])}</span></div>
 				<table class="fk-units-table"><thead><tr><th>${__("Project Type")}</th><th>${__("Manifest")}</th><th class="num">${__("Apartments")}</th></tr></thead><tbody>${used}</tbody></table>
 				<details class="fk-units-list"><summary>${__("Show apartments")}</summary>
-					<table class="fk-units-table"><thead><tr><th>${__("Apt No")}</th><th>${__("Block")}</th><th>${__("Core")}</th><th>${__("Level")}</th><th>${__("Address")}</th>${(p.project_types || []).map((pt) => `<th>${esc(__(pt))}</th>`).join("")}${frm.doc.project ? `<th>${__("Status")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table>${more}
+					<table class="fk-units-table"><thead><tr><th>${__("Apt No")}</th><th>${__("Block")}</th><th>${__("Core")}</th><th>${__("Level")}</th><th>${__("Address")}</th>${(p.slots || []).map(([slot]) => `<th>${esc(__(slot))}</th>`).join("")}${frm.doc.project ? `<th>${__("Status")}</th>` : ""}</tr></thead><tbody>${rows}</tbody></table>${more}
 				</details>
 			</div>`;
 	}).join("");

@@ -88,6 +88,10 @@ class PreProductionManifest(Document):
 					"Cabinet Vision Job", self.cabinet_vision_job, "pre_production_plan", self.pre_production_plan
 				)
 
+	def on_trash(self):
+		# its fitted unit points back at it: unlinked, so the manifest can be deleted (and rebuilt)
+		frappe.db.set_value("Fitted Unit Type", {"manifest": self.name}, "manifest", None, update_modified=False)
+
 	def after_delete(self):
 		update_tender_totals(self.pre_production_plan)
 

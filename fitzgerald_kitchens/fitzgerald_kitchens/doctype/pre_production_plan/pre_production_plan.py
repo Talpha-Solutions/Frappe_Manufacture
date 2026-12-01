@@ -43,7 +43,8 @@ class PreProductionPlan(Document):
 	def _validate_unit_types(self):
 		"""Units tab: a row per unit (per apartment, per manifest, per one of its Qty). Rows sharing an Apt
 		No are one apartment, which needs a Kitchen; its other units (Robe, Utility...) are created under
-		it. An apartment's rows of a project type share one manifest and are numbered 1, 2..."""
+		it. An apartment's units of a project type are numbered 1, 2... in row order; they can come from
+		different manifests (one per fitted unit: Bedroom 1 Robe, Bedroom 2 Robe)."""
 		apartments: dict[str, dict] = {}
 		for row in self.get("unit_types") or []:
 			for field in ("unit_type", "block", "core", "floor", "number", "unit_name"):
@@ -58,10 +59,7 @@ class PreProductionPlan(Document):
 			for field, name in (("unit_type", _("Apt Type")), ("block", _("Block")), ("core", _("Core")), ("floor", _("Level")), ("unit_name", _("Address"))):
 				if row.get(field) != first.get(field):
 					frappe.throw(_("Apt {0} has different {1} values on its rows.").format(label, name))
-			same_type = apt["project_types"].setdefault(project_type, {"manifest": row.manifest, "units": 0})
-			if same_type["manifest"] != row.manifest:
-				frappe.throw(_("Apt {0} has two different {1} manifests; an apartment uses one per project type.").format(
-					label, frappe.bold(project_type)))
+			same_type = apt["project_types"].setdefault(project_type, {"units": 0})
 			same_type["units"] += 1
 			row.unit_no = same_type["units"]
 

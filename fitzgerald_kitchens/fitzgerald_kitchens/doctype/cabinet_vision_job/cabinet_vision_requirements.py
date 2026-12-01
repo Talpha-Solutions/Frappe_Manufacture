@@ -466,7 +466,7 @@ def make_manifests(job: str) -> dict:
 			frappe.has_permission("Pre Production Manifest", "create", throw=True)
 			doc = frappe.new_doc("Pre Production Manifest")
 			doc.update({"pre_production_plan": job_doc.pre_production_plan, "cabinet_vision_job": job, "kitchens_to_tender": count or 1})
-		doc.update({"project_type": project_type, "fitted_unit_type": unit, "tender_name": group["title"]})
+		doc.update({"project_type": project_type, "fitted_unit_type": unit, "tender_name": group["title"], "cabinet_vision_job": job})
 		if count:
 			doc.kitchens_to_tender = count
 		doc.set("rows", [])

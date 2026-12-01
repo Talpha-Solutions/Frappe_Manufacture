@@ -26,3 +26,9 @@ class FittedUnitType(Document):
 		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job import spec_sheet_for
 
 		self.spec_sheet = spec_sheet_for(self.pre_production_plan, self.unit_type) if self.pre_production_plan else None
+
+	def on_trash(self):
+		"""Its manifest and the Cabinet Vision rooms point back at it: unlinked, so it can be deleted (the
+		manifest stays; the rooms get a fitted unit again when their job is next saved)."""
+		frappe.db.set_value("Pre Production Manifest", {"fitted_unit_type": self.name}, "fitted_unit_type", None, update_modified=False)
+		frappe.db.set_value("Cabinet Vision Room", {"fitted_unit_type": self.name}, "fitted_unit_type", None, update_modified=False)
