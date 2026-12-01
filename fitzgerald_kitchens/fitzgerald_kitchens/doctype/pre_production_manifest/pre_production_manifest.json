@@ -14,9 +14,11 @@
   "column_break_details",
   "template",
   "project_type",
+  "fitted_unit_type",
   "cabinet_vision_job",
   "naming_series",
   "section_break_builder",
+  "rows_builder",
   "rows",
   "section_break_other_costs",
   "other_costs",
@@ -90,6 +92,15 @@
    "reqd": 1
   },
   {
+   "fieldname": "fitted_unit_type",
+   "fieldtype": "Link",
+   "label": "Fitted Unit Type",
+   "options": "Fitted Unit Type",
+   "read_only": 1,
+   "depends_on": "fitted_unit_type",
+   "description": "The fitted unit (e.g. Type 10 · Bedroom 1 Robe) this manifest is for"
+  },
+  {
    "description": "The Cabinet Vision drawing of this unit type",
    "fieldname": "cabinet_vision_job",
    "fieldtype": "Link",
@@ -108,6 +119,11 @@
   {
    "fieldname": "section_break_builder",
    "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "rows_builder",
+   "fieldtype": "HTML",
    "label": "Items"
   },
   {
@@ -192,7 +208,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 08:24:41.630884",
+ "modified": "2026-12-01 10:56:07.599771",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Manifest",

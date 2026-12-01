@@ -321,9 +321,19 @@ function bind_spec_row(frm, $row, editable) {
 			options: "Item",
 			placeholder: line.value ? line.value : __("Pick one..."),
 			get_query: () => ({ filters: { disabled: 0, item_group: ["descendants of (inclusive)", line.item_group] } }),
-			change: () => {
+			change: async () => {
 				if (item.__fk_silent) return;
-				set("item", item.get_value() || null);
+				const code = item.get_value() || null;
+				set("item", code);
+				// picking from the dropdown caches the code itself as the Item's title (Items have no
+				// title field), so the name is put back and the pick shown by it, as the others are
+				if (code) {
+					const name = (await frappe.db.get_value("Item", code, "item_name")).message?.item_name;
+					if (name) {
+						frappe.utils.add_link_title("Item", code, name);
+						item.set_formatted_input(code);
+					}
+				}
 				show_code();
 			},
 		});
