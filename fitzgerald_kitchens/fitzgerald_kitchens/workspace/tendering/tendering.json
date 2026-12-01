@@ -140,7 +140,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Cabinet Vision",
-   "link_count": 1,
+   "link_count": 2,
    "onboard": 0,
    "type": "Card Break"
   },
@@ -151,6 +151,17 @@
    "label": "Cabinet Vision Job",
    "link_count": 0,
    "link_to": "Cabinet Vision Job",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Cabinet Vision Settings",
+   "link_count": 0,
+   "link_to": "Cabinet Vision Settings",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
@@ -249,7 +260,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-30 07:53:45.354206",
+ "modified": "2026-11-30 10:52:11.185794",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
