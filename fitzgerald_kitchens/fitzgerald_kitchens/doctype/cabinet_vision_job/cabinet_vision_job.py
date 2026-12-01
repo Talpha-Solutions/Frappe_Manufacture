@@ -23,6 +23,14 @@ class CabinetVisionJob(Document):
 
 		for room in self.rooms:
 			room.spec_category = (room.spec_category or "").strip() or rule_category(room.room_name)
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_requirements import ensure_fitted_units
+
+		ensure_fitted_units(self)
+
+	def on_update(self):
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_requirements import sync_fitted_unit_rooms
+
+		sync_fitted_unit_rooms(self)
 
 	def _set_spec_sheet(self):
 		"""The apartment type must be one of the plan's; the job takes that type's spec sheet."""

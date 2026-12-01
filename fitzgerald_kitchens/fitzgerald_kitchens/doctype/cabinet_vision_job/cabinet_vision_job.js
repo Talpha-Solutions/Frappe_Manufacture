@@ -92,7 +92,7 @@ function show_requirements(frm) {
 						frappe.msgprint({
 							title: __("Manifests ready"),
 							indicator: res.message.flagged ? "orange" : "green",
-							message: `<ul>${made.map((m) => `<li>${__(m.project_type)}: <a href="/app/pre-production-manifest/${encodeURIComponent(m.manifest)}">${frappe.utils.escape_html(m.manifest)}</a> (${m.new ? __("new") : __("updated")}, ${__("{0} rows", [m.rows])})</li>`).join("")}</ul>` +
+							message: `<ul>${made.map((m) => `<li>${frappe.utils.escape_html(m.title || __(m.project_type))}: <a href="/app/pre-production-manifest/${encodeURIComponent(m.manifest)}">${frappe.utils.escape_html(m.manifest)}</a> (${m.new ? __("new") : __("updated")}, ${__("{0} rows", [m.rows])})</li>`).join("")}</ul>` +
 								(res.message.flagged ? `<p>${__("{0} lines still need an Item or a quantity: they're in the manifests as they are, with a remark.", [res.message.flagged])}</p>` : ""),
 						});
 					},
@@ -127,6 +127,36 @@ function show_requirements(frm) {
 				dialog.set_title(__("Requirements: {0}", [data.unit_type || data.job_name]));
 				dialog.get_primary_btn().text(data.groups.some((g) => g.manifest) ? __("Update Manifests") : __("Create Manifests"));
 				const $body = dialog.fields_dict.body.$wrapper.html(rooms_html(data) + requirements_html(data));
+				$body.find(".fk-req-unit").on("change", (e) => {
+					const room = $(e.currentTarget).attr("data-room");
+					const save = (unit) =>
+						frappe.call({
+							method: `${CV_REQ_METHOD}.set_room_fitted_unit`,
+							args: { job: frm.doc.name, room, fitted_unit_type: unit },
+							callback: () => {
+								frm.reload_doc();
+								load();
+							},
+						});
+					if (e.currentTarget.value !== "__new") return save(e.currentTarget.value || null);
+					frappe.prompt(
+						[
+							{ fieldname: "fitted_unit_name", fieldtype: "Data", label: __("Fitted Unit"), reqd: 1, default: `${room} Robe`,
+								description: __("e.g. Bedroom 3 Robe, Island, Pantry") },
+							{ fieldname: "project_type", fieldtype: "Link", options: "Project Type", label: __("Project Type"), reqd: 1, default: "Robe" },
+						],
+						(v) =>
+							frappe.call({
+								method: `${CV_REQ_METHOD}.new_fitted_unit`,
+								args: { job: frm.doc.name, ...v },
+								callback: (r) => save(r.message),
+							}),
+						__("New fitted unit for {0}", [data.unit_type]),
+						__("Create")
+					);
+					// back to what it was until the new one exists
+					load();
+				});
 				$body.find(".fk-req-room").on("change", (e) => {
 					const room = $(e.currentTarget).attr("data-room");
 					frappe.call({
@@ -159,13 +189,21 @@ function rooms_html(data) {
 				: r.category !== r.rule_category
 				? `<span class="text-muted small">${__("set for this job (rules say {0})", [esc(r.rule_category || "-")])}</span>`
 				: `<span class="text-muted small">${__("from the Room Rules")}</span>`;
-			return `<tr class="${r.category ? "" : "fk-req-flag"}"><td>${esc(r.room)}</td><td style="width: 220px;">${select}</td><td>${note}</td></tr>`;
+			const units = data.fitted_units || [];
+			const unit_select = units.length || data.unit_type
+				? `<select class="form-control input-xs fk-req-unit" data-room="${esc(r.room)}">
+					${r.fitted_unit_type ? "" : `<option value="">${__("Choose...")}</option>`}
+					${units.map((u) => `<option value="${esc(u.name)}" ${u.name === r.fitted_unit_type ? "selected" : ""}>${esc(u.title)} (${esc(__(u.project_type))})</option>`).join("")}
+					<option value="__new">${__("+ New fitted unit...")}</option>
+				</select>`
+				: `<span class="text-muted small">${__("set the job's Apt Type")}</span>`;
+			return `<tr class="${r.category ? "" : "fk-req-flag"}"><td>${esc(r.room)}</td><td style="width: 200px;">${select}</td><td style="width: 260px;">${unit_select}</td><td>${note}</td></tr>`;
 		})
 		.join("");
 	return `<details class="fk-req-rooms" ${(data.rooms || []).some((r) => !r.category) ? "open" : ""}>
-		<summary><b>${__("Rooms")}</b> <span class="text-muted small">${__("which spec category each Cabinet Vision room belongs to")}</span></summary>
+		<summary><b>${__("Rooms")}</b> <span class="text-muted small">${__("each Cabinet Vision room's spec category, and the fitted unit (manifest) its materials go to")}</span></summary>
 		<table class="table table-bordered table-sm fk-req" style="margin-top: 8px;">
-			<thead><tr><th>${__("Room in Cabinet Vision")}</th><th>${__("Spec Category")}</th><th></th></tr></thead>
+			<thead><tr><th>${__("Room in Cabinet Vision")}</th><th>${__("Spec Category")}</th><th>${__("Fitted Unit")}</th><th></th></tr></thead>
 			<tbody>${rows}</tbody>
 		</table>
 	</details>`;
@@ -193,7 +231,7 @@ function requirements_html(data) {
 				)
 				.join("");
 			const manifest = g.manifest ? ` · <a href="/app/pre-production-manifest/${encodeURIComponent(g.manifest)}">${esc(g.manifest)}</a>` : ` · <span class="text-muted">${__("new manifest")}</span>`;
-			return `<h5 style="margin-top: 16px;">${esc(__(g.project_type))}${manifest}</h5>
+			return `<h5 style="margin-top: 16px;">${esc(g.title || __(g.project_type))} <span class="text-muted small">${esc(__(g.project_type))}</span>${manifest}</h5>
 				<table class="table table-bordered table-sm fk-req">
 					<thead><tr><th>${__("Line")}</th><th>${__("Item")}</th><th class="text-right">${__("Qty")}</th><th>${__("From")}</th><th>${__("Note")}</th></tr></thead>
 					<tbody>${rows}</tbody>
