@@ -122,6 +122,9 @@ class Requirements:
 			"label": label,
 			"source": source,
 			"spec_line": spec_line.line if spec_line else None,
+			"item_group": spec_line.item_group if spec_line else None,
+			"sources": [[m.room, m.material_name]],
+			"material_type": m.material_type,
 			"note": note,
 			"flagged": not item,
 		})
@@ -217,6 +220,7 @@ class Requirements:
 				"category": line.category, "room": None, "cv_material": None, "cv_unit": None,
 				"qty": qty, "item": line.item, "label": line.line, "source": _("Spec"),
 				"spec_line": line.line, "note": " ".join(notes), "flagged": not line.item or not qty,
+				"item_group": line.item_group, "sources": [], "material_type": None,
 			})
 
 	def result(self) -> dict:
@@ -244,6 +248,7 @@ class Requirements:
 			if key in merged:
 				merged[key]["qty"] += row["qty"]
 				merged[key]["rooms"] = sorted(set(merged[key]["rooms"]) | {row["room"]} - {None})
+				merged[key]["sources"] = merged[key]["sources"] + row["sources"]
 				continue
 			merged[key] = {**row, "project_type": project_type, "fitted_unit_type": unit, "item_name": names.get(row["item"]),
 			               "section": CATEGORY_SECTION.get(row["category"], DEFAULT_SECTION) if row["source"] == _("Spec") and not row["cv_material"] else DEFAULT_SECTION,
@@ -268,6 +273,7 @@ class Requirements:
 			           "fitted_unit_type": r.fitted_unit_type}
 			          for r in self.job.rooms],
 			"fitted_units": [{"name": f.name, "title": f.fitted_unit_name, "project_type": f.project_type} for f in fitted_units.values()],
+			"spec_lines": [{"category": l.category, "line": l.line, "item_group": l.item_group} for l in self.spec_lines if l.kind != "Attribute"],
 			"categories": sorted({l.category for l in self.spec_lines if l.category} | {r.category.strip() for r in self.settings.room_rules if r.category}),
 			"job": self.job.name, "job_name": self.job.job_name, "plan": self.job.pre_production_plan,
 			"unit_type": self.job.unit_type, "spec_sheet": self.job.spec_sheet,
@@ -410,6 +416,61 @@ def set_room_categories(job: str, rooms: str | dict, remember: int | bool = 0) -
 			settings.save()
 			added = [r["room_pattern"] for r in new_rules]
 	return {"added_rules": added}
+
+
+@frappe.whitelist()
+def set_material_item(job: str, sources: str | list, item: str | None = None) -> None:
+	"""Set (or clear) the Item of the job's material lines ([[room, material], ...]): this job only, and
+	kept when it's imported again."""
+	import json
+
+	sources = {tuple(x) for x in (json.loads(sources) if isinstance(sources, str) else sources)}
+	doc = frappe.get_doc("Cabinet Vision Job", job)
+	doc.check_permission("write")
+	for m in doc.materials:
+		if (m.room, m.material_name) in sources:
+			m.item = item or None
+	doc.save()
+
+
+@frappe.whitelist()
+def set_spec_line_item(job: str, spec_line: str, category: str | None = None, item: str | None = None) -> None:
+	"""Set the Item of a line on the job's spec sheet (e.g. the sink, or the worktop)."""
+	doc = frappe.get_doc("Cabinet Vision Job", job)
+	if not doc.spec_sheet:
+		frappe.throw(_("The job has no spec sheet."))
+	sheet = frappe.get_doc("Spec Sheet", doc.spec_sheet)
+	sheet.check_permission("write")
+	named = [l for l in sheet.lines if l.line == spec_line]
+	line = next((l for l in named if l.category == category), None) or (named[0] if named else None)
+	if not line:
+		frappe.throw(_("Spec Sheet {0} has no {1} line.").format(sheet.name, spec_line))
+	line.item = item or None
+	sheet.save()
+
+
+@frappe.whitelist()
+def save_material_rule(material_pattern: str, action: str, category: str | None = None, material_type: str | None = None,
+                       spec_line: str | None = None, item: str | None = None) -> None:
+	"""Add a material rule to Cabinet Vision Settings, ahead of the others (or update the same rule),
+	so every job maps the material this way."""
+	settings = frappe.get_single("Cabinet Vision Settings")
+	settings.check_permission("write")
+	values = {"material_pattern": material_pattern.strip(), "category": (category or "").strip() or None,
+	          "material_type": material_type or None, "action": action,
+	          "spec_line": spec_line if action == "Spec Line" else None, "item": item if action == "Standard Item" else None}
+	same = next((rule for rule in settings.material_rules if rule.material_pattern == values["material_pattern"]
+	             and (rule.category or None) == values["category"] and (rule.material_type or None) == values["material_type"]), None)
+	if same:
+		same.update(values)
+	else:
+		old = list(settings.material_rules)
+		settings.material_rules = []
+		settings.append("material_rules", values)
+		settings.material_rules.extend(old)
+		for i, rule in enumerate(settings.material_rules, start=1):
+			rule.idx = i
+	settings.save()
 
 
 @frappe.whitelist()

@@ -127,6 +127,10 @@ function show_requirements(frm) {
 				dialog.set_title(__("Requirements: {0}", [data.unit_type || data.job_name]));
 				dialog.get_primary_btn().text(data.groups.some((g) => g.manifest) ? __("Update Manifests") : __("Create Manifests"));
 				const $body = dialog.fields_dict.body.$wrapper.html(rooms_html(data) + requirements_html(data));
+				bind_requirement_items(frm, data, $body, () => {
+					frm.reload_doc();
+					load();
+				});
 				$body.find(".fk-req-unit").on("change", (e) => {
 					const room = $(e.currentTarget).attr("data-room");
 					const save = (unit) =>
@@ -218,14 +222,17 @@ function requirements_html(data) {
 		`<b>${data.flagged}</b>`,
 	])}</p>`;
 	const groups = data.groups
-		.map((g) => {
+		.map((g, gi) => {
 			const rows = g.rows
 				.map(
-					(r) => `<tr class="${r.flagged ? "fk-req-flag" : ""}">
+					(r, ri) => `<tr class="${r.flagged ? "fk-req-flag" : ""}">
 						<td>${esc(r.label)}${r.cv_material && r.cv_material !== r.label ? `<div class="text-muted small">${esc(r.cv_material)}</div>` : ""}</td>
-						<td>${r.item ? `${esc(r.item_name || r.item)}${r.item_name && r.item_name !== r.item ? `<div class="text-muted small">${esc(r.item)}</div>` : ""}` : `<span class="text-danger">${__("No Item")}</span>`}</td>
+						<td style="min-width: 240px;"><div class="fk-req-item" data-g="${gi}" data-i="${ri}"></div>
+							${r.item_name && r.item_name !== r.item ? `<div class="text-muted small">${esc(r.item)}</div>` : ""}
+							<div class="text-muted small">${r.sources.length ? __("this job") : r.spec_line ? __("on the spec sheet") : ""}</div></td>
 						<td class="text-right">${fmt(r.qty)} <span class="text-muted small">${esc(r.cv_unit || "")}</span></td>
-						<td class="text-muted small">${esc(r.source)}${r.rooms.length ? `<br>${esc(r.rooms.join(", "))}` : ""}</td>
+						<td class="text-muted small">${esc(r.source)}${r.rooms.length ? `<br>${esc(r.rooms.join(", "))}` : ""}
+							${r.sources.length ? `<br><a class="fk-req-map" data-g="${gi}" data-i="${ri}">${__("Mapping...")}</a>` : ""}</td>
 						<td class="small">${esc(r.note || "")}</td>
 					</tr>`
 				)
@@ -238,5 +245,86 @@ function requirements_html(data) {
 				</table>`;
 		})
 		.join("");
-	return `<style>.fk-req td { vertical-align: top; } .fk-req-flag td { background: var(--yellow-50, #fffbeb); }</style>${issues}${summary}${groups}`;
+	return `<style>.fk-req td { vertical-align: top; } .fk-req-flag td { background: var(--yellow-50, #fffbeb); }
+		.fk-req-item .frappe-control.form-group { margin-bottom: 0; } .fk-req-item .awesomplete > ul { min-width: 340px !important; }
+		.fk-req-map { cursor: pointer; }</style>${issues}${summary}${groups}`;
+}
+
+// each line's Item: a Cabinet Vision line's goes on the job's material lines (this job), a spec line's
+// on the spec sheet; "Mapping..." sets the rule every job uses for the material
+function bind_requirement_items(frm, data, $body, reload) {
+	const row_of = (el) => data.groups[el.dataset.g].rows[el.dataset.i];
+	$body.find(".fk-req-item").each((i, el) => {
+		const row = row_of(el);
+		const control = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Link",
+				fieldname: "item",
+				options: "Item",
+				placeholder: __("Pick an Item"),
+				get_query: () => ({ filters: { disabled: 0, ...(row.item_group ? { item_group: ["descendants of (inclusive)", row.item_group] } : {}) } }),
+				change: () => {
+					if (control.__fk_silent) return;
+					const item = control.get_value() || null;
+					if ((item || null) === (row.item || null)) return;
+					const args = row.sources.length
+						? { method: `${CV_REQ_METHOD}.set_material_item`, args: { job: frm.doc.name, sources: row.sources, item } }
+						: { method: `${CV_REQ_METHOD}.set_spec_line_item`, args: { job: frm.doc.name, spec_line: row.spec_line, category: row.category, item } };
+					if (!row.sources.length && !row.spec_line) return;
+					frappe.call({ ...args, freeze: true, callback: () => reload() });
+				},
+			},
+			parent: el,
+			render_input: true,
+			only_input: true,
+			with_link_btn: true,
+		});
+		control.refresh();
+		control.is_title_link = () => true;
+		if (row.item && row.item_name) frappe.utils.add_link_title("Item", row.item, row.item_name);
+		control.__fk_silent = true;
+		Promise.resolve(control.set_value(row.item || "")).finally(() => (control.__fk_silent = false));
+	});
+	$body.find(".fk-req-map").on("click", (e) => mapping_dialog(frm, data, row_of(e.currentTarget), reload));
+}
+
+// the rule for a Cabinet Vision material: what it maps to, for every job
+function mapping_dialog(frm, data, row, reload) {
+	const lines = (data.spec_lines || []).filter((l) => l.category === row.category);
+	const dialog = new frappe.ui.Dialog({
+		title: __("Mapping: {0}", [row.cv_material]),
+		fields: [
+			{ fieldname: "material_pattern", fieldtype: "Data", label: __("Material"), reqd: 1, default: row.cv_material,
+				description: __("Cabinet Vision's material name; * matches anything, e.g. *Hinge* for every hinge") },
+			{ fieldname: "category", fieldtype: "Data", label: __("Only in Category"), default: row.category,
+				description: __("Leave empty for every category") },
+			{ fieldname: "action", fieldtype: "Select", label: __("Maps To"), reqd: 1, options: ["Spec Line", "Standard Item", "Edging", "Ignore"],
+				default: row.spec_line ? "Spec Line" : "Standard Item",
+				description: __("Spec Line: the Item the spec sheet picks for that line. Standard Item: always this Item. Edging: follows the board it edges. Ignore: left out.") },
+			{ fieldname: "spec_line", fieldtype: "Select", label: __("Spec Line"), options: ["", ...lines.map((l) => l.line)], default: row.spec_line,
+				depends_on: "eval:doc.action=='Spec Line'", mandatory_depends_on: "eval:doc.action=='Spec Line'" },
+			{ fieldname: "item", fieldtype: "Link", label: __("Item"), options: "Item", default: row.source === __("Standard Item") ? row.item : null,
+				depends_on: "eval:doc.action=='Standard Item'", mandatory_depends_on: "eval:doc.action=='Standard Item'" },
+			{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Saved in Cabinet Vision Settings, ahead of the other rules, so every job maps this material this way. An Item picked for it on this job is cleared, so the rule applies here too.")}</p>` },
+		],
+		primary_action_label: __("Save Mapping"),
+		primary_action(v) {
+			frappe.call({
+				method: `${CV_REQ_METHOD}.save_material_rule`,
+				args: v,
+				freeze: true,
+				callback: () =>
+					frappe.call({
+						method: `${CV_REQ_METHOD}.set_material_item`,
+						args: { job: frm.doc.name, sources: row.sources, item: null },
+						callback: () => {
+							dialog.hide();
+							frappe.show_alert({ message: __("Mapping saved."), indicator: "green" });
+							reload();
+						},
+					}),
+			});
+		},
+	});
+	dialog.show();
 }
