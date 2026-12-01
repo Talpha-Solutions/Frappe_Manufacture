@@ -52,7 +52,9 @@ def import_summary(doc) -> dict:
 	# CV prints the job as "<name> (<second name>)"; keep the second only when it says something else
 	doc.job_number = summary["second_name"] if summary["second_name"] != summary["job_name"] else None
 	doc.cv_version = doc.cv_guid = doc.cvj_file = None
-	doc.set("rooms", [{"room_name": room, "room_number": i, "qty": 1} for i, room in enumerate(summary["rooms"], 1)])
+	categories = {r.room_name: r.spec_category for r in doc.rooms if r.spec_category}  # kept on re-import
+	doc.set("rooms", [{"room_name": room, "room_number": i, "qty": 1, "spec_category": categories.get(room)}
+	                  for i, room in enumerate(summary["rooms"], 1)])
 	doc.set("moldings", [])
 	for table in ("cabinets", "parts", "doors", "drawers", "accessories"):
 		doc.set(table, [])

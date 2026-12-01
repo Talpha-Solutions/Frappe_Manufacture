@@ -127,7 +127,10 @@ def _import(doc, tables: dict) -> dict:
 			if r.get(key) is not None:
 				room_names.setdefault(cint(r[key]), r.get("RoomName"))
 
+	categories = {r.room_name: r.spec_category for r in doc.rooms if r.spec_category}  # kept on re-import
 	doc.set("rooms", [_room(r) for r in rooms])
+	for room in doc.rooms:
+		room.spec_category = categories.get(room.room_name)
 	doc.set("moldings", [_molding(m, room_names, materials) for m in tables.get("Molding") or []])
 
 	cabinets, _parts_by_cabinet = _build_cabinets(tables, room_names, materials)

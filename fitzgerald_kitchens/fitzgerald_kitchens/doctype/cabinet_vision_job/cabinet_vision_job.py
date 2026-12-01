@@ -15,6 +15,14 @@ class CabinetVisionJob(Document):
 		if not self.job_name:
 			self.job_name = _("New Cabinet Vision Job")
 		self._set_spec_sheet()
+		self._set_room_categories()
+
+	def _set_room_categories(self):
+		"""A room without a spec category takes the Room Rules' (changed per job on the room, or in Requirements)."""
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_requirements import rule_category
+
+		for room in self.rooms:
+			room.spec_category = (room.spec_category or "").strip() or rule_category(room.room_name)
 
 	def _set_spec_sheet(self):
 		"""The apartment type must be one of the plan's; the job takes that type's spec sheet."""
