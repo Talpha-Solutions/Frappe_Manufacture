@@ -1,0 +1,192 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "SPEC-.YYYY.-.####",
+ "creation": "2026-11-30 07:51:37.386550",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "details_tab",
+  "spec_name",
+  "pre_production_plan",
+  "tender_name",
+  "column_break_details",
+  "spec_template",
+  "revision",
+  "section_unit_types",
+  "unit_types",
+  "specification_tab",
+  "specification_builder",
+  "lines",
+  "category_notes",
+  "notes_tab",
+  "notes",
+  "section_changes",
+  "changes"
+ ],
+ "fields": [
+  {
+   "fieldname": "details_tab",
+   "fieldtype": "Tab Break",
+   "label": "Details"
+  },
+  {
+   "description": "e.g. Houses, Apartments, Part V",
+   "fieldname": "spec_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Spec Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pre_production_plan",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Pre Production Plan",
+   "options": "Pre Production Plan",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "pre_production_plan.tender_name",
+   "fieldname": "tender_name",
+   "fieldtype": "Data",
+   "label": "Development",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_details",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Its lines are copied in when the sheet is made; change them freely after",
+   "fieldname": "spec_template",
+   "fieldtype": "Link",
+   "label": "Spec Template",
+   "options": "Spec Template"
+  },
+  {
+   "default": "1",
+   "description": "Goes up by one for each entry under Changes",
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Revision",
+   "read_only": 1
+  },
+  {
+   "description": "The plan's apartment types this spec is for; a type can be on one spec sheet per plan",
+   "fieldname": "section_unit_types",
+   "fieldtype": "Section Break",
+   "label": "Apartment Types"
+  },
+  {
+   "fieldname": "unit_types",
+   "fieldtype": "Table",
+   "label": "Apartment Types",
+   "options": "Spec Sheet Unit Type"
+  },
+  {
+   "fieldname": "specification_tab",
+   "fieldtype": "Tab Break",
+   "label": "Specification"
+  },
+  {
+   "fieldname": "specification_builder",
+   "fieldtype": "HTML",
+   "label": "Specification"
+  },
+  {
+   "fieldname": "lines",
+   "fieldtype": "Table",
+   "label": "Lines",
+   "options": "Spec Sheet Line"
+  },
+  {
+   "fieldname": "category_notes",
+   "fieldtype": "Table",
+   "label": "Category Notes",
+   "options": "Spec Sheet Category Note",
+   "description": "The notes under each category of the specification"
+  },
+  {
+   "fieldname": "notes_tab",
+   "fieldtype": "Tab Break",
+   "label": "Notes & Changes"
+  },
+  {
+   "description": "Anything that isn't a line, e.g. \"Extractor to be ducted out\" or \"House 4 show house requires a media unit\"",
+   "fieldname": "notes",
+   "fieldtype": "Text Editor",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "section_changes",
+   "fieldtype": "Section Break",
+   "label": "Changes"
+  },
+  {
+   "fieldname": "changes",
+   "fieldtype": "Table",
+   "label": "Changes",
+   "options": "Spec Sheet Change"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-30 09:34:01.954516",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Spec Sheet",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "pre_production_plan,tender_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "spec_name",
+ "track_changes": 1
+}

@@ -264,8 +264,23 @@ class TenderUnits {
 		return i < 0 ? "var(--gray-400)" : TU_COLOURS[i % TU_COLOURS.length];
 	}
 
-	manifests_for(project_type) {
-		return (this.data?.manifests || []).filter((m) => m.project_type === project_type);
+	// the manifests that can go in a column: its fitted unit's (or, without fitted units, its project type's)
+	manifests_for(slot) {
+		return (this.data?.manifests || []).filter((m) => (m.slot || m.project_type) === slot);
+	}
+
+	slot_is_kitchen(slot) {
+		return (this.data?.slot_types?.[slot] || slot) === "Kitchen";
+	}
+
+	// an apartment of a type with fitted units gets their manifests, in the columns it has none in
+	fill_from_type(apt) {
+		const defaults = this.data?.type_defaults?.[(apt.type || "").toUpperCase()];
+		if (!defaults) return;
+		apt.manifests = apt.manifests || {};
+		for (const [slot, m] of Object.entries(defaults)) {
+			if (!apt.manifests[slot]?.manifest) apt.manifests[slot] = { manifest: m.manifest, qty: m.qty || 1 };
+		}
 	}
 
 	// a manifest typed or pasted by name, label or tender manifest name
@@ -349,7 +364,9 @@ class TenderUnits {
 			else if (seen[a.number.toUpperCase()]) issues.push(__("Apt No {0} is used twice.", [esc(a.number)]));
 			if (a.number) seen[a.number.toUpperCase()] = true;
 			if (!a.type) issues.push(__("{0} has no Apt Type.", [label]));
-			if (!a.manifests?.Kitchen?.manifest) issues.push(__("{0} has no Kitchen manifest.", [label]));
+			if (!Object.entries(a.manifests || {}).some(([slot, m]) => m?.manifest && this.slot_is_kitchen(slot))) {
+				issues.push(__("{0} has no Kitchen manifest.", [label]));
+			}
 		});
 		const target = this.data.tender.number_of_units;
 		const counts = [];
@@ -359,7 +376,7 @@ class TenderUnits {
 		const allocation = this.data.manifests.map((m) => {
 			let allocated = 0, apartments = 0;
 			for (const a of this.apts) {
-				const row = a.manifests?.[m.project_type];
+				const row = a.manifests?.[m.slot || m.project_type];
 				if (row?.manifest === m.name) {
 					allocated += row.qty || 1;
 					apartments += 1;
@@ -483,6 +500,7 @@ class TenderUnits {
 			if (apt.manifests[col.pt] && qty > 0) apt.manifests[col.pt].qty = qty;
 		} else {
 			apt[col.key] = value;
+			if (col.key === "type") this.fill_from_type(apt);
 		}
 		// moving through a cell with Enter fires change too; only a real change marks the apartment edited
 		if (snapshot() !== before) this.touch(apt);

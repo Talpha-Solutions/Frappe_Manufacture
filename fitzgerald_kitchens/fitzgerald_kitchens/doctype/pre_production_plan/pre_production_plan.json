@@ -23,6 +23,10 @@
   "template",
   "column_break_defaults",
   "target_margin_pct",
+  "section_break_spec_sheets",
+  "spec_sheets_html",
+  "section_break_cabinet_vision",
+  "cabinet_vision_html",
   "section_break_manifests",
   "manifests_html",
   "section_break_totals",
@@ -83,7 +87,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Lead",
+   "default": "Customer",
    "description": "A Lead until we've won work from them, then a Customer",
    "fieldname": "party_type",
    "fieldtype": "Link",
@@ -152,6 +156,26 @@
    "fieldname": "target_margin_pct",
    "fieldtype": "Percent",
    "label": "Target Margin %"
+  },
+  {
+   "fieldname": "section_break_spec_sheets",
+   "fieldtype": "Section Break",
+   "label": "Spec Sheets"
+  },
+  {
+   "fieldname": "spec_sheets_html",
+   "fieldtype": "HTML",
+   "label": "Spec Sheets HTML"
+  },
+  {
+   "fieldname": "section_break_cabinet_vision",
+   "fieldtype": "Section Break",
+   "label": "Cabinet Vision"
+  },
+  {
+   "fieldname": "cabinet_vision_html",
+   "fieldtype": "HTML",
+   "label": "Cabinet Vision HTML"
   },
   {
    "fieldname": "section_break_manifests",
@@ -326,7 +350,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-08 12:58:57.483073",
+ "modified": "2026-11-30 10:35:37.938604",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

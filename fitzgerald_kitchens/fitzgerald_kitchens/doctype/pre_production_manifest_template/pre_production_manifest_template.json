@@ -7,12 +7,9 @@
  "engine": "InnoDB",
  "field_order": [
   "template_name",
-  "is_template",
+  "disabled",
   "column_break_template",
-  "party_type",
-  "party_name",
-  "party_title",
-  "based_on",
+  "description",
   "section_break_rows",
   "rows"
  ],
@@ -26,57 +23,24 @@
    "unique": 1
   },
   {
-   "default": "0",
-   "description": "A base template: copy it for a Lead or Customer with Actions → Create Party Template",
-   "fieldname": "is_template",
+   "fieldname": "disabled",
    "fieldtype": "Check",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Is Template"
+   "label": "Disabled"
   },
   {
    "fieldname": "column_break_template",
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:!doc.is_template",
-   "description": "The Lead or Customer this template is for; only offered on their tenders",
-   "fieldname": "party_type",
-   "fieldtype": "Link",
-   "in_standard_filter": 1,
-   "label": "Party Type",
-   "options": "DocType"
-  },
-  {
-   "depends_on": "eval:!doc.is_template && doc.party_type",
-   "fieldname": "party_name",
-   "fieldtype": "Dynamic Link",
-   "in_standard_filter": 1,
-   "label": "Party",
-   "options": "party_type",
-   "search_index": 1
-  },
-  {
-   "depends_on": "party_name",
-   "fieldname": "party_title",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Party Name",
-   "read_only": 1
-  },
-  {
-   "depends_on": "based_on",
-   "description": "The template this one was copied from",
-   "fieldname": "based_on",
-   "fieldtype": "Link",
-   "label": "Based On",
-   "options": "Pre Production Manifest Template",
-   "read_only": 1
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
   },
   {
    "fieldname": "section_break_rows",
    "fieldtype": "Section Break",
-   "label": "Rows"
+   "label": "Rows",
+   "description": "The rows a new manifest starts with. Changing them here doesn't change manifests already made."
   },
   {
    "fieldname": "rows",
@@ -86,7 +50,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-08 08:13:51.977253",
+ "modified": "2026-11-30 08:24:41.630884",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Manifest Template",
@@ -125,7 +89,6 @@
   }
  ],
  "row_format": "Dynamic",
- "search_fields": "party_title",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

@@ -8,7 +8,6 @@ notes); the simplified bill is for the client, priced at tender price with the m
 every line: item lines only, without notes, cost rates or margin.
 """
 
-import json
 import math
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
@@ -372,7 +371,7 @@ def _write_bill_totals(ws, row: int, doc, client: bool = False) -> int:
 
 
 def _group_rows(doc, client: bool = False) -> list[tuple[str, list[dict]]]:
-	rows = json.loads(doc.config_rows_json or "[]")
+	rows = [row.as_dict() for row in doc.rows]
 	item_names = dict(
 		frappe.get_all(
 			"Item",
@@ -405,7 +404,7 @@ def _group_rows(doc, client: bool = False) -> list[tuple[str, list[dict]]]:
 
 	# charges added in the Other Costs section (per unit, priced like any other line); the
 	# section is always shown, like on the form, even when no charges were added
-	charges = json.loads(doc.other_costs_json or "[]")
+	charges = [charge.as_dict() for charge in doc.other_costs]
 	grouped["OTHER COSTS"] = [
 		{
 			"label": charge.get("description") or charge.get("item_code"),

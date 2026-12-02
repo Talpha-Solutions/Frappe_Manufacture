@@ -1,5 +1,3 @@
-import json
-
 import frappe
 
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import update_tender_totals
@@ -21,27 +19,29 @@ def execute():
 	plans = set()
 	for name in frappe.get_all("Pre Production Manifest", pluck="name"):
 		doc = frappe.get_doc("Pre Production Manifest", name)
-		before = _sources(doc.config_rows_json)
+		before = _sources(doc)
 		old_total = doc.total_cost_per_kitchen
 		try:
 			doc.calculate_costs()
 		except Exception as e:
 			print(f"{name}: skipped ({frappe.utils.strip_html(str(e))[:120]})")
 			continue
-		if _sources(doc.config_rows_json) == before:
+		if _sources(doc) == before:
 			continue
 		doc.db_update()
+		for row in doc.rows:
+			row.db_update()
 		plans.add(doc.pre_production_plan)
 		print(f"{name}: cost sources updated, total per unit {old_total} -> {doc.total_cost_per_kitchen}")
 	for plan in plans - {None, ""}:
 		update_tender_totals(plan)
 
 
-def _sources(config_rows_json: str) -> list:
+def _sources(doc) -> list:
 	"""Each row's (BOM, Item Price, source); rows saved before cost sources have only a price."""
 	sources = []
-	for row in json.loads(config_rows_json or "[]"):
-		bom, price_row = row.get("bom") or "", row.get("price_row") or ""
-		cost_from = row.get("cost_from") or ("BOM" if bom else "Price List" if price_row else "")
-		sources.append((bom, price_row, cost_from if row.get("item_code") else ""))
+	for row in doc.rows:
+		bom, price_row = row.bom or "", row.price_row or ""
+		cost_from = row.cost_from or ("BOM" if bom else "Price List" if price_row else "")
+		sources.append((bom, price_row, cost_from if row.item_code else ""))
 	return sources

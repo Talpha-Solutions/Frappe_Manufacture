@@ -1,0 +1,178 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "FUT-.YYYY.-.####",
+ "creation": "2026-12-01 10:55:54.820690",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "fitted_unit_name",
+  "pre_production_plan",
+  "unit_type",
+  "column_break_main",
+  "project_type",
+  "qty",
+  "section_links",
+  "spec_sheet",
+  "cabinet_vision_job",
+  "column_break_links",
+  "manifest",
+  "section_rooms",
+  "rooms"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Title",
+   "read_only": 1
+  },
+  {
+   "description": "e.g. Kitchen, Bedroom 1 Robe, Utility",
+   "fieldname": "fitted_unit_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Fitted Unit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pre_production_plan",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Pre Production Plan",
+   "options": "Pre Production Plan",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Apt Type",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The project each apartment of the type gets for it: Kitchen, or Robe / Utility / Vanity Unit / Pantry under the kitchen",
+   "fieldname": "project_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Project Type",
+   "options": "Project Type",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "qty",
+   "fieldtype": "Int",
+   "label": "Qty per Apartment",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "section_links",
+   "fieldtype": "Section Break",
+   "label": "Made From"
+  },
+  {
+   "fieldname": "spec_sheet",
+   "fieldtype": "Link",
+   "label": "Spec Sheet",
+   "options": "Spec Sheet",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cabinet_vision_job",
+   "fieldtype": "Link",
+   "label": "Cabinet Vision Job",
+   "options": "Cabinet Vision Job"
+  },
+  {
+   "fieldname": "column_break_links",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "What one of these needs, built from the Cabinet Vision job and the spec sheet",
+   "fieldname": "manifest",
+   "fieldtype": "Link",
+   "label": "Pre Production Manifest",
+   "options": "Pre Production Manifest",
+   "read_only": 1
+  },
+  {
+   "description": "The job's rooms whose materials make up this fitted unit",
+   "fieldname": "section_rooms",
+   "fieldtype": "Section Break",
+   "label": "Cabinet Vision Rooms"
+  },
+  {
+   "fieldname": "rooms",
+   "fieldtype": "Table",
+   "label": "Rooms",
+   "options": "Fitted Unit Type Room"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-01 10:55:54.820690",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Fitted Unit Type",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "pre_production_plan,unit_type,fitted_unit_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

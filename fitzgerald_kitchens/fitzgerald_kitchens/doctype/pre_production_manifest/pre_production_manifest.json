@@ -14,21 +14,24 @@
   "column_break_details",
   "template",
   "project_type",
+  "fitted_unit_type",
+  "cabinet_vision_job",
   "naming_series",
   "section_break_builder",
-  "configuration_builder",
+  "rows_builder",
+  "rows",
+  "section_break_other_costs",
+  "other_costs",
   "section_break_tender_pricing",
+  "total_cost_per_kitchen",
   "other_costs_total",
   "cost_base",
   "target_margin_pct",
   "column_break_tender_pricing",
+  "grand_total_cost",
   "margin_amount",
   "tender_price_per_kitchen",
-  "tender_price_total",
-  "config_rows_json",
-  "other_costs_json",
-  "total_cost_per_kitchen",
-  "grand_total_cost"
+  "tender_price_total"
  ],
  "fields": [
   {
@@ -75,7 +78,7 @@
    "in_list_view": 1,
    "label": "Template",
    "options": "Pre Production Manifest Template",
-   "reqd": 1
+   "description": "Its rows are copied in when you pick it; change them freely after"
   },
   {
    "default": "Kitchen",
@@ -89,6 +92,23 @@
    "reqd": 1
   },
   {
+   "fieldname": "fitted_unit_type",
+   "fieldtype": "Link",
+   "label": "Fitted Unit Type",
+   "options": "Fitted Unit Type",
+   "read_only": 1,
+   "depends_on": "fitted_unit_type",
+   "description": "The fitted unit (e.g. Type 10 · Bedroom 1 Robe) this manifest is for"
+  },
+  {
+   "description": "The Cabinet Vision drawing of this unit type",
+   "fieldname": "cabinet_vision_job",
+   "fieldtype": "Link",
+   "label": "Cabinet Vision Job",
+   "options": "Cabinet Vision Job",
+   "search_index": 1
+  },
+  {
    "default": "KC-.YYYY.-.#####",
    "fieldname": "naming_series",
    "fieldtype": "Select",
@@ -98,16 +118,43 @@
   },
   {
    "fieldname": "section_break_builder",
-   "fieldtype": "Section Break"
+   "fieldtype": "Section Break",
+   "label": "Items"
   },
   {
-   "fieldname": "configuration_builder",
-   "fieldtype": "HTML"
+   "fieldname": "rows_builder",
+   "fieldtype": "HTML",
+   "label": "Items"
+  },
+  {
+   "fieldname": "rows",
+   "fieldtype": "Table",
+   "label": "Rows",
+   "options": "Pre Production Manifest Row"
+  },
+  {
+   "fieldname": "section_break_other_costs",
+   "fieldtype": "Section Break",
+   "label": "Other Costs",
+   "description": "Per-unit charges the rows don't cover, e.g. skip hire"
+  },
+  {
+   "fieldname": "other_costs",
+   "fieldtype": "Table",
+   "label": "Other Costs",
+   "options": "Pre Production Manifest Other Cost"
   },
   {
    "fieldname": "section_break_tender_pricing",
    "fieldtype": "Section Break",
    "label": "Tender Pricing"
+  },
+  {
+   "fieldname": "total_cost_per_kitchen",
+   "fieldtype": "Currency",
+   "hidden": 0,
+   "label": "Total Cost per Unit",
+   "read_only": 1
   },
   {
    "description": "Charges added in the Other Costs section, per unit",
@@ -133,6 +180,13 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "grand_total_cost",
+   "fieldtype": "Currency",
+   "hidden": 0,
+   "label": "Grand Total Cost",
+   "read_only": 1
+  },
+  {
    "fieldname": "margin_amount",
    "fieldtype": "Currency",
    "label": "Margin Amount",
@@ -149,36 +203,12 @@
    "fieldtype": "Currency",
    "label": "Tender Price",
    "read_only": 1
-  },
-  {
-   "fieldname": "config_rows_json",
-   "fieldtype": "Long Text",
-   "hidden": 1
-  },
-  {
-   "fieldname": "other_costs_json",
-   "fieldtype": "Long Text",
-   "hidden": 1
-  },
-  {
-   "fieldname": "total_cost_per_kitchen",
-   "fieldtype": "Currency",
-   "hidden": 1,
-   "label": "Total Cost per Kitchen",
-   "read_only": 1
-  },
-  {
-   "fieldname": "grand_total_cost",
-   "fieldtype": "Currency",
-   "hidden": 1,
-   "label": "Grand Total Cost",
-   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-13 04:37:00.171136",
+ "modified": "2026-12-01 10:56:07.599771",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Manifest",
