@@ -24,9 +24,10 @@
    "columns": 1,
    "description": "e.g. 1B2P; apartments of a type share a project configuration",
    "fieldname": "unit_type",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Apt Type"
+   "label": "Unit Type",
+   "options": "Unit Type"
   },
   {
    "fieldname": "block",
@@ -114,7 +115,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-13 04:41:16.451310",
+ "modified": "2026-12-07 02:44:37.996904",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tender Unit Type",

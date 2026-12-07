@@ -33,6 +33,17 @@ class PreProductionPlan(Document):
 		# the totals belong to the manifests; recompute rather than trust what the form sent
 		self.update(_calculate_totals(self.name) if not self.is_new() else _empty_totals())
 
+	def on_update(self):
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
+
+		refresh_unit_types(self.name)
+
+	def on_trash(self):
+		"""Its Unit Types go with it (anything else still linking to it, a spec sheet or a Cabinet Vision
+		job, stops the delete as before, and the whole delete is rolled back)."""
+		for name in frappe.get_all("Unit Type", filters={"pre_production_plan": self.name}, pluck="name"):
+			frappe.delete_doc("Unit Type", name, force=True, ignore_permissions=True)
+
 	def _set_unit_defaults(self):
 		"""The Units tab starts with the site name, company and task template filled in."""
 		self.unit_site_name = self.unit_site_name or self.tender_name

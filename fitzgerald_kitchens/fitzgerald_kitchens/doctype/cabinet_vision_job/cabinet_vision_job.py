@@ -7,6 +7,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import type_name, type_names
+
 EXPORT_SCRIPT = "export_cabinet_vision.ps1"
 
 
@@ -33,16 +35,13 @@ class CabinetVisionJob(Document):
 		sync_fitted_unit_rooms(self)
 
 	def _set_spec_sheet(self):
-		"""The apartment type must be one of the plan's; the job takes that type's spec sheet."""
-		self.unit_type = (self.unit_type or "").strip() or None
+		"""The unit type must be one of the plan's; the job takes that type's spec sheet."""
 		if not self.unit_type or not self.pre_production_plan:
 			self.spec_sheet = None
 			return
-		types = plan_apt_types(self.pre_production_plan)
-		if types and self.unit_type.upper() not in types:
-			frappe.throw(_("Apt Type {0} isn't on Pre Production Plan {1} (its Units or Spec Sheets).").format(
-				frappe.bold(self.unit_type), self.pre_production_plan))
-		self.unit_type = types.get(self.unit_type.upper(), self.unit_type)
+		if frappe.db.get_value("Unit Type", self.unit_type, "pre_production_plan") != self.pre_production_plan:
+			frappe.throw(_("Unit Type {0} isn't one of Pre Production Plan {1}'s.").format(
+				frappe.bold(type_name(self.unit_type) or self.unit_type), self.pre_production_plan))
 		self.spec_sheet = spec_sheet_for(self.pre_production_plan, self.unit_type)
 
 	def on_trash(self):
@@ -75,24 +74,16 @@ def download_export_script():
 
 
 def plan_apt_types(plan: str) -> dict:
-	"""{TYPE: type} for a plan: the types on its Units table and on its spec sheets."""
-	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_sheet.spec_sheet import plan_unit_types
-
-	types = {key: t["unit_type"] for key, t in plan_unit_types(plan).items()}
-	for unit_type in frappe.get_all("Spec Sheet Unit Type", filters={"parenttype": "Spec Sheet", "parent": ["in",
-	                                frappe.get_all("Spec Sheet", filters={"pre_production_plan": plan}, pluck="name") or [""]]},
-	                                pluck="unit_type"):
-		types.setdefault((unit_type or "").strip().upper(), (unit_type or "").strip())
-	types.pop("", None)
-	return types
+	"""{Unit Type: its name} for a plan."""
+	return type_names(plan)
 
 
 def spec_sheet_for(plan: str, unit_type: str) -> str | None:
-	"""The plan's spec sheet that covers the apartment type."""
+	"""The plan's spec sheet that covers the unit type."""
 	rows = frappe.db.sql(
 		"""select s.name from `tabSpec Sheet` s join `tabSpec Sheet Unit Type` t on t.parent = s.name and t.parenttype = 'Spec Sheet'
-		where s.pre_production_plan = %s and upper(trim(t.unit_type)) = %s limit 1""",
-		(plan, unit_type.strip().upper()),
+		where s.pre_production_plan = %s and t.unit_type = %s limit 1""",
+		(plan, unit_type),
 	)
 	return rows[0][0] if rows else None
 
@@ -139,5 +130,9 @@ def get_plan_jobs(plan: str) -> dict:
 			counts.setdefault(parent, {})[key] = n
 	for j in jobs:
 		j.update({"rooms": 0, "materials": 0, **counts.get(j.name, {})})
-	return {"jobs": jobs, "apt_types": sorted(plan_apt_types(plan).values()), "can_read": True,
+	names_of = type_names(plan)
+	for j in jobs:
+		j.unit_type_name = names_of.get(j.unit_type) or ""
+	apt_types = [{"value": name, "label": label} for name, label in sorted(names_of.items(), key=lambda t: t[1])]
+	return {"jobs": jobs, "apt_types": apt_types, "can_read": True,
 	        "can_create": bool(frappe.has_permission("Cabinet Vision Job", "create"))}

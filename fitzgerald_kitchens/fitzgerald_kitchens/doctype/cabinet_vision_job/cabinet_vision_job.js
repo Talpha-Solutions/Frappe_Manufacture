@@ -4,6 +4,14 @@
 const CV_JOB_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job";
 
 frappe.ui.form.on("Cabinet Vision Job", {
+	setup(frm) {
+		// the plan's own unit types
+		frm.set_query("unit_type", () => ({ filters: { pre_production_plan: frm.doc.pre_production_plan || "" } }));
+		frm.get_docfield("unit_type").get_route_options_for_new_doc = (field) => ({ pre_production_plan: frm.doc.pre_production_plan, unit_type_name: field.get_label_value() });
+	},
+	pre_production_plan(frm) {
+		frm.set_value("unit_type", "");
+	},
 	refresh(frm) {
 		frm.add_custom_button(__("Download Export Script"), () => {
 			window.open(`/api/method/${CV_JOB_METHOD}.download_export_script`);
@@ -124,7 +132,7 @@ function show_requirements(frm) {
 			freeze: true,
 			callback: (r) => {
 				data = r.message;
-				dialog.set_title(__("Requirements: {0}", [data.unit_type || data.job_name]));
+				dialog.set_title(__("Requirements: {0}", [data.unit_type_name || data.job_name]));
 				dialog.get_primary_btn().text(data.groups.some((g) => g.manifest) ? __("Update Manifests") : __("Create Manifests"));
 				const $body = dialog.fields_dict.body.$wrapper.html(rooms_html(data) + requirements_html(data));
 				bind_requirement_items(frm, data, $body, () => {
@@ -155,7 +163,7 @@ function show_requirements(frm) {
 								args: { job: frm.doc.name, ...v },
 								callback: (r) => save(r.message),
 							}),
-						__("New fitted unit for {0}", [data.unit_type]),
+						__("New fitted unit for {0}", [data.unit_type_name]),
 						__("Create")
 					);
 					// back to what it was until the new one exists
