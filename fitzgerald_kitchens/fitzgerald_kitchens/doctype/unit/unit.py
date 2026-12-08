@@ -94,3 +94,22 @@ def get_unit_jobs(unit: str) -> dict:
 		"can_read": True,
 		"can_create": bool(frappe.has_permission("Cabinet Vision Job", "create")),
 	}
+
+
+@frappe.whitelist()
+def get_type_units(unit_type: str) -> dict:
+	"""The Units section of a Unit Type: its units in the plan's order, each with its fitted units and own drawings."""
+	type_doc = frappe.get_doc("Unit Type", unit_type)
+	type_doc.check_permission("read")
+	if not frappe.has_permission("Unit", "read"):
+		return {"units": [], "can_read": False}
+	units = [u for u in plan_units(type_doc.pre_production_plan) if u.unit_type == unit_type]
+	drawings = {}
+	for job, unit in frappe.get_all("Cabinet Vision Job", filters={"unit": ["in", [u.name for u in units] or [""]]}, fields=["name", "unit"], as_list=True):
+		drawings.setdefault(unit, []).append(job)
+	return {
+		"units": [{"name": u.name, "number": u.number, "block": u.block, "core": u.core, "floor": u.floor, "unit_name": u.unit_name,
+		           "delivery_date": u.delivery_date, "status": u.status, "manifests": len(u.rows),
+		           "projects": sum(1 for r in u.rows if r.project), "drawings": drawings.get(u.name, [])} for u in units],
+		"can_read": True,
+	}

@@ -543,7 +543,9 @@ class TenderUnits {
 					<tbody>${rows.map((apt, r) => `
 						<tr data-id="${apt._id}" class="${this.selected.has(apt._id) ? "selected" : ""}">
 							<td class="fk-tu-check"><input type="checkbox" data-row-check="${apt._id}" ${this.selected.has(apt._id) ? "checked" : ""}></td>
-							<td class="fk-tu-idx"><i style="background:${this.colour(apt.type)}"></i>${r + 1}</td>
+							<td class="fk-tu-idx"><i style="background:${this.colour(apt.type)}"></i>${apt.unit
+								? `<a class="fk-tu-open" href="/app/unit/${encodeURIComponent(apt.unit)}" target="_blank" title="${__("Open Unit {0} (new tab)", [frappe.utils.escape_html(apt.number || "")])}">${r + 1}</a>`
+								: r + 1}</td>
 							${cols.map((col, c) => `<td>${cell(apt, col, r, c)}</td>`).join("")}
 							<td class="fk-tu-status">${this.sync_badge(apt)}</td>
 						</tr>`).join("")}
@@ -1118,6 +1120,8 @@ class TenderUnits {
 			.fk-tu-grid td { border-bottom: 1px solid var(--border-color); border-right: 1px solid var(--border-color); padding: 0; }
 			.fk-tu-grid tr.selected td { background: var(--subtle-accent); }
 			.fk-tu-grid .fk-tu-check, .fk-tu-grid .fk-tu-idx { padding: 0 6px; width: 1%; white-space: nowrap; color: var(--text-muted); }
+			.fk-tu-open { color: var(--text-muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+			.fk-tu-open:hover { color: var(--primary); text-decoration: underline; }
 			.fk-tu-cell { display: block; width: 100%; height: 32px; box-sizing: border-box; min-width: 80px; border: 0; border-radius: 0;
 				background: transparent; padding: 5px 8px; outline: none; }
 			select.fk-tu-cell { min-width: 240px; }

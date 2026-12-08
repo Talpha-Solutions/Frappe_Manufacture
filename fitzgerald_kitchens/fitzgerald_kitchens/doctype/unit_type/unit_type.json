@@ -17,6 +17,8 @@
   "spec_sheet",
   "section_description",
   "description",
+  "section_units",
+  "units_html",
   "section_cabinet_vision",
   "cabinet_vision_html"
  ],
@@ -88,6 +90,17 @@
    "allow_in_quick_entry": 1
   },
   {
+   "fieldname": "section_units",
+   "fieldtype": "Section Break",
+   "label": "Units",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "units_html",
+   "fieldtype": "HTML",
+   "label": "Units HTML"
+  },
+  {
    "fieldname": "section_cabinet_vision",
    "fieldtype": "Section Break",
    "label": "Cabinet Vision",
@@ -113,7 +126,7 @@
    "link_fieldname": "unit_type"
   }
  ],
- "modified": "2026-12-08 02:56:58.883426",
+ "modified": "2026-12-08 14:31:56.527113",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit Type",

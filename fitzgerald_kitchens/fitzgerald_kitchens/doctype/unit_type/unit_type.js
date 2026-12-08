@@ -1,6 +1,21 @@
 // Copyright (c) 2026, talpha solutions and contributors
 // For license information, please see license.txt
 
+// the tables on a Unit Type (its Units and its Cabinet Vision drawings)
+const UT_TABLE_STYLE = `<style>
+		.fk-ut-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+		.fk-ut-table th { text-align: left; padding: 8px 10px; color: var(--text-muted); font-weight: var(--weight-medium); border-bottom: 1px solid var(--border-color); background: var(--subtle-fg); }
+		.fk-ut-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); }
+		.fk-ut-table tbody tr:last-child td { border-bottom: none; }
+		.fk-ut-table tr[data-route-doctype] { cursor: pointer; }
+		.fk-ut-table tr[data-route-doctype]:hover { background: var(--fg-hover-color); }
+		.fk-ut-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+		.fk-ut-box { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden; }
+		.fk-ut-foot { display: flex; justify-content: flex-end; margin: 10px 0 16px; }
+		.fk-ut-sub { font-weight: var(--weight-semibold); margin: 18px 0 8px; }
+		.fk-ut-note { color: var(--text-muted); font-size: var(--text-sm); margin-top: 8px; }
+	</style>`;
+
 const UT_CV_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job";
 
 frappe.ui.form.on("Unit Type", {
@@ -11,9 +26,71 @@ frappe.ui.form.on("Unit Type", {
 		if (frm.doc.spec_sheet) {
 			frm.add_custom_button(__("Spec Sheet"), () => frappe.set_route("Form", "Spec Sheet", frm.doc.spec_sheet), __("View"));
 		}
+		render_unit_type_units(frm);
 		render_unit_type_cabinet_vision(frm);
 	},
 });
+
+// ---------------------------------------------------------------- Units
+// The type's houses / apartments; each opens its Unit.
+
+function render_unit_type_units(frm) {
+	const field = frm.fields_dict.units_html;
+	if (!field || frm.is_new()) return;
+	const $wrapper = field.$wrapper;
+	const requested = frm.doc.name;
+	$wrapper.html(`<div class="text-muted text-center" style="padding: 20px;">${__("Loading...")}</div>`);
+	frappe.call({
+		method: "fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit.unit.get_type_units",
+		args: { unit_type: requested },
+		callback(r) {
+			if (requested !== frm.doc.name) return;
+			const data = r.message || {};
+			if (data.can_read === false) {
+				frm.toggle_display("section_units", false);
+				return;
+			}
+			$wrapper.html(unit_type_units_html(frm, data.units || []));
+			$wrapper.find("[data-route-doctype]").on("click", function () {
+				frappe.set_route("Form", $(this).attr("data-route-doctype"), $(this).attr("data-route-name"));
+			});
+			$wrapper.find(".fk-ut-editor").on("click", () =>
+				window.open(`/desk/tender-units?tender=${encodeURIComponent(frm.doc.pre_production_plan)}`, "_blank"));
+		},
+	});
+}
+
+function unit_type_units_html(frm, units) {
+	const esc = frappe.utils.escape_html;
+	const dash = `<span class="text-muted">-</span>`;
+	const editor = `<button class="btn btn-xs btn-default fk-ut-editor">${__("Open Units Editor")}</button>`;
+	if (!units.length) {
+		return `${UT_TABLE_STYLE}<div style="text-align: center; padding: 30px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md);">
+			<p style="margin-bottom: 12px;">${__("No {0} units on the plan yet. Add them in the Units Editor.", [`<b>${esc(frm.doc.unit_type_name)}</b>`])}</p>${editor}</div>`;
+	}
+	const colour = { Planned: "gray", Surveyed: "blue", "In Production": "orange", Delivered: "green" };
+	const rows = units.map((u) => `
+		<tr data-route-doctype="Unit" data-route-name="${esc(u.name)}">
+			<td><b>${esc(u.number)}</b></td>
+			<td>${esc(u.block || "") || dash}</td>
+			<td>${esc(u.floor || "") || dash}</td>
+			<td class="text-muted">${esc(u.unit_name || "")}</td>
+			<td>${u.delivery_date ? frappe.datetime.str_to_user(u.delivery_date) : dash}</td>
+			<td class="num">${cint(u.manifests)}</td>
+			<td class="num">${u.projects ? `${cint(u.projects)} / ${cint(u.manifests)}` : dash}</td>
+			<td>${u.drawings.length ? esc(u.drawings.join(", ")) : `<span class="text-muted">${__("Type's")}</span>`}</td>
+			<td><span class="indicator-pill ${colour[u.status] || "gray"}">${esc(__(u.status || "Planned"))}</span></td>
+		</tr>`).join("");
+	return `${UT_TABLE_STYLE}
+		<div class="fk-ut-box" style="max-height: 420px; overflow: auto;">
+			<table class="fk-ut-table">
+				<thead><tr><th>${__("Apt / House No")}</th><th>${__("Block")}</th><th>${__("Level")}</th><th>${__("Address")}</th><th>${__("Delivery")}</th>
+					<th class="num">${__("Fitted Units")}</th><th class="num">${__("Projects")}</th><th>${__("Drawing")}</th><th>${__("Status")}</th></tr></thead>
+				<tbody>${rows}</tbody>
+			</table>
+		</div>
+		<div class="fk-ut-foot"><span class="text-muted small" style="margin-right: auto;">${__("{0} units", [units.length])}</span>${editor}</div>`;
+}
 
 // ---------------------------------------------------------------- Cabinet Vision
 // The type's drawings (uploaded here), and the fitted units they made with their manifests.
@@ -49,19 +126,7 @@ function unit_type_cv_html(frm, { jobs = [], fitted_units = [], can_create }) {
 	const upload = can_create
 		? `<button class="btn btn-${jobs.length ? "xs" : "sm"} btn-default fk-ut-upload">${__("+ Upload Cabinet Vision File")}</button>`
 		: "";
-	const style = `<style>
-		.fk-ut-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-		.fk-ut-table th { text-align: left; padding: 8px 10px; color: var(--text-muted); font-weight: var(--weight-medium); border-bottom: 1px solid var(--border-color); background: var(--subtle-fg); }
-		.fk-ut-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); }
-		.fk-ut-table tbody tr:last-child td { border-bottom: none; }
-		.fk-ut-table tr[data-route-doctype] { cursor: pointer; }
-		.fk-ut-table tr[data-route-doctype]:hover { background: var(--fg-hover-color); }
-		.fk-ut-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-		.fk-ut-box { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden; }
-		.fk-ut-foot { display: flex; justify-content: flex-end; margin: 10px 0 16px; }
-		.fk-ut-sub { font-weight: var(--weight-semibold); margin: 18px 0 8px; }
-		.fk-ut-note { color: var(--text-muted); font-size: var(--text-sm); margin-top: 8px; }
-	</style>`;
+	const style = UT_TABLE_STYLE;
 	if (!jobs.length) {
 		return `${style}
 			<div style="text-align: center; padding: 36px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md);">
