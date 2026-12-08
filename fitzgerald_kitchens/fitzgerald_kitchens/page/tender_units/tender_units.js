@@ -546,7 +546,6 @@ class TenderUnits {
 						<th class="fk-tu-idx">#</th>
 						${cols.map((col, c) => `<th class="fk-tu-sort ${col.kind === "qty" ? "fk-tu-qtycol" : ""}" data-sort="${c}">${frappe.utils.escape_html(col.label)}${arrow(c)}</th>`).join("")}
 						<th>${__("Status")}</th>
-						${can_write ? "<th></th>" : ""}
 					</tr></thead>
 					<tbody>${rows.map((apt, r) => `
 						<tr data-id="${apt._id}" class="${this.selected.has(apt._id) ? "selected" : ""}">
@@ -554,11 +553,6 @@ class TenderUnits {
 							<td class="fk-tu-idx"><i style="background:${this.colour(apt.type)}"></i>${r + 1}</td>
 							${cols.map((col, c) => `<td>${cell(apt, col, r, c)}</td>`).join("")}
 							<td class="fk-tu-status">${this.sync_badge(apt)}</td>
-							${can_write ? `<td class="fk-tu-rowact">
-								<button data-act="dup-row" data-id="${apt._id}" title="${__("Duplicate below")}">${frappe.utils.icon("duplicate", "sm")}</button>
-								<button data-act="insert-row" data-id="${apt._id}" title="${__("Insert a row below")}">${frappe.utils.icon("add", "sm")}</button>
-								<button data-act="del-row" data-id="${apt._id}" title="${__("Delete")}">${frappe.utils.icon("close", "sm")}</button>
-							</td>` : ""}
 						</tr>`).join("")}
 					</tbody>
 				</table>
@@ -717,7 +711,6 @@ class TenderUnits {
 
 	bind_grid_tools($view, rows) {
 		const ticked = () => rows.filter((a) => this.selected.has(a._id));
-		const by_id = (id) => this.apts.find((a) => a._id === Number(id));
 		$view.find(".fk-tu-search").on("input", (e) => {
 			this.search = e.currentTarget.value;
 			this.apply_search($view, rows);
@@ -747,26 +740,6 @@ class TenderUnits {
 			if (missing.length) {
 				frappe.msgprint(__("These have no Apt Type with fitted units and were left as they were: {0}", [missing.map((a) => frappe.utils.escape_html(a.number || "-")).join(", ")]));
 			}
-		});
-		$view.on("click", "[data-act=dup-row]", (e) => {
-			const copy = this.duplicate(by_id(e.currentTarget.dataset.id));
-			this.after_rows_changed();
-			this.flash(copy);
-		});
-		$view.on("click", "[data-act=insert-row]", (e) => {
-			const src = by_id(e.currentTarget.dataset.id);
-			const apt = { _id: this.next_id++, type: src.type, block: src.block, core: src.core, floor: src.floor, number: "", name: "", delivery_date: src.delivery_date, manifests: {} };
-			this.fill_from_type(apt);
-			this.insert_after(src, apt);
-			this.after_rows_changed();
-			this.focus_cell(this.grid_order.indexOf(apt._id), 4);
-		});
-		$view.on("click", "[data-act=del-row]", (e) => {
-			const apt = by_id(e.currentTarget.dataset.id);
-			this.apts = this.apts.filter((a) => a !== apt);
-			this.selected.delete(apt._id);
-			this.set_dirty(true);
-			this.render();
 		});
 	}
 
@@ -1013,11 +986,6 @@ class TenderUnits {
 			.fk-tu-selbar { display: flex; gap: 6px; align-items: center; padding: 3px 8px; border-radius: var(--border-radius-md); background: var(--subtle-accent); }
 			.fk-tu-selcount { font-size: var(--text-sm); font-weight: var(--weight-medium); margin-right: 4px; }
 			.fk-tu-add-units { margin-left: auto; }
-			.fk-tu-grid .fk-tu-rowact { padding: 0 4px !important; white-space: nowrap; width: 1%; }
-			.fk-tu-rowact button { border: none; background: transparent; color: var(--text-muted); width: 24px; height: 24px; border-radius: var(--border-radius); opacity: 0; padding: 0; }
-			.fk-tu-grid tr:hover .fk-tu-rowact button, .fk-tu-rowact button:focus-visible { opacity: 1; }
-			.fk-tu-rowact button:hover { background: var(--fg-hover-color); color: var(--text-color); }
-			@media (hover: none) { .fk-tu-rowact button { opacity: 1; } }
 			.fk-tu-grid tr.fk-tu-flash td { background: var(--green-50, #ecfdf5); transition: background 1s; }
 			.fk-tu-grid-wrap { overflow: auto; max-height: calc(100vh - 260px); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); }
 			.fk-tu-grid { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
