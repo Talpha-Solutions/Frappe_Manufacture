@@ -52,7 +52,8 @@
   "unit_import_status",
   "project",
   "column_break_unit_projects",
-  "unit_import_summary"
+  "unit_import_summary",
+  "connections_tab"
  ],
  "fields": [
   {
@@ -333,12 +334,18 @@
    "label": "Summary",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "connections_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 01:51:54.785337",
+ "modified": "2026-12-08 03:33:29.274537",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",
