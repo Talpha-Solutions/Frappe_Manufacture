@@ -19,10 +19,6 @@
   "tender_date",
   "column_break_dates",
   "submission_due_date",
-  "section_break_defaults",
-  "template",
-  "column_break_defaults",
-  "target_margin_pct",
   "section_break_plan_unit_types",
   "plan_unit_types_html",
   "section_break_spec_sheets",
@@ -137,27 +133,6 @@
    "fieldtype": "Date",
    "in_list_view": 1,
    "label": "Submission Due Date"
-  },
-  {
-   "description": "New pre production manifests created from this plan start with these values",
-   "fieldname": "section_break_defaults",
-   "fieldtype": "Section Break",
-   "label": "Pre Production Manifest Defaults"
-  },
-  {
-   "fieldname": "template",
-   "fieldtype": "Link",
-   "label": "Template",
-   "options": "Pre Production Manifest Template"
-  },
-  {
-   "fieldname": "column_break_defaults",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "target_margin_pct",
-   "fieldtype": "Percent",
-   "label": "Target Margin %"
   },
   {
    "fieldname": "section_break_plan_unit_types",
@@ -363,7 +338,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 02:44:37.996904",
+ "modified": "2026-12-08 01:51:54.785337",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

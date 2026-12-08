@@ -11,7 +11,6 @@ const UNIT_TYPE_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_t
 frappe.ui.form.on("Pre Production Plan", {
 	setup(frm) {
 		frm.set_query("party_type", () => ({ filters: { name: ["in", ["Lead", "Customer"]] } }));
-		frm.set_query("template", () => ({ filters: { disabled: 0 } }));
 	},
 	party_type(frm) {
 		// the party belongs to the old type
@@ -254,13 +253,11 @@ function add_download_buttons(frm) {
 	frm.add_custom_button(__("Simplified Excel"), () => download(true), __("Download"));
 }
 
-// a manifest for this tender, starting from the tender's defaults
+// a manifest for this tender
 function new_manifest(frm) {
 	frappe.new_doc("Pre Production Manifest", {
 		pre_production_plan: frm.doc.name,
 		tender_name: frm.doc.tender_name,
-		template: frm.doc.template,
-		target_margin_pct: frm.doc.target_margin_pct,
 	});
 }
 
