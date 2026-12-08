@@ -118,6 +118,8 @@ def get_plan(filters) -> list[dict]:
 			"uom": item.stock_uom,
 			"needed": needed,
 			"first_need": first_need,
+			# the first need that stock, open orders and requests don't cover
+			"runs_out_on": first_short if item.is_stock_item and not placeholder else None,
 			"lead_time_days": lead,
 			"order_by": order_by,
 			"available": available,
@@ -277,6 +279,7 @@ def get_columns() -> list[dict]:
 		{"fieldname": "uom", "label": _("UOM"), "fieldtype": "Link", "options": "UOM", "width": 80},
 		{"fieldname": "needed", "label": _("Needed"), "fieldtype": "Float", "width": 90},
 		{"fieldname": "first_need", "label": _("First Needed"), "fieldtype": "Date", "width": 105},
+		{"fieldname": "runs_out_on", "label": _("Runs Out On"), "fieldtype": "Date", "width": 105},
 		{"fieldname": "lead_time_days", "label": _("Lead Days"), "fieldtype": "Int", "width": 80},
 		{"fieldname": "order_by", "label": _("Order / Choose By"), "fieldtype": "Date", "width": 125},
 		{"fieldname": "available", "label": _("In Stock"), "fieldtype": "Float", "width": 85},

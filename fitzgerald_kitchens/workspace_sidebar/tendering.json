@@ -236,8 +236,44 @@
    "icon": "",
    "indent": 0,
    "keep_closed": 0,
+   "label": "Material by Week",
+   "link_to": "Material by Week",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Rough Cut Schedule",
+   "link_to": "Rough Cut Schedule",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Order Calendar",
    "link_to": "Order Calendar",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Stock Balance",
+   "link_to": "Stock Balance",
    "link_type": "Report",
    "show_arrow": 0,
    "type": "Link"
@@ -314,7 +350,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-08 14:37:33.422758",
+ "modified": "2026-12-08 16:22:59.065239",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
