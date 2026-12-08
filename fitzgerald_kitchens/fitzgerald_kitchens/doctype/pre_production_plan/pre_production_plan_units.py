@@ -585,9 +585,6 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	if cint(doc.number_of_units) and len(apartments) != cint(doc.number_of_units):
 		count_warnings.append(_("There are {0} apartments; the tender's Number of Units is {1}.").format(len(apartments), cint(doc.number_of_units)))
 	allocation = _allocation(manifests.values(), apartments)
-	for a in allocation:
-		if a["allocated"] != a["tendered"]:
-			count_warnings.append(_("{0}: {1} in the units, {2} tendered.").format(frappe.bold(a["label"]), a["allocated"], a["tendered"]))
 	warnings += count_warnings
 	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
 	if new_types:

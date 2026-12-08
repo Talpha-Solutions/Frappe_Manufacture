@@ -355,7 +355,7 @@ class TenderUnits {
 	}
 
 	// what's wrong with the apartments as they are on screen (Save would refuse these), and the counts
-	// against the tender: apartments vs Number of Units, and each manifest's tendered Units vs the units' Qty
+	// against the tender: apartments vs Number of Units
 	checks() {
 		const issues = [], seen = {}, esc = frappe.utils.escape_html;
 		this.apts.forEach((a, i) => {
@@ -373,57 +373,15 @@ class TenderUnits {
 		if (target) {
 			counts.push({ ok: this.apts.length === target, text: __("{0} apartments; the tender has {1} units.", [this.apts.length, target]) });
 		}
-		const allocation = this.data.manifests.map((m) => {
-			let allocated = 0, apartments = 0;
-			for (const a of this.apts) {
-				const row = a.manifests?.[m.slot || m.project_type];
-				if (row?.manifest === m.name) {
-					allocated += row.qty || 1;
-					apartments += 1;
-				}
-			}
-			return { ...m, allocated, apartments };
-		});
-		for (const m of allocation) {
-			counts.push({ ok: m.allocated === m.tendered, text: __("{0}: {1} in the units, {2} tendered.", [esc(m.label), m.allocated, m.tendered]) });
-		}
-		return { issues, counts, allocation };
+		return { issues, counts };
 	}
 
 	render_dashboard() {
-		const { issues, counts, allocation } = this.checks();
-		const esc = frappe.utils.escape_html;
-		const off = counts.filter((c) => !c.ok).length;
-		const rows = allocation.map((m) => {
-			const diff = m.allocated - m.tendered;
-			const pct = m.tendered ? Math.min(100, Math.round((m.allocated / m.tendered) * 100)) : m.allocated ? 100 : 0;
-			const state = diff === 0 ? "ok" : "warn";
-			const status = diff === 0 ? __("Matches") : diff < 0 ? __("{0} unallocated", [-diff]) : __("{0} over", [diff]);
-			return `<tr>
-				<td>${esc(m.label)}</td>
-				<td class="text-muted">${esc(m.project_type)}</td>
-				<td class="num">${m.tendered}</td>
-				<td class="num">${m.allocated}</td>
-				<td class="num text-muted">${m.apartments}</td>
-				<td class="fk-tu-bar-cell"><div class="fk-tu-bar ${state}"><i style="width:${pct}%"></i></div></td>
-				<td><span class="indicator-pill ${diff === 0 ? "green" : "orange"}">${status}</span></td>
-			</tr>`;
-		}).join("");
-		const issue_list = issues.length ? `
+		const { issues } = this.checks();
+		this.$body.find(".fk-tu-dashboard").html(issues.length ? `
 			<div class="fk-tu-issues">
 				<b>${__("To fix")}:</b> ${issues.slice(0, 6).join(" · ")}${issues.length > 6 ? ` · ${__("and {0} more", [issues.length - 6])}` : ""}
-			</div>` : "";
-		this.$body.find(".fk-tu-dashboard").html(`
-			${issue_list}
-			<details class="fk-tu-allocation" ${this.allocation_open ?? off ? "open" : ""}>
-				<summary>${__("Manifests: tendered vs in the units")}</summary>
-				<table>
-					<thead><tr><th>${__("Manifest")}</th><th>${__("Project Type")}</th><th class="num">${__("Tendered")}</th>
-						<th class="num">${__("In the units")}</th><th class="num">${__("Apartments")}</th><th></th><th></th></tr></thead>
-					<tbody>${rows}</tbody>
-				</table>
-			</details>`);
-		this.$body.find(".fk-tu-allocation").on("toggle", (e) => (this.allocation_open = e.currentTarget.open));
+			</div>` : "");
 	}
 
 	render_counts() {
@@ -962,16 +920,6 @@ class TenderUnits {
 			.fk-tu-setting .form-group { margin-bottom: 8px; }
 			.fk-tu-dashboard { margin-bottom: 12px; }
 			.fk-tu-issues { background: var(--red-50); color: var(--red-700); border-radius: var(--border-radius-md); padding: 6px 12px; margin-bottom: 8px; font-size: var(--text-sm); }
-			.fk-tu-allocation { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--card-bg); }
-			.fk-tu-allocation summary { cursor: pointer; padding: 8px 12px; font-weight: 600; font-size: var(--text-sm); }
-			.fk-tu-allocation table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-			.fk-tu-allocation th { color: var(--text-muted); font-weight: 400; text-align: left; padding: 6px 12px; border-top: 1px solid var(--border-color); }
-			.fk-tu-allocation td { padding: 6px 12px; border-top: 1px solid var(--border-color); }
-			.fk-tu-allocation .num { text-align: right; font-variant-numeric: tabular-nums; }
-			.fk-tu-bar-cell { width: 160px; }
-			.fk-tu-bar { height: 6px; border-radius: 3px; background: var(--gray-200); overflow: hidden; }
-			.fk-tu-bar i { display: block; height: 100%; background: var(--green-500); }
-			.fk-tu-bar.warn i { background: var(--orange-500); }
 			.fk-tu-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 			.fk-tu-facts { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 			.fk-tu-counts { display: inline-flex; gap: 12px; flex-wrap: wrap; }

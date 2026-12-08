@@ -202,25 +202,7 @@ function units_preview_html(p, frm) {
 				</details>
 			</div>`;
 	}).join("");
-	// each manifest's tendered Units against how many the apartments use
-	const allocation = (p.allocation || []).length ? `
-		<div class="fk-units-type">
-			<div class="fk-units-type-head"><span>${__("Manifests: tendered vs in the units")}</span></div>
-			<table class="fk-units-table">
-				<thead><tr><th>${__("Manifest")}</th><th>${__("Project Type")}</th><th class="num">${__("Tendered")}</th>
-					<th class="num">${__("In the units")}</th><th class="num">${__("Apartments")}</th><th></th></tr></thead>
-				<tbody>${p.allocation.map((m) => {
-					const diff = m.allocated - m.tendered;
-					const pill = diff === 0
-						? `<span class="indicator-pill green">${__("Matches")}</span>`
-						: `<span class="indicator-pill orange">${diff < 0 ? __("{0} unallocated", [-diff]) : __("{0} over", [diff])}</span>`;
-					return `<tr><td>${manifest_link({ manifest: m.manifest, manifest_name: m.label.split(" · ").slice(1).join(" · ") })}</td>
-						<td>${esc(__(m.project_type))}</td><td class="num">${m.tendered}</td><td class="num">${m.allocated}</td>
-						<td class="num">${m.apartments}</td><td>${pill}</td></tr>`;
-				}).join("")}</tbody>
-			</table>
-		</div>` : "";
-	return `${style}<div class="fk-units">${actions}${messages}${lead}${orphans}<div class="fk-units-cards">${cards}</div>${allocation}${types}</div>`;
+	return `${style}<div class="fk-units">${actions}${messages}${lead}${orphans}<div class="fk-units-cards">${cards}</div>${types}</div>`;
 }
 
 function listen_for_unit_projects(frm) {
