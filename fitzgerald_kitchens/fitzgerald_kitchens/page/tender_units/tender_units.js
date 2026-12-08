@@ -140,6 +140,11 @@ class TenderUnits {
 	}
 
 	set_data(data) {
+		// another tender: its own saved sort (a save reloads the same one, which keeps it)
+		if (this.data?.tender?.name !== data.tender?.name) {
+			this.grid_sort = undefined;
+			this.col_filters = {};
+		}
 		this.data = data;
 		this.apts = (data.apartments || []).map((a) => ({ ...a, _id: this.next_id++ }));
 		const t = data.tender;
@@ -296,6 +301,25 @@ class TenderUnits {
 	sorted(apts) {
 		// by block and core, then top level down, then Apt No
 		return [...apts].sort((a, b) => natural(a.block, b.block) || natural(a.core, b.core) || compare_floor(b.floor, a.floor) || natural(a.number, b.number));
+	}
+
+	// the grid's order: by the sorted column (blanks last, ties in block / level order), else block / level
+	ordered(apts, cols) {
+		const base = this.sorted(apts);
+		const col = this.grid_sort && cols.find((c) => c.key === this.grid_sort.key);
+		if (!col) return base;
+		const rank = new Map(base.map((a, i) => [a._id, i]));
+		const cmp = col.key === "floor" ? compare_floor : natural;
+		const dir = this.grid_sort.desc ? -1 : 1;
+		return base.sort((a, b) => {
+			const x = String(this.cell_value(a, col)), y = String(this.cell_value(b, col));
+			if (!x !== !y) return x ? -1 : 1;
+			return dir * cmp(x, y) || rank.get(a._id) - rank.get(b._id);
+		});
+	}
+
+	sort_storage_key() {
+		return `fk-tender-units-sort:${this.data?.tender?.name || ""}`;
 	}
 
 	// ------------------------------------------------------------ rendering
@@ -466,14 +490,19 @@ class TenderUnits {
 	}
 
 	render_grid() {
-		const keep = this.grid_order?.length === this.apts.length && this.grid_order.every((id) => this.apts.some((a) => a._id === id));
-		if (!keep) {
-			// back to block / level order (and no sorted heading) when apartments come or go
-			this.grid_order = this.sorted(this.apts).map((a) => a._id);
-			this.grid_sort = null;
-		}
-		const rows = this.grid_order.map((id) => this.apts.find((a) => a._id === id));
 		const cols = this.grid_columns();
+		// the column sorted by, kept per tender in this browser
+		if (this.grid_sort === undefined) {
+			try {
+				this.grid_sort = JSON.parse(localStorage.getItem(this.sort_storage_key()) || "null");
+			} catch (e) {
+				this.grid_sort = null;
+			}
+		}
+		const keep = this.grid_order?.length === this.apts.length && this.grid_order.every((id) => this.apts.some((a) => a._id === id));
+		// apartments came or went: the order again, by the sorted column (or block / level)
+		if (!keep) this.grid_order = this.ordered(this.apts, cols).map((a) => a._id);
+		const rows = this.grid_order.map((id) => this.apts.find((a) => a._id === id));
 		const can_write = this.data.tender.can_write;
 		const dis = can_write ? "" : "disabled";
 		const cell = (apt, col, r, c) => {
@@ -489,11 +518,12 @@ class TenderUnits {
 		// the Apt Type cells suggest the plan's unit types
 		const type_list = `<datalist id="fk-tu-types">${this.type_options().map((t) => `<option value="${frappe.utils.escape_html(t)}">`).join("")}</datalist>`;
 		const sort = this.grid_sort || {};
-		const arrow = (c) => (sort.c === c ? (sort.desc ? " ↓" : " ↑") : "");
+		const arrow = (c) => (sort.key === cols[c].key ? `<span class="fk-tu-arrow on">${sort.desc ? "↓" : "↑"}</span>` : "");
 		// the view element is reused, so drop the last render's delegated handlers
 		const $view = this.$body.find(".fk-tu-view").off().html(`
 			<div class="fk-tu-gridbar">
 				<input class="form-control input-sm fk-tu-search" type="search" placeholder="${__("Search Apt No, type, block, level, address...")}" value="${frappe.utils.escape_html(this.search || "")}">
+				<span class="fk-tu-filtered text-muted small"></span>
 				${can_write ? `<button class="btn btn-xs btn-primary fk-tu-add-units" data-act="add-units">${__("+ Add Units...")}</button>` : ""}
 			</div>
 			<div class="fk-tu-grid-wrap">
@@ -502,8 +532,13 @@ class TenderUnits {
 					<thead><tr>
 						<th class="fk-tu-check"><input type="checkbox" data-act="check-all"></th>
 						<th class="fk-tu-idx">#</th>
-						${cols.map((col, c) => `<th class="fk-tu-sort ${col.kind === "qty" ? "fk-tu-qtycol" : ""}" data-sort="${c}">${frappe.utils.escape_html(col.label)}${arrow(c)}</th>`).join("")}
-						<th>${__("Status")}</th>
+						${cols.map((col, c) => `<th class="fk-tu-sort ${col.kind === "qty" ? "fk-tu-qtycol" : ""}" data-sort="${c}" title="${__("Sort by {0}; click again to reverse, a third time to clear", [frappe.utils.escape_html(col.label)])}"><span class="fk-tu-th">${frappe.utils.escape_html(col.label)} ${arrow(c)}<button class="fk-tu-colmenu" data-key="${frappe.utils.escape_html(col.key)}" tabindex="-1">▾</button></span><span class="fk-tu-resize" data-key="${frappe.utils.escape_html(col.key)}" title="${__("Drag to resize; double-click to reset")}"></span></th>`).join("")}
+						<th>${__("Status")}<span class="fk-tu-resize" data-key="${STATUS_COL.key}" title="${__("Drag to resize; double-click to reset")}"></span></th>
+					</tr>
+					<tr class="fk-tu-filter-row">
+						<th class="fk-tu-check"></th>
+						<th class="fk-tu-idx"></th>
+						${[...cols, STATUS_COL].map((col) => `<th><input class="fk-tu-filter ${this.col_filters?.[col.key] ? "on" : ""}" data-key="${frappe.utils.escape_html(col.key)}" placeholder="${__("Filter")}" title="${__("Contains; or =exact, !not, >5, <=3")}" value="${frappe.utils.escape_html(this.col_filters?.[col.key] || "")}"></th>`).join("")}
 					</tr></thead>
 					<tbody>${rows.map((apt, r) => `
 						<tr data-id="${apt._id}" class="${this.selected.has(apt._id) ? "selected" : ""}">
@@ -532,6 +567,10 @@ class TenderUnits {
 		this.bind_grid_tools($view, rows);
 		this.bind_datepickers($view);
 		this.apply_search($view, rows);
+		this.apply_widths($view, cols);
+		this.bind_resize($view, cols);
+		// the filter row sticks under the headings
+		$view.find(".fk-tu-filter-row th").css("top", $view.find("thead tr:first-child th").first().outerHeight() || 30);
 	}
 
 	// a real Frappe-style calendar on each Delivery Date cell, instead of a plain text box
@@ -604,7 +643,8 @@ class TenderUnits {
 			$view.find(".fk-tu-tip").toggleClass("hidden", !!n);
 			$view.find(".fk-tu-selcount").text(__("{0} selected", [n]));
 			$view.find("[data-act=delete-rows]").text(n > 1 ? __("Delete {0}", [n]) : __("Delete"));
-			$view.find("[data-act=check-all]").prop("checked", n > 0 && n === rows.length);
+			const shown = rows.filter((a) => !this.hidden_ids?.has(a._id));
+			$view.find("[data-act=check-all]").prop("checked", shown.length > 0 && shown.every((a) => this.selected.has(a._id)));
 		};
 		show_delete();
 		$view.find("[data-act=delete-rows]").on("click", delete_ticked);
@@ -632,7 +672,8 @@ class TenderUnits {
 			this.$body.find(".fk-tu-grid-wrap").scrollTop(1e6);
 		});
 		$view.find("[data-act=check-all]").on("change", (e) => {
-			rows.forEach((a) => (e.currentTarget.checked ? this.selected.add(a._id) : this.selected.delete(a._id)));
+			// the rows shown (a search or filter hides the others)
+			rows.filter((a) => !this.hidden_ids?.has(a._id)).forEach((a) => (e.currentTarget.checked ? this.selected.add(a._id) : this.selected.delete(a._id)));
 			this.render_grid();
 		});
 		$view.on("click", "[data-row-check]", (e) => {
@@ -652,16 +693,26 @@ class TenderUnits {
 			});
 			show_delete();
 		});
-		// a heading sorts by its column; again to reverse
+		// a heading sorts by its column: ascending, then descending, then back to block / level order
 		$view.find("[data-sort]").on("click", (e) => {
-			const c = Number(e.currentTarget.dataset.sort), col = cols[c];
-			const desc = this.grid_sort?.c === c ? !this.grid_sort.desc : false;
-			this.grid_sort = { c, desc };
-			const cmp = col.key === "floor" ? compare_floor : natural;
-			this.grid_order = [...rows]
-				.sort((a, b) => (desc ? -1 : 1) * cmp(String(this.cell_value(a, col)), String(this.cell_value(b, col))) || natural(a.number, b.number))
-				.map((a) => a._id);
-			this.render_grid();
+			const key = cols[Number(e.currentTarget.dataset.sort)].key;
+			const now = this.grid_sort?.key === key ? this.grid_sort : null;
+			this.set_sort(!now ? { key, desc: false } : !now.desc ? { key, desc: true } : null);
+		});
+		// each heading's menu, as in a report: sort either way, remove the sort, clear the filter
+		$view.find(".fk-tu-colmenu").on("click", (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			this.open_col_menu(e.currentTarget, e.currentTarget.dataset.key);
+		});
+		$view.find(".fk-tu-filter").on("input", (e) => {
+			const key = e.currentTarget.dataset.key, value = e.currentTarget.value;
+			this.col_filters = { ...(this.col_filters || {}) };
+			if (value.trim()) this.col_filters[key] = value;
+			else delete this.col_filters[key];
+			$(e.currentTarget).toggleClass("on", !!value.trim());
+			this.apply_search($view, rows);
+			show_delete();
 		});
 	}
 
@@ -704,13 +755,121 @@ class TenderUnits {
 	// hide the rows the search doesn't match (they stay in the table and are saved)
 	apply_search($view, rows) {
 		const text = (this.search || "").trim().toLowerCase();
-		let shown = 0;
+		const cols = [...this.grid_columns(), STATUS_COL];
+		const filters = Object.entries(this.col_filters || {}).map(([key, rule]) => [cols.find((c) => c.key === key), rule]).filter(([col]) => col);
+		this.hidden_ids = new Set();
 		rows.forEach((a) => {
-			const hit = !text || [a.number, a.type, a.block, a.core, a.floor, a.name].some((v) => (v || "").toLowerCase().includes(text));
+			const hit = (!text || [a.number, a.type, a.block, a.core, a.floor, a.name].some((v) => (v || "").toLowerCase().includes(text)))
+				&& filters.every(([col, rule]) => filter_match(this.filter_text(a, col), rule));
 			$view.find(`tr[data-id=${a._id}]`).toggleClass("hidden", !hit);
-			shown += hit ? 1 : 0;
+			if (!hit) this.hidden_ids.add(a._id);
 		});
-		$view.find(".fk-tu-search").attr("title", text ? __("{0} of {1} shown", [shown, rows.length]) : "");
+		const shown = rows.length - this.hidden_ids.size;
+		const filtering = text || filters.length;
+		$view.find(".fk-tu-search").attr("title", filtering ? __("{0} of {1} shown", [shown, rows.length]) : "");
+		$view.find(".fk-tu-filtered").html(filtering
+			? `${__("{0} of {1} shown", [shown, rows.length])}${filters.length ? ` · <a data-act="clear-filters">${__("Clear filters")}</a>` : ""}` : "");
+		$view.find("[data-act=clear-filters]").off("click").on("click", () => {
+			this.col_filters = {};
+			this.render_grid();
+		});
+	}
+
+	// what a column's filter matches against: the manifest's label, the status's words, else the cell
+	filter_text(apt, col) {
+		if (col.key === STATUS_COL.key) return $(`<div>${this.sync_badge(apt)}</div>`).text().trim();
+		const value = this.cell_value(apt, col);
+		if (col.kind === "manifest") return this.data.manifests.find((m) => m.name === value)?.label || String(value);
+		return String(value);
+	}
+
+	// ------------------------------------------------------------ column widths (dragged on the headings, kept in this browser)
+
+	widths() {
+		if (!this.col_widths) {
+			try {
+				this.col_widths = JSON.parse(localStorage.getItem("fk-tender-units-widths") || "{}") || {};
+			} catch (e) {
+				this.col_widths = {};
+			}
+		}
+		return this.col_widths;
+	}
+
+	apply_widths($view, cols) {
+		const widths = this.widths();
+		// a column is its heading's place in the row: after the tick box and the #
+		const rules = [...cols, STATUS_COL].map((col, c) => {
+			const w = widths[col.key];
+			if (!w) return "";
+			const at = `.fk-tu-grid tr > :nth-child(${c + 3})`;
+			return `${at} { width: ${w}px; min-width: ${w}px; max-width: ${w}px; }
+				${at} .fk-tu-cell, ${at} .fk-tu-filter { min-width: 0 !important; }
+				${at} .fk-tu-th { max-width: 100%; overflow: hidden; }`;
+		}).join("\n");
+		let $style = $view.find("style.fk-tu-widths");
+		if (!$style.length) $style = $(`<style class="fk-tu-widths"></style>`).prependTo($view);
+		$style.text(rules);
+	}
+
+	bind_resize($view, cols) {
+		$view.find(".fk-tu-resize")
+			.on("click", (e) => e.stopPropagation())
+			.on("dblclick", (e) => {
+				e.stopPropagation();
+				delete this.widths()[e.currentTarget.dataset.key];
+				localStorage.setItem("fk-tender-units-widths", JSON.stringify(this.widths()));
+				this.apply_widths($view, cols);
+			})
+			.on("mousedown", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const key = e.currentTarget.dataset.key;
+				const start_x = e.pageX, start_w = $(e.currentTarget).closest("th").outerWidth();
+				$("body").addClass("fk-tu-resizing");
+				$(document).on("mousemove.fkturesize", (m) => {
+					this.widths()[key] = Math.max(40, Math.round(start_w + m.pageX - start_x));
+					this.apply_widths($view, cols);
+				}).on("mouseup.fkturesize", () => {
+					$(document).off(".fkturesize");
+					$("body").removeClass("fk-tu-resizing");
+					localStorage.setItem("fk-tender-units-widths", JSON.stringify(this.widths()));
+				});
+			});
+	}
+
+	set_sort(sort) {
+		this.grid_sort = sort;
+		localStorage.setItem(this.sort_storage_key(), JSON.stringify(sort));
+		this.grid_order = this.ordered(this.apts, this.grid_columns()).map((a) => a._id);
+		this.render_grid();
+	}
+
+	open_col_menu(button, key) {
+		$(".fk-tu-colmenu-pop").remove();
+		const sorted = this.grid_sort?.key === key ? this.grid_sort : null;
+		const items = [
+			["asc", __("Sort Ascending"), sorted && !sorted.desc],
+			["desc", __("Sort Descending"), sorted?.desc],
+			sorted && ["reset", __("Remove Sort")],
+			this.col_filters?.[key] && ["clear", __("Clear Filter")],
+		].filter(Boolean);
+		const $menu = $(`<div class="dropdown-menu show fk-tu-colmenu-pop">${items
+			.map(([act, label, on]) => `<a class="dropdown-item" data-do="${act}">${on ? "✓ " : ""}${label}</a>`).join("")}</div>`).appendTo(document.body);
+		const r = button.getBoundingClientRect();
+		$menu.css({ position: "fixed", top: r.bottom + 4, left: Math.max(8, Math.min(r.right - 180, window.innerWidth - 200)), zIndex: 1060, minWidth: 170 });
+		$menu.on("click", "[data-do]", (e) => {
+			const act = e.currentTarget.dataset.do;
+			$menu.remove();
+			if (act === "asc" || act === "desc") this.set_sort({ key, desc: act === "desc" });
+			else if (act === "reset") this.set_sort(null);
+			else if (act === "clear") {
+				this.col_filters = { ...this.col_filters };
+				delete this.col_filters[key];
+				this.render_grid();
+			}
+		});
+		setTimeout(() => $(document).one("click", () => $menu.remove()), 0);
 	}
 
 	insert_after(src, apt) {
@@ -878,13 +1037,14 @@ class TenderUnits {
 		if (!rows[r]) return;
 		if (col.key === "number") return frappe.show_alert({ message: __("Apt No can't be copied down; each apartment needs its own."), indicator: "orange" });
 		const value = this.cell_value(rows[r], col);
-		const ticked = rows.slice(r + 1).filter((a) => this.selected.has(a._id));
-		const targets = ticked.length ? ticked : rows.slice(r + 1, r + 2);
+		const below = rows.slice(r + 1).filter((a) => !this.hidden_ids?.has(a._id));
+		const ticked = below.filter((a) => this.selected.has(a._id));
+		const targets = ticked.length ? ticked : below.slice(0, 1);
 		if (!targets.length) return;
 		targets.forEach((a) => this.set_cell(a, col, value));
 		this.render_grid();
 		this.render_counts();
-		this.focus_cell(ticked.length ? r : r + 1, c);
+		this.focus_cell(ticked.length ? r : rows.indexOf(targets[0]), c);
 	}
 
 	paste(text, r0, c0, rows, cols) {
@@ -928,6 +1088,22 @@ class TenderUnits {
 			.fk-tu-messages ul { margin: 0; padding-left: 18px; }
 			.fk-tu-grid th.fk-tu-sort { cursor: pointer; user-select: none; }
 			.fk-tu-grid th.fk-tu-sort:hover { color: var(--text-color); background: var(--fg-hover-color); }
+			.fk-tu-arrow { opacity: 0; font-size: 11px; color: var(--text-muted); }
+			.fk-tu-th { display: inline-flex; align-items: center; gap: 2px; }
+			.fk-tu-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 2; }
+			.fk-tu-resize:hover, .fk-tu-resizing .fk-tu-resize:hover { background: var(--primary); opacity: 0.4; }
+			.fk-tu-resizing, .fk-tu-resizing * { cursor: col-resize !important; user-select: none !important; }
+			.fk-tu-colmenu { border: none; background: transparent; color: var(--text-muted); padding: 0 4px; margin-left: 2px; border-radius: 4px; opacity: 0; font-size: 11px; line-height: 18px; }
+			.fk-tu-grid th:hover .fk-tu-colmenu { opacity: 1; }
+			.fk-tu-colmenu:hover { background: var(--gray-300); color: var(--text-color); }
+			.fk-tu-grid .fk-tu-filter-row th { padding: 3px 4px; background: var(--card-bg); border-bottom: 1px solid var(--border-color); }
+			.fk-tu-filter { width: 100%; min-width: 50px; height: 24px; border: 1px solid var(--border-color); border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 400; background: var(--control-bg); color: var(--text-color); }
+			.fk-tu-filter:focus { outline: none; border-color: var(--primary); background: var(--card-bg); }
+			.fk-tu-filter.on { border-color: var(--primary); background: var(--blue-50, #eff6ff); }
+			.fk-tu-filtered { margin-left: 8px; white-space: nowrap; }
+			.fk-tu-filtered a { cursor: pointer; }
+			.fk-tu-colmenu-pop .dropdown-item { cursor: pointer; font-size: var(--text-sm); }
+			.fk-tu-arrow.on { opacity: 1 !important; color: var(--primary); font-weight: 700; }
 			.fk-tu-footer { margin-top: 8px; display: flex; gap: 10px; align-items: center; }
 			.fk-tu-gridbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 			.fk-tu-search { max-width: 320px; }
@@ -955,6 +1131,27 @@ class TenderUnits {
 }
 
 // ------------------------------------------------------------ plain helpers
+
+// the Status column, for its filter (it isn't sorted)
+const STATUS_COL = { key: "status", label: "Status" };
+
+// a report-style column filter: contains, or =exact, = (blank), !not containing, ! (not blank), >5, <=3
+function filter_match(text, rule) {
+	rule = (rule || "").trim();
+	if (!rule) return true;
+	const t = (text || "").toLowerCase();
+	let m = rule.match(/^(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
+	if (m) {
+		// the first number in the cell (Floor 3 -> 3, A-102 -> 102); Ground / G is 0
+		const found = String(text || "").match(/^\s*-\d+(?:\.\d+)?|\d+(?:\.\d+)?/);
+		const n = found ? parseFloat(found[0]) : /^\s*(g|gf|ground)\b/i.test(text || "") ? 0 : NaN, v = parseFloat(m[2]);
+		if (isNaN(n)) return false;
+		return { ">": n > v, "<": n < v, ">=": n >= v, "<=": n <= v }[m[1]];
+	}
+	if ((m = rule.match(/^!=?\s*(.*)$/))) return m[1] ? !t.includes(m[1].toLowerCase()) : t !== "";
+	if ((m = rule.match(/^=\s*(.*)$/))) return t === m[1].toLowerCase();
+	return t.includes(rule.toLowerCase());
+}
 
 function natural(a, b) {
 	return (a || "").localeCompare(b || "", undefined, { numeric: true, sensitivity: "base" });
