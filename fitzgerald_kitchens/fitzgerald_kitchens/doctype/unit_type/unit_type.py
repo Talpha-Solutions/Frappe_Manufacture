@@ -93,6 +93,13 @@ def refresh_unit_types(plan: str | None):
 		values = (t["units"], sheets.get(name))
 		if stored.get(name) != values:
 			frappe.db.set_value("Unit Type", name, {"units": values[0], "spec_sheet": values[1]}, update_modified=False)
+	# the plan's Cabinet Vision jobs and fitted units take the spec sheet that covers their type now (a
+	# type added to a sheet after its drawing was uploaded, or moved to another sheet)
+	for doctype in ("Cabinet Vision Job", "Fitted Unit Type"):
+		for name, unit_type, spec_sheet in frappe.get_all(doctype, filters={"pre_production_plan": plan, "unit_type": ["is", "set"]},
+		                                                  fields=["name", "unit_type", "spec_sheet"], as_list=True):
+			if spec_sheet != sheets.get(unit_type):
+				frappe.db.set_value(doctype, name, "spec_sheet", sheets.get(unit_type), update_modified=False)
 
 
 @frappe.whitelist()

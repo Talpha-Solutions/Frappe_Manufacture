@@ -68,7 +68,8 @@ class SpecSheet(Document):
 			refresh_unit_types(self.get_doc_before_save().pre_production_plan)
 
 	def on_trash(self):
-		frappe.db.set_value("Unit Type", {"spec_sheet": self.name}, "spec_sheet", None, update_modified=False)
+		for doctype in ("Unit Type", "Cabinet Vision Job", "Fitted Unit Type"):
+			frappe.db.set_value(doctype, {"spec_sheet": self.name}, "spec_sheet", None, update_modified=False)
 
 
 def _types_on_other_sheets(plan: str | None, sheet: str | None) -> dict:
