@@ -17,8 +17,12 @@ def unit_projects_list_url() -> str:
 	return f"/desk/project/view/list?project_type={filter_value}"
 
 
+# not "Unit": that's the Unit doctype (a house / apartment), and Frappe remembers a sidebar per label,
+# so a "Unit" item here sent the Unit list to the Projects sidebar
+UNIT_PROJECTS_OLD_LABELS = ("Unit",)
+
 UNIT_PROJECTS_SIDEBAR_ITEM = {
-	"label": "Unit",
+	"label": "Unit Projects",
 	"link_to": None,
 	"link_type": "URL",
 	"type": "Link",
@@ -223,13 +227,22 @@ def _ensure_site_projects_sidebar_filter(sidebar):
 
 def _ensure_unit_projects_sidebar_item(sidebar):
 	items = [_item_dict(row) for row in sidebar.items]
+	# the item's old label, renamed in place (it's the URL link to the unit projects list)
+	renamed = False
+	for item in items:
+		if item.get("label") in UNIT_PROJECTS_OLD_LABELS and item.get("link_type") == "URL":
+			item["label"] = UNIT_PROJECTS_SIDEBAR_ITEM["label"]
+			renamed = True
+	if renamed:
+		_apply_items(sidebar, items)
+		items = [_item_dict(row) for row in sidebar.items]
 	if _has_sidebar_label(items, UNIT_PROJECTS_SIDEBAR_ITEM["label"]):
 		changed = _sync_unit_projects_sidebar_item(items, sidebar)
-		return changed or _ensure_unit_projects_sidebar_order(sidebar)
+		return _ensure_unit_projects_sidebar_order(sidebar) or changed or renamed
 
 	insert_at = _index_of_project_doctype_link(items)
 	if insert_at is None:
-		return False
+		return renamed
 
 	items.insert(insert_at + 1, UNIT_PROJECTS_SIDEBAR_ITEM.copy())
 	_apply_items(sidebar, items)

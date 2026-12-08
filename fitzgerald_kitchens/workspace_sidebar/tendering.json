@@ -33,6 +33,30 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "layers",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Unit Type",
+   "link_to": "Unit Type",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "house",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Unit",
+   "link_to": "Unit",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
    "icon": "file-text",
    "indent": 0,
    "keep_closed": 0,
@@ -290,7 +314,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-30 10:52:11.185794",
+ "modified": "2026-12-08 14:37:33.422758",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
