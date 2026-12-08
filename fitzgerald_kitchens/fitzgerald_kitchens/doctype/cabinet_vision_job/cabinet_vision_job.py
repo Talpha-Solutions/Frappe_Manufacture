@@ -89,22 +89,23 @@ def spec_sheet_for(plan: str, unit_type: str) -> str | None:
 
 
 @frappe.whitelist()
-def create_job_from_file(plan: str, file_url: str, unit_type: str | None = None) -> dict:
-	"""From the Pre Production Plan: a Cabinet Vision Job for the plan (and an apartment type), built
-	from a file just uploaded to the plan. The file moves to the job, which is then imported."""
-	plan_doc = frappe.get_doc("Pre Production Plan", plan)
-	plan_doc.check_permission("read")
+def create_job_from_file(unit_type: str, file_url: str) -> dict:
+	"""From a Unit Type: a Cabinet Vision Job for it (and its plan), built from a file just uploaded to
+	the Unit Type. The file moves to the job, which is then imported."""
+	type_doc = frappe.get_doc("Unit Type", unit_type)
+	type_doc.check_permission("read")
 	frappe.has_permission("Cabinet Vision Job", "create", throw=True)
-	file = frappe.db.get_value("File", {"file_url": file_url, "attached_to_doctype": "Pre Production Plan", "attached_to_name": plan}, "name")
+	file = frappe.db.get_value("File", {"file_url": file_url, "attached_to_doctype": "Unit Type", "attached_to_name": unit_type}, "name")
 	if not file:
-		frappe.throw(_("That file isn't attached to this plan."))
+		frappe.throw(_("That file isn't attached to this unit type."))
 	if not file_url.lower().endswith((".xlsx", ".json", ".txt")):
 		frappe.throw(_("Upload Cabinet Vision's Material Summary (.xlsx) or the report database export (.json)."))
+	plan_doc = frappe.get_doc("Pre Production Plan", type_doc.pre_production_plan)
 
 	# detached first: saving the job attaches a detached File with its Export File's URL (Frappe's
 	# attach_files_to_document), where an attached one would be copied
 	frappe.db.set_value("File", file, {"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None})
-	job = frappe.get_doc({"doctype": "Cabinet Vision Job", "pre_production_plan": plan, "unit_type": unit_type or None,
+	job = frappe.get_doc({"doctype": "Cabinet Vision Job", "pre_production_plan": plan_doc.name, "unit_type": unit_type,
 	                      "customer": plan_doc.party_name if plan_doc.party_type == "Customer" else None, "export_file": file_url})
 	job.insert()
 
@@ -114,13 +115,9 @@ def create_job_from_file(plan: str, file_url: str, unit_type: str | None = None)
 	return {"job": job.name, **result}
 
 
-@frappe.whitelist()
-def get_plan_jobs(plan: str) -> dict:
-	"""Rows for the Cabinet Vision table on the Pre Production Plan form, and the plan's apartment types."""
-	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
-	if not frappe.has_permission("Cabinet Vision Job", "read"):
-		return {"jobs": [], "apt_types": [], "can_read": False}
-	jobs = frappe.get_all("Cabinet Vision Job", filters={"pre_production_plan": plan},
+def _job_rows(filters: dict) -> list:
+	"""Cabinet Vision jobs with their room and material counts, oldest first."""
+	jobs = frappe.get_all("Cabinet Vision Job", filters=filters,
 	                      fields=["name", "job_name", "unit_type", "spec_sheet", "source", "import_status", "imported_on", "cabinet_count"],
 	                      order_by="creation asc")
 	names = [j.name for j in jobs] or [""]
@@ -130,6 +127,28 @@ def get_plan_jobs(plan: str) -> dict:
 			counts.setdefault(parent, {})[key] = n
 	for j in jobs:
 		j.update({"rooms": 0, "materials": 0, **counts.get(j.name, {})})
+	return jobs
+
+
+@frappe.whitelist()
+def get_unit_type_jobs(unit_type: str) -> dict:
+	"""The Cabinet Vision section of a Unit Type: its drawings, and the fitted units they made with their manifests."""
+	frappe.get_doc("Unit Type", unit_type).check_permission("read")
+	if not frappe.has_permission("Cabinet Vision Job", "read"):
+		return {"jobs": [], "fitted_units": [], "can_read": False}
+	fitted_units = frappe.get_all("Fitted Unit Type", filters={"unit_type": unit_type},
+	                              fields=["name", "fitted_unit_name", "project_type", "qty", "manifest", "cabinet_vision_job"], order_by="creation asc")
+	return {"jobs": _job_rows({"unit_type": unit_type}), "fitted_units": fitted_units, "can_read": True,
+	        "can_create": bool(frappe.has_permission("Cabinet Vision Job", "create"))}
+
+
+@frappe.whitelist()
+def get_plan_jobs(plan: str) -> dict:
+	"""Rows for the Cabinet Vision table on the Pre Production Plan form, and the plan's apartment types."""
+	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
+	if not frappe.has_permission("Cabinet Vision Job", "read"):
+		return {"jobs": [], "apt_types": [], "can_read": False}
+	jobs = _job_rows({"pre_production_plan": plan})
 	names_of = type_names(plan)
 	for j in jobs:
 		j.unit_type_name = names_of.get(j.unit_type) or ""

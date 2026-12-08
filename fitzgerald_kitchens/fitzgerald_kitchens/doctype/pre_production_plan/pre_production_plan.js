@@ -582,14 +582,14 @@ function spec_sheets_html(sheets, not_covered) {
 }
 
 // ---------------------------------------------------------------- Cabinet Vision
-// The plan's Cabinet Vision jobs (a drawing per apartment type), uploaded from here.
+// The plan's Cabinet Vision jobs, an overview: each is uploaded from its Unit Type.
 
 function render_cabinet_vision(frm) {
 	const field = frm.fields_dict.cabinet_vision_html;
 	if (!field) return;
 	const container = field.$wrapper;
 	if (frm.is_new()) {
-		container.html(`<div class="text-muted" style="padding: 12px 0;">${__("Save the plan to upload Cabinet Vision files.")}</div>`);
+		container.html(`<div class="text-muted" style="padding: 12px 0;">${__("Save the plan, add its unit types, then upload each type's Cabinet Vision file from the type.")}</div>`);
 		return;
 	}
 	const requested = frm.doc.name;
@@ -605,7 +605,10 @@ function render_cabinet_vision(frm) {
 				return;
 			}
 			container.html(cabinet_vision_html(data));
-			container.find(".upload-cv-btn").on("click", () => upload_cabinet_vision(frm, data.apt_types || []));
+			container.find(".cv-unit-type").on("click", function (e) {
+				e.preventDefault();
+				frappe.set_route("Form", "Unit Type", $(this).attr("data-name"));
+			});
 			container.find(".cv-job-row").on("click", function () {
 				frappe.set_route("Form", "Cabinet Vision Job", $(this).data("name"));
 			});
@@ -613,21 +616,21 @@ function render_cabinet_vision(frm) {
 	});
 }
 
-function cabinet_vision_html({ jobs = [], apt_types = [], can_create }) {
+function cabinet_vision_html({ jobs = [], apt_types = [] }) {
 	const esc = frappe.utils.escape_html;
-	const add_btn = can_create
-		? `<button class="btn btn-${jobs.length ? "xs" : "sm"} btn-default upload-cv-btn">${__("+ Upload Cabinet Vision File")}</button>`
-		: "";
 	const drawn = new Set(jobs.map((j) => j.unit_type).filter(Boolean));
 	const missing = apt_types.filter((t) => !drawn.has(t.value));
+	// each missing type links to its form, where its drawing is uploaded
+	const type_link = (t) => `<a class="cv-unit-type" href="#" data-name="${esc(t.value)}"><b>${esc(t.label)}</b></a>`;
 	const note = missing.length
-		? `<div class="tender-manifest-note">${__("Unit types without a Cabinet Vision drawing yet: {0}", [missing.map((t) => `<b>${esc(t.label)}</b>`).join(", ")])}</div>`
+		? `<div class="tender-manifest-note">${__("Unit types without a Cabinet Vision drawing yet: {0}. Open a type to upload its file.", [missing.map(type_link).join(", ")])}</div>`
 		: "";
 	if (!jobs.length) {
 		return `${SUMMARY_TABLE_STYLE}
-			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
-				<p style="margin-bottom: 12px;">${__("No Cabinet Vision files yet. Upload the Material Summary (or report database export) drawn for each unit type.")}</p>
-				${add_btn}
+			<div style="text-align: center; padding: 30px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
+				<p style="margin: 0;">${apt_types.length
+					? __("No Cabinet Vision files yet. Open each unit type above and upload its Material Summary there.")
+					: __("No Cabinet Vision files yet. Add the plan's unit types first, then upload each one's Material Summary from the type.")}</p>
 			</div>${note}`;
 	}
 	const status = (j) => {
@@ -660,56 +663,5 @@ function cabinet_vision_html({ jobs = [], apt_types = [], can_create }) {
 				<tbody>${rows}</tbody>
 			</table>
 		</div>
-		${note}
-		<div class="tender-manifests-footer">${add_btn}</div>`;
-}
-
-// pick the unit type (or add one), then the file; the job is made, imported and listed
-function upload_cabinet_vision(frm, apt_types) {
-	const go = (unit_type) =>
-		new frappe.ui.FileUploader({
-			doctype: frm.doctype,
-			docname: frm.doc.name,
-			restrictions: { allowed_file_types: [".xlsx", ".json", ".txt"] },
-			on_success: (file) =>
-				frappe.call({
-					method: `${CV_JOB_METHOD}.create_job_from_file`,
-					args: { plan: frm.doc.name, file_url: file.file_url, unit_type },
-					freeze: true,
-					freeze_message: __("Importing from Cabinet Vision..."),
-					callback: (r) => {
-						const res = r.message || {};
-						frappe.show_alert({ message: __("{0}: {1} material lines imported.", [res.job, res.materials || 0]), indicator: "green" }, 8);
-						render_all_plan_tables(frm);
-						frm.sidebar?.reload_docinfo?.();
-					},
-					error: () => render_cabinet_vision(frm),
-				}),
-		});
-	apt_types.forEach((t) => frappe.utils.add_link_title("Unit Type", t.value, t.label));
-	const dialog = new frappe.ui.Dialog({
-		title: __("Upload Cabinet Vision File"),
-		fields: [
-			{ fieldname: "unit_type", fieldtype: "Link", options: "Unit Type", label: __("Unit Type"), reqd: 1,
-				get_query: () => ({ filters: { pre_production_plan: frm.doc.name } }),
-				get_route_options_for_new_doc: (field) => ({ pre_production_plan: frm.doc.name, unit_type_name: field.get_label_value() }),
-				description: __("The unit type this drawing is for. Not listed? <a class='new-unit-type'>Add a unit type</a>") },
-			{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Next, choose Cabinet Vision's Material Summary (.xlsx) or the report database export (.json).")}</p>` },
-		],
-		primary_action_label: __("Choose File"),
-		primary_action({ unit_type }) {
-			dialog.hide();
-			go(unit_type);
-		},
-	});
-	dialog.$wrapper.find(".new-unit-type").on("click", (e) => {
-		e.preventDefault();
-		const typed = dialog.fields_dict.unit_type.$input.val();
-		add_unit_types(frm, (doc) => {
-			if (doc) dialog.set_value("unit_type", doc.name);
-			render_unit_types(frm);
-		}, typed);
-	});
-	if (apt_types.length === 1) dialog.set_value("unit_type", apt_types[0].value);
-	dialog.show();
+		${note}`;
 }
