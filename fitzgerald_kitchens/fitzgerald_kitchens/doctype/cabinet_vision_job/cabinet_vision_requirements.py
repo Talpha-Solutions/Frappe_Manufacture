@@ -279,6 +279,7 @@ class Requirements:
 			"categories": sorted({l.category for l in self.spec_lines if l.category} | {r.category.strip() for r in self.settings.room_rules if r.category}),
 			"job": self.job.name, "job_name": self.job.job_name, "plan": self.job.pre_production_plan,
 			"unit_type": self.job.unit_type, "unit_type_name": type_name(self.job.unit_type), "spec_sheet": self.job.spec_sheet,
+			"unit": self.job.unit,
 			"groups": [{"fitted_unit_type": unit, "title": fitted_units[unit].title if unit else f"{type_name(self.job.unit_type)} {pt}".strip(),
 			            "project_type": pt, "rows": groups[(unit, pt)], "manifest": manifest_of(unit, pt)}
 			           for unit, pt in sorted(groups, key=order)],
@@ -513,6 +514,9 @@ def make_manifests(job: str) -> dict:
 	job_doc.check_permission("read")
 	if not job_doc.pre_production_plan:
 		frappe.throw(_("Link the job to a Pre Production Plan first."))
+	if job_doc.unit:
+		# the type's manifests are shared by its units: a unit's own drawing mustn't rewrite them
+		frappe.throw(_("This is Unit {0}'s own drawing: its requirements can be checked here, but its own (final) manifests aren't made yet. The unit uses its type's manifests until then.").format(frappe.bold(job_doc.unit)))
 	data = Requirements(job).build()
 	units = plan_unit_types(job_doc.pre_production_plan).get(job_doc.unit_type, {}).get("units") or 0
 	item_groups = dict(frappe.get_all("Item", filters={"name": ["in", [r["item"] for g in data["groups"] for r in g["rows"] if r["item"]] or [""]]},

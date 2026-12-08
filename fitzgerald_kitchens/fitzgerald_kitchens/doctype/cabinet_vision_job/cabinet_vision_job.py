@@ -16,6 +16,7 @@ class CabinetVisionJob(Document):
 	def validate(self):
 		if not self.job_name:
 			self.job_name = _("New Cabinet Vision Job")
+		self._set_unit()
 		self._set_spec_sheet()
 		self._set_room_categories()
 
@@ -32,7 +33,18 @@ class CabinetVisionJob(Document):
 	def on_update(self):
 		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_requirements import sync_fitted_unit_rooms
 
-		sync_fitted_unit_rooms(self)
+		# a unit's own drawing doesn't change its type's fitted units
+		if not self.unit:
+			sync_fitted_unit_rooms(self)
+
+	def _set_unit(self):
+		"""A unit's own drawing: the Unit is the plan's, and the job takes its Unit Type."""
+		if not self.unit:
+			return
+		plan, unit_type = frappe.db.get_value("Unit", self.unit, ["pre_production_plan", "unit_type"]) or (None, None)
+		if plan != self.pre_production_plan:
+			frappe.throw(_("Unit {0} isn't on Pre Production Plan {1}.").format(frappe.bold(self.unit), self.pre_production_plan))
+		self.unit_type = unit_type
 
 	def _set_spec_sheet(self):
 		"""The unit type must be one of the plan's; the job takes that type's spec sheet."""
@@ -94,18 +106,31 @@ def create_job_from_file(unit_type: str, file_url: str) -> dict:
 	the Unit Type. The file moves to the job, which is then imported."""
 	type_doc = frappe.get_doc("Unit Type", unit_type)
 	type_doc.check_permission("read")
+	return _job_from_file("Unit Type", unit_type, type_doc.pre_production_plan, unit_type, None, file_url)
+
+
+@frappe.whitelist()
+def create_unit_job_from_file(unit: str, file_url: str) -> dict:
+	"""From a Unit: its own Cabinet Vision Job (the drawing after its site survey), built from a file just
+	uploaded to the Unit. The file moves to the job, which is then imported."""
+	unit_doc = frappe.get_doc("Unit", unit)
+	unit_doc.check_permission("read")
+	return _job_from_file("Unit", unit, unit_doc.pre_production_plan, unit_doc.unit_type, unit, file_url)
+
+
+def _job_from_file(attached_to: str, attached_name: str, plan: str, unit_type: str, unit: str | None, file_url: str) -> dict:
 	frappe.has_permission("Cabinet Vision Job", "create", throw=True)
-	file = frappe.db.get_value("File", {"file_url": file_url, "attached_to_doctype": "Unit Type", "attached_to_name": unit_type}, "name")
+	file = frappe.db.get_value("File", {"file_url": file_url, "attached_to_doctype": attached_to, "attached_to_name": attached_name}, "name")
 	if not file:
-		frappe.throw(_("That file isn't attached to this unit type."))
+		frappe.throw(_("That file isn't attached to this {0}.").format(_(attached_to).lower()))
 	if not file_url.lower().endswith((".xlsx", ".json", ".txt")):
 		frappe.throw(_("Upload Cabinet Vision's Material Summary (.xlsx) or the report database export (.json)."))
-	plan_doc = frappe.get_doc("Pre Production Plan", type_doc.pre_production_plan)
+	plan_doc = frappe.get_doc("Pre Production Plan", plan)
 
 	# detached first: saving the job attaches a detached File with its Export File's URL (Frappe's
 	# attach_files_to_document), where an attached one would be copied
 	frappe.db.set_value("File", file, {"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None})
-	job = frappe.get_doc({"doctype": "Cabinet Vision Job", "pre_production_plan": plan_doc.name, "unit_type": unit_type,
+	job = frappe.get_doc({"doctype": "Cabinet Vision Job", "pre_production_plan": plan_doc.name, "unit_type": unit_type, "unit": unit,
 	                      "customer": plan_doc.party_name if plan_doc.party_type == "Customer" else None, "export_file": file_url})
 	job.insert()
 

@@ -85,3 +85,4 @@ fitzgerald_kitchens.patches.v1_0.match_cost_sources_to_item_type
 fitzgerald_kitchens.patches.v1_0.remove_pre_production_plan_workflow
 fitzgerald_kitchens.patches.v1_0.move_manifest_rows_to_tables
 fitzgerald_kitchens.patches.v1_0.create_unit_types
+fitzgerald_kitchens.patches.v1_0.move_plan_units_to_unit

@@ -7,6 +7,7 @@ frappe.ui.form.on("Cabinet Vision Job", {
 	setup(frm) {
 		// the plan's own unit types
 		frm.set_query("unit_type", () => ({ filters: { pre_production_plan: frm.doc.pre_production_plan || "" } }));
+		frm.set_query("unit", () => ({ filters: { pre_production_plan: frm.doc.pre_production_plan || "" } }));
 		frm.get_docfield("unit_type").get_route_options_for_new_doc = (field) => ({ pre_production_plan: frm.doc.pre_production_plan, unit_type_name: field.get_label_value() });
 	},
 	pre_production_plan(frm) {
@@ -134,6 +135,8 @@ function show_requirements(frm) {
 				data = r.message;
 				dialog.set_title(__("Requirements: {0}", [data.unit_type_name || data.job_name]));
 				dialog.get_primary_btn().text(data.groups.some((g) => g.manifest) ? __("Update Manifests") : __("Create Manifests"));
+				// a unit's own drawing: checked here, but it doesn't make or rewrite its type's manifests
+				dialog.get_primary_btn().toggleClass("hidden", !!data.unit);
 				const $body = dialog.fields_dict.body.$wrapper.html(rooms_html(data) + requirements_html(data));
 				bind_requirement_items(frm, data, $body, () => {
 					frm.reload_doc();
@@ -225,6 +228,9 @@ function requirements_html(data) {
 	const esc = frappe.utils.escape_html;
 	const fmt = (q) => String(flt(q, 3));
 	const issues = (data.issues || []).map((i) => `<div class="alert alert-warning" style="padding: 8px 12px;">${esc(i)}</div>`).join("");
+	const unit_note = data.unit
+		? `<div class="alert alert-info" style="padding: 8px 12px;">${__("This is Unit {0}'s own drawing (after its site survey). Its requirements are shown to check; its own final manifests come next, and until then it uses its unit type's manifests.", [`<b>${esc(data.unit)}</b>`])}</div>`
+		: "";
 	const summary = `<p class="text-muted">${__("Spec Sheet {0} · {1} lines need attention (an Item or a quantity)", [
 		data.spec_sheet ? `<a href="/app/spec-sheet/${encodeURIComponent(data.spec_sheet)}">${esc(data.spec_sheet)}</a>` : "-",
 		`<b>${data.flagged}</b>`,
@@ -255,7 +261,7 @@ function requirements_html(data) {
 		.join("");
 	return `<style>.fk-req td { vertical-align: top; } .fk-req-flag td { background: var(--yellow-50, #fffbeb); }
 		.fk-req-item .frappe-control.form-group { margin-bottom: 0; } .fk-req-item .awesomplete > ul { min-width: 340px !important; }
-		.fk-req-map { cursor: pointer; }</style>${issues}${summary}${groups}`;
+		.fk-req-map { cursor: pointer; }</style>${unit_note}${issues}${summary}${groups}`;
 }
 
 // each line's Item: a Cabinet Vision line's goes on the job's material lines (this job), a spec line's

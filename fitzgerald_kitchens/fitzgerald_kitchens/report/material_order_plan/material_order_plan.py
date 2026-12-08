@@ -4,8 +4,8 @@
 """What to order now so it arrives in time, across every Pre Production Plan, or only the plans chosen
 in the filter.
 
-Demand is each plan's manifests x its units: a unit on the plan's Units table brings its manifest and its
-delivery date; a plan without a Units table counts each manifest x its Fitted Units for Tender, needed on the
+Demand is each plan's manifests x its units: each of a plan's Units brings its manifests and its
+delivery date; a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
 report's fallback delivery date. Manufactured items (Default Material Request Type "Manufacture") are
 exploded through their BOM and are needed a few days before delivery (for manufacturing); bought-in
 items are needed for delivery. Each item's need is covered earliest-first by stock, open purchase orders
@@ -144,16 +144,18 @@ def get_demand(filters) -> list[dict]:
 
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)])
 	for plan in _plans(filters):
-		rows = frappe.get_all("Tender Unit Type", filters={"parent": plan, "parenttype": "Pre Production Plan"},
-		                      fields=["number", "project_type", "unit_no", "delivery_date", "manifest"])
-		if rows:
-			# the plan's units: each brings its manifest and its delivery date
-			for r in rows:
+		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "delivery_date"])
+		if plan_units:
+			# the plan's units: each of a unit's manifest rows brings its manifest, needed by the unit's delivery date
+			dates = {u.name: (u.number, u.delivery_date) for u in plan_units}
+			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
+			                        fields=["parent", "project_type", "unit_no", "manifest"]):
+				number, delivery_date = dates[r.parent]
 				if r.manifest:
-					units.append((f"{plan}:{r.number}:{r.project_type}:{r.unit_no}", 1, plan, r.delivery_date or fallback,
+					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
 					              _tender_manifest_lines(r.manifest)))
 		else:
-			# no Units table yet: each manifest x its units to tender
+			# no Units yet: each manifest x its units to tender
 			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan},
 			                        fields=["name", "kitchens_to_tender"]):
 				count = cint(m.kitchens_to_tender)

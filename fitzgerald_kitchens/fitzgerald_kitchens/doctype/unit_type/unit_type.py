@@ -32,12 +32,11 @@ class UnitType(Document):
 
 def plan_unit_types(plan: str | None) -> dict:
 	"""{Unit Type: {"unit_type", "unit_type_name", "kind", "units", "spec_sheet"}} for a plan, by name;
-	units are counted live from its Units table (rows sharing an Apt No are one apartment)."""
+	units are counted live from its Units."""
 	if not plan:
 		return {}
 	units = dict(frappe.db.sql(
-		"""select unit_type, count(distinct upper(number)) from `tabTender Unit Type`
-		where parent = %s and parenttype = 'Pre Production Plan' and ifnull(unit_type, '') != '' group by unit_type""",
+		"""select unit_type, count(*) from `tabUnit` where pre_production_plan = %s and ifnull(unit_type, '') != '' group by unit_type""",
 		plan,
 	))
 	return {

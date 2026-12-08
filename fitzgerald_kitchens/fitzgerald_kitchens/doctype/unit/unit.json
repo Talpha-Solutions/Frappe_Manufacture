@@ -1,0 +1,212 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "UNIT-.YYYY.-.#####",
+ "creation": "2026-12-08 14:12:17.953422",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "number",
+  "unit_type",
+  "pre_production_plan",
+  "status",
+  "column_break_main",
+  "block",
+  "core",
+  "floor",
+  "unit_name",
+  "delivery_date",
+  "spec_sheet",
+  "sort_order",
+  "section_manifests",
+  "manifests",
+  "section_cabinet_vision",
+  "cabinet_vision_html",
+  "connections_tab"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Title",
+   "read_only": 1
+  },
+  {
+   "bold": 1,
+   "fieldname": "number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Apt / House No",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Unit Type",
+   "options": "Unit Type",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pre_production_plan",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Pre Production Plan",
+   "options": "Pre Production Plan",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "Planned",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Planned\nSurveyed\nIn Production\nDelivered"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "block",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Block"
+  },
+  {
+   "fieldname": "core",
+   "fieldtype": "Data",
+   "label": "Core"
+  },
+  {
+   "fieldname": "floor",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Level"
+  },
+  {
+   "fieldname": "unit_name",
+   "fieldtype": "Data",
+   "label": "Address"
+  },
+  {
+   "fieldname": "delivery_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Delivery Date"
+  },
+  {
+   "fetch_from": "unit_type.spec_sheet",
+   "fieldname": "spec_sheet",
+   "fieldtype": "Link",
+   "label": "Spec Sheet",
+   "options": "Spec Sheet",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "hidden": 1,
+   "label": "Sort Order"
+  },
+  {
+   "description": "A row per fitted unit it gets (two robes: two Robe rows), and the project made for it",
+   "fieldname": "section_manifests",
+   "fieldtype": "Section Break",
+   "label": "Manifests"
+  },
+  {
+   "fieldname": "manifests",
+   "fieldtype": "Table",
+   "label": "Manifests",
+   "options": "Unit Manifest"
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "section_cabinet_vision",
+   "fieldtype": "Section Break",
+   "label": "Cabinet Vision"
+  },
+  {
+   "fieldname": "cabinet_vision_html",
+   "fieldtype": "HTML",
+   "label": "Cabinet Vision HTML"
+  },
+  {
+   "fieldname": "connections_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [
+  {
+   "link_doctype": "Cabinet Vision Job",
+   "link_fieldname": "unit",
+   "group": "Cabinet Vision"
+  }
+ ],
+ "modified": "2026-12-08 14:19:43.281196",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Unit",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Tender User",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "unit_type,pre_production_plan,block",
+ "show_title_field_in_link": 1,
+ "sort_field": "sort_order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

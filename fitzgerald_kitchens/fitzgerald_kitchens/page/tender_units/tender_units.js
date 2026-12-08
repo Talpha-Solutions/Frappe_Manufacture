@@ -881,7 +881,7 @@ class TenderUnits {
 
 	// a copy below the apartment, with the next free Apt No (101 -> 102, A-09 -> A-10)
 	duplicate(src) {
-		const { _id, sync, changes, ...fields } = src;
+		const { _id, sync, changes, unit, ...fields } = src; // a copy is a new Unit
 		const apt = { ...JSON.parse(JSON.stringify(fields)), _id: this.next_id++ };
 		apt.number = this.next_number(src.number);
 		this.insert_after(src, apt);

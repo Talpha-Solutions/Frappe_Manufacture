@@ -48,10 +48,6 @@ function open_units_editor(frm) {
 function render_units_preview(frm) {
 	const field = frm.fields_dict.units_preview_html;
 	if (!field || frm.is_new()) return;
-	if (!(frm.doc.unit_types || []).length) {
-		show_units_panel(frm, units_empty_html(frm));
-		return;
-	}
 	if (frm.__fk_units_preview_for === frm.doc.modified) {
 		show_units_panel(frm, frm.__fk_units_preview_html);
 		return;
@@ -68,7 +64,10 @@ function preview_units(frm) {
 		args: { tender: frm.doc.name },
 		callback(r) {
 			if (frm.doc.modified !== modified) return;
-			const html = units_preview_html(r.message || {}, frm);
+			// the plan's Units are records of their own: none yet, the empty panel
+			const html = (r.message?.apartments || []).length || (r.message?.errors || []).length
+				? units_preview_html(r.message || {}, frm)
+				: units_empty_html(frm);
 			frm.__fk_units_preview_for = modified;
 			frm.__fk_units_preview_html = html;
 			show_units_panel(frm, html);
