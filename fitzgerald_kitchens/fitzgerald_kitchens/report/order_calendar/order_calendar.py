@@ -31,7 +31,7 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	periods = _periods(filters)
 	rows = get_rows(filters, periods)
-	return get_columns(filters, periods), rows, None, get_chart(filters, periods, rows)
+	return get_columns(filters, periods), rows
 
 
 def _periods(filters) -> list[tuple]:
@@ -178,20 +178,3 @@ def get_columns(filters, periods) -> list[dict]:
 	columns.append({"fieldname": "later", "label": _("Later"), "width": 90, **amount})
 	columns.append({"fieldname": "total", "label": _("Total"), "width": 100, **amount})
 	return columns
-
-
-def get_chart(filters, periods, rows) -> dict | None:
-	if not rows:
-		return None
-	keys = ["overdue"] + [k for k, *_x in periods]
-	labels = [_("Overdue")] + [label for _k, label, _s, _e in periods]
-	return {
-		"data": {
-			"labels": labels,
-			"datasets": [{"name": _("Order value") if filters.get("show") == "Value" else _("Order qty"),
-			              "values": [round(sum(flt(r[k]) for r in rows), 2) for k in keys]}],
-		},
-		"type": "bar",
-		"colors": ["#5e64ff"],
-		"fieldtype": "Currency" if filters.get("show") == "Value" else "Float",
-	}

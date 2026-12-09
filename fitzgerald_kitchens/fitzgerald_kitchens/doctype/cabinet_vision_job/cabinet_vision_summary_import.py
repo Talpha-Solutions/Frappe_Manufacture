@@ -17,6 +17,12 @@ Layout, as CV writes it (blank cells left out):
 	...
 	Material Cost: €269.80
 	% | 0.05 | €13.49 | €283.29
+
+Newer exports are plain tables instead: a Materials sheet with the room on every line and no job
+name, date or prices, and a Cabinets sheet listing each room's cabinets, panels, worktops and
+appliances (the job's Cabinets table). The job is named from the file.
+	Materials: Room | S.No | MaterialName | QTY | UOI | QTY(INC.W) | UOI
+	Cabinets:  Room | Item | Part No. | Width | Height | Depth | Catalog
 """
 
 import io
@@ -35,6 +41,8 @@ HINGE = re.compile(r"\bhinge\b", re.I)
 RUNNER = re.compile(r"\b(runner|drawer runner|dtw)\b|^\d+\s*mm\s+(grass|blum|hettich)", re.I)
 EDGE_BANDING = re.compile(r"^(pvc|abs)\b|edge ?band", re.I)
 DATE_LINE = re.compile(r"^\d{1,2} [A-Za-z]+ \d{4}$")  # 20 November 2026
+# the table export's file name: "<job> - Material Summary (1).xlsx"
+FILE_SUFFIX = re.compile(r"(\s*-\s*material summary)?(\s*\(\d+\))?\s*$", re.I)
 
 
 def is_material_summary(file_url: str) -> bool:
@@ -56,10 +64,11 @@ def import_summary(doc) -> dict:
 	doc.set("rooms", [{"room_name": room, "room_number": i, "qty": 1, "spec_category": categories.get(room)}
 	                  for i, room in enumerate(summary["rooms"], 1)])
 	doc.set("moldings", [])
-	for table in ("cabinets", "parts", "doors", "drawers", "accessories"):
+	for table in ("parts", "doors", "drawers", "accessories"):
 		doc.set(table, [])
+	doc.set("cabinets", summary["cabinets"])
 	doc.set("materials", [{**m, "item": item_for(m["room"], m["material_name"])} for m in summary["materials"]])
-	doc.cabinet_count = doc.part_count = 0
+	doc.cabinet_count, doc.part_count = len(summary["cabinets"]), 0
 	doc.import_status = "Imported"
 	doc.imported_on = now_datetime()
 
@@ -70,7 +79,9 @@ def import_summary(doc) -> dict:
 			doc.export_file.rsplit("/", 1)[-1],
 			_(", dated {0}").format(frappe.format(summary["date"], "Date")) if summary["date"] else "",
 		),
-		_("No cabinets or parts: a Material Summary only lists materials."),
+		_("{0} cabinet(s) and panel(s) from its Cabinets sheet; no parts.").format(len(summary["cabinets"]))
+		if summary["cabinets"]
+		else _("No cabinets or parts: a Material Summary only lists materials."),
 	]
 	if summary["material_cost"]:
 		notes.append(
@@ -91,7 +102,7 @@ def import_summary(doc) -> dict:
 		)
 	doc.import_summary = "\n".join(notes)
 	doc.save()
-	return {"cabinets": 0, "parts": 0, "materials": len(doc.materials), "summary": doc.import_summary}
+	return {"cabinets": len(doc.cabinets), "parts": 0, "materials": len(doc.materials), "summary": doc.import_summary}
 
 
 def read_summary(file_url: str) -> dict:
@@ -104,10 +115,86 @@ def read_summary(file_url: str) -> dict:
 		frappe.throw(_("The file isn't a readable .xlsx. Save Cabinet Vision's Material Summary as Excel and attach it again."))
 
 	out = {
-		"job_name": None, "second_name": None, "date": None, "rooms": [], "line_count": 0,
+		"job_name": None, "second_name": None, "date": None, "rooms": [], "line_count": 0, "cabinets": [],
 		"material_cost": 0.0, "material_cost_with_markup": 0.0, "markup_pct": 0.0,
 	}
-	materials, room, in_table = {}, None, False
+	materials = {}
+	if _table_layout(workbook):
+		_read_tables(workbook, out, materials)
+		out["job_name"] = FILE_SUFFIX.sub("", file_url.rsplit("/", 1)[-1].rsplit(".", 1)[0]).strip() or None
+	else:
+		_read_pages(workbook, out, materials)
+
+	if not out["job_name"] or not materials:
+		frappe.throw(_("This doesn't look like Cabinet Vision's Material Summary: no job name or materials found."))
+	out["materials"] = _material_rows(materials)
+	return out
+
+
+def _header(row) -> list[str]:
+	return [str(c).strip().lower() if c is not None else "" for c in row]
+
+
+def _table_layout(workbook) -> bool:
+	"""The newer export: its first sheet starts with a header row naming the room and material columns."""
+	for row in workbook.worksheets[0].iter_rows(values_only=True, max_row=5):
+		if any(c not in (None, "") for c in row):
+			header = _header(row)
+			return "room" in header and "materialname" in header
+	return False
+
+
+def _read_tables(workbook, out: dict, materials: dict):
+	for sheet in workbook.worksheets:
+		rows = sheet.iter_rows(values_only=True)
+		header = next((_header(r) for r in rows if any(c not in (None, "") for c in r)), [])
+		if "room" not in header:
+			continue
+		col = {name: header.index(name) for name in reversed(header) if name}  # a repeated name: its first column
+		get = lambda r, name: r[col[name]] if name in col and col[name] < len(r) else None
+		for r in rows:
+			room = str(get(r, "room") or "").strip()
+			if not room:
+				continue
+			if room not in out["rooms"]:
+				out["rooms"].append(room)
+			if "materialname" in col and get(r, "materialname"):
+				# QTY | UOI | QTY(INC.W) | UOI: the unit after QTY is the one used
+				_add_line(materials, room, [get(r, "s.no"), get(r, "materialname"), get(r, "qty"), get(r, "uoi"), get(r, "qty(inc.w)"), None, 0, 0])
+				out["line_count"] += 1
+			elif "part no." in col and get(r, "part no."):
+				out["cabinets"].append(_cabinet_row(room, get(r, "item"), str(get(r, "part no.")).strip(),
+				                                    get(r, "width"), get(r, "height"), get(r, "depth"), get(r, "catalog")))
+
+
+def _cabinet_row(room, number, name, width, height, depth, catalog) -> dict:
+	lowered = name.lower()
+	if re.search(r"worktop|upstand|splashback", lowered):
+		category = "Worktop"
+	elif "plinth" in lowered:
+		category = "Toe Kick"
+	elif "filler" in lowered:
+		category = "Filler"
+	elif re.search(r"\bunit\b|drawer|robe|sink unit", lowered):
+		category = "Cabinet"
+	else:
+		category = "Other"  # gables, panels, accessories, appliances
+	if category != "Cabinet":
+		cabinet_type = "Other"
+	elif "wall" in lowered:
+		cabinet_type = "Wall"
+	elif re.search(r"tall|robe", lowered):
+		cabinet_type = "Tall"
+	else:
+		cabinet_type = "Base"
+	return {"room": room, "cv_cabinet_id": int(flt(number)) or None, "cabinet_name": name, "category": category,
+	        "cabinet_type": cabinet_type, "catalog": catalog, "qty": 1,
+	        "width_mm": flt(width), "height_mm": flt(height), "depth_mm": flt(depth)}
+
+
+def _read_pages(workbook, out: dict, materials: dict):
+	"""The page-per-room report: a room heading, then its materials table."""
+	room, in_table = None, False
 	for sheet in workbook.worksheets:
 		for row in sheet.iter_rows(values_only=True):
 			cells = [c.strip() if isinstance(c, str) else c for c in row if c not in (None, "")]
@@ -136,11 +223,6 @@ def read_summary(file_url: str) -> dict:
 				out["line_count"] += 1
 			elif not out["date"] and (isinstance(first, (date, datetime)) or DATE_LINE.match(text)):
 				out["date"] = _date(first)
-
-	if not out["job_name"] or not materials:
-		frappe.throw(_("This doesn't look like Cabinet Vision's Material Summary: no job name or materials found."))
-	out["materials"] = _material_rows(materials)
-	return out
 
 
 def _job_names(value: str) -> tuple[str, str | None]:

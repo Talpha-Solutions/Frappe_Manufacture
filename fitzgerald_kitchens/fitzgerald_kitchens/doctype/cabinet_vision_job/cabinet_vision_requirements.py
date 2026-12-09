@@ -22,6 +22,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import type_name
+
 DECOR_CODE = re.compile(r"(?<![A-Z0-9])([A-Z]{1,2}\d{3,4})(?![0-9])")
 THICKNESS = re.compile(r"(\d+(?:\.\d+)?)\s*mm", re.I)
 BOARD_TYPES = {"Sheet", "Door & Solid Stock"}
@@ -266,6 +268,21 @@ class Requirements:
 			if unit and fitted_units[unit].manifest and frappe.db.exists("Pre Production Manifest", fitted_units[unit].manifest):
 				return fitted_units[unit].manifest
 			return legacy.pop(project_type, None)
+
+		def title_of(unit, project_type):
+			return fitted_units[unit].title if unit else f"{type_name(self.job.unit_type)} {project_type}".strip()
+
+		if self.job.unit:
+			# a unit's own drawing: its final manifests, one per fitted unit, titled by its number (101 · Kitchen)
+			number = frappe.db.get_value("Unit", self.job.unit, "number")
+			finals = {m.fitted_unit_type or m.project_type: m.name for m in frappe.get_all(
+				"Pre Production Manifest", filters={"unit": self.job.unit}, fields=["name", "fitted_unit_type", "project_type"])}
+
+			def manifest_of(unit, project_type):  # noqa: F811
+				return finals.get(unit or project_type)
+
+			def title_of(unit, project_type):  # noqa: F811
+				return f"{number} · {fitted_units[unit].fitted_unit_name if unit else _(project_type)}"
 		rooms_used = {row["room"] for row in self.rows if row["room"]}
 		return {
 			"rooms": [{"room": r.room_name, "category": r.spec_category or self.category(r.room_name),
@@ -276,8 +293,9 @@ class Requirements:
 			"spec_lines": [{"category": l.category, "line": l.line, "item_group": l.item_group} for l in self.spec_lines if l.kind != "Attribute"],
 			"categories": sorted({l.category for l in self.spec_lines if l.category} | {r.category.strip() for r in self.settings.room_rules if r.category}),
 			"job": self.job.name, "job_name": self.job.job_name, "plan": self.job.pre_production_plan,
-			"unit_type": self.job.unit_type, "spec_sheet": self.job.spec_sheet,
-			"groups": [{"fitted_unit_type": unit, "title": fitted_units[unit].title if unit else f"{self.job.unit_type or ''} {pt}".strip(),
+			"unit_type": self.job.unit_type, "unit_type_name": type_name(self.job.unit_type), "spec_sheet": self.job.spec_sheet,
+			"unit": self.job.unit,
+			"groups": [{"fitted_unit_type": unit, "title": title_of(unit, pt),
 			            "project_type": pt, "rows": groups[(unit, pt)], "manifest": manifest_of(unit, pt)}
 			           for unit, pt in sorted(groups, key=order)],
 			"flagged": sum(1 for r in merged.values() if r["flagged"]),
@@ -300,28 +318,50 @@ def _is_accessories(room: str | None) -> bool:
 def ensure_fitted_units(job):
 	"""Give each of the job's rooms (that has none) its fitted unit, making the plan's Fitted Unit Type
 	when it's new: the kitchen rooms (and extras) the Kitchen, each bedroom its own Robe ("Bedroom 1
-	Robe"), an accessories room the last bedroom's robe, the utility the Utility."""
+	Robe"), an accessories room the last bedroom's robe, the utility the Utility.
+
+	A unit's own drawing uses its type's fitted units rather than adding to them (its rooms may be named
+	differently, "Bedroom 1 (Walk-In)"): the one of the same name, else the next one of the same project
+	type its other rooms haven't taken. A room left over keeps none (it's set in Requirements); only a
+	type with no fitted units yet takes them from a unit's drawing."""
 	if not (job.pre_production_plan and job.unit_type):
 		return
-	existing = {(f.fitted_unit_name or "").lower(): f.name for f in plan_fitted_units(job)}
+	fits = plan_fitted_units(job)
+	existing = {(f.fitted_unit_name or "").lower(): f.name for f in fits}
+	can_create = not job.unit or not fits
 	wardrobe = lambda r: (r.spec_category or rule_category(r.room_name)) == "Wardrobe"
 	bedrooms = [r for r in job.rooms if wardrobe(r) and not _is_accessories(r.room_name)]
-	for room in job.rooms:
+	used = {r.fitted_unit_type for r in job.rooms if r.fitted_unit_type}
+	by_room = {r.room_name: r.fitted_unit_type for r in job.rooms if r.fitted_unit_type}
+	# names first, then the next free one of the project type; the bedrooms before their accessories room
+	for room, fallback in [(r, f) for f in (False, True) for r in sorted(job.rooms, key=lambda r: _is_accessories(r.room_name))]:
 		if room.fitted_unit_type and frappe.db.exists("Fitted Unit Type", room.fitted_unit_type):
 			continue
 		category = room.spec_category or rule_category(room.room_name)
 		project_type = CATEGORY_PROJECT_TYPE.get(category, DEFAULT_PROJECT_TYPE)
 		if category == "Wardrobe":
 			bedroom = bedrooms[-1].room_name if _is_accessories(room.room_name) and bedrooms else room.room_name
+			if bedroom != room.room_name and by_room.get(bedroom):
+				room.fitted_unit_type = by_room[bedroom]
+				continue
 			name = _("{0} Robe").format(bedroom)
 		else:
 			name = _(project_type)
-		if name.lower() not in existing:
-			unit = frappe.get_doc({"doctype": "Fitted Unit Type", "fitted_unit_name": name, "pre_production_plan": job.pre_production_plan,
-			                       "unit_type": job.unit_type, "project_type": project_type, "qty": 1, "cabinet_vision_job": job.name})
-			unit.insert()
-			existing[name.lower()] = unit.name
-		room.fitted_unit_type = existing[name.lower()]
+		unit = existing.get(name.lower())
+		if not unit and not can_create:
+			if not fallback:
+				continue
+			unit = next((f.name for f in fits if f.project_type == project_type and f.name not in used), None)
+			if not unit:
+				continue
+		if not unit:
+			doc = frappe.get_doc({"doctype": "Fitted Unit Type", "fitted_unit_name": name, "pre_production_plan": job.pre_production_plan,
+			                      "unit_type": job.unit_type, "project_type": project_type, "qty": 1, "cabinet_vision_job": job.name})
+			doc.insert()
+			existing[name.lower()] = unit = doc.name
+		room.fitted_unit_type = unit
+		used.add(unit)
+		by_room[room.room_name] = unit
 
 
 def sync_fitted_unit_rooms(job):
@@ -492,7 +532,7 @@ def new_fitted_unit(job: str, fitted_unit_name: str, project_type: str) -> str:
 	doc = frappe.get_doc("Cabinet Vision Job", job)
 	doc.check_permission("read")
 	if not (doc.pre_production_plan and doc.unit_type):
-		frappe.throw(_("The job needs its Pre Production Plan and Apt Type first."))
+		frappe.throw(_("The job needs its Pre Production Plan and Unit Type first."))
 	unit = frappe.get_doc({"doctype": "Fitted Unit Type", "fitted_unit_name": fitted_unit_name, "pre_production_plan": doc.pre_production_plan,
 	                       "unit_type": doc.unit_type, "project_type": project_type, "qty": 1, "cabinet_vision_job": job})
 	unit.insert()
@@ -503,18 +543,20 @@ def new_fitted_unit(job: str, fitted_unit_name: str, project_type: str) -> str:
 def make_manifests(job: str) -> dict:
 	"""Write the requirement into the plan's Pre Production Manifests: one per fitted unit of the job
 	(Type 10 · Kitchen, Type 10 · Bedroom 1 Robe...), made or updated (its rows replaced), and costed by
-	each Item's default cost source. Each fitted unit takes its manifest."""
-	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest.pre_production_manifest import cost_row
-	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_sheet.spec_sheet import plan_unit_types
+	each Item's default cost source. Each fitted unit takes its manifest. A unit's own drawing makes the
+	unit's final manifests instead (_make_unit_manifests)."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import plan_unit_types
 
 	job_doc = frappe.get_doc("Cabinet Vision Job", job)
 	job_doc.check_permission("read")
 	if not job_doc.pre_production_plan:
 		frappe.throw(_("Link the job to a Pre Production Plan first."))
 	data = Requirements(job).build()
-	units = plan_unit_types(job_doc.pre_production_plan).get((job_doc.unit_type or "").upper(), {}).get("units") or 0
-	item_groups = dict(frappe.get_all("Item", filters={"name": ["in", [r["item"] for g in data["groups"] for r in g["rows"] if r["item"]] or [""]]},
-	                                  fields=["name", "item_group"], as_list=True))
+	if job_doc.unit:
+		# the type's manifests are shared by its units: a unit's own drawing makes the unit's own (final) ones
+		return _make_unit_manifests(job_doc, data)
+	units = plan_unit_types(job_doc.pre_production_plan).get(job_doc.unit_type, {}).get("units") or 0
+	item_groups = _item_groups(data)
 	made = []
 	unit_qty = {f.name: f.qty or 1 for f in plan_fitted_units(job_doc)}
 	for group in data["groups"]:
@@ -530,19 +572,71 @@ def make_manifests(job: str) -> dict:
 		doc.update({"project_type": project_type, "fitted_unit_type": unit, "tender_name": group["title"], "cabinet_vision_job": job})
 		if count:
 			doc.kitchens_to_tender = count
-		doc.set("rows", [])
-		for r in group["rows"]:
-			row = {
-				"section": r["section"], "tag": "MATERIAL", "label": r["label"][:140],
-				"subtitle": (r["cv_material"] if r["cv_material"] and r["cv_material"] != r["label"] else r["source"])[:140],
-				"item_group": item_groups.get(r["item"]), "item_code": r["item"], "qty": r["qty"], "qty_label": "QTY",
-				"remark": " ".join(filter(None, [r["note"], _("CV: {0} {1}").format(r["qty"], r["cv_unit"]) if r["cv_unit"] else ""])),
-			}
-			if r["item"]:
-				row.update(cost_row(row, 1))
-			doc.append("rows", row)
+		doc.set("rows", _manifest_rows(group, item_groups))
 		doc.save()
 		if unit:
 			frappe.db.set_value("Fitted Unit Type", unit, "manifest", doc.name)
 		made.append({"project_type": project_type, "title": group["title"], "manifest": doc.name, "rows": len(doc.rows), "new": not group["manifest"]})
 	return {"manifests": made, "flagged": data["flagged"]}
+
+
+def _item_groups(data) -> dict:
+	return dict(frappe.get_all("Item", filters={"name": ["in", [r["item"] for g in data["groups"] for r in g["rows"] if r["item"]] or [""]]},
+	                           fields=["name", "item_group"], as_list=True))
+
+
+def _manifest_rows(group, item_groups) -> list[dict]:
+	"""A requirement group's rows as manifest rows, costed by each Item's default cost source."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest.pre_production_manifest import cost_row
+
+	rows = []
+	for r in group["rows"]:
+		row = {
+			"section": r["section"], "tag": "MATERIAL", "label": r["label"][:140],
+			"subtitle": (r["cv_material"] if r["cv_material"] and r["cv_material"] != r["label"] else r["source"])[:140],
+			"item_group": item_groups.get(r["item"]), "item_code": r["item"], "qty": r["qty"], "qty_label": "QTY",
+			"remark": " ".join(filter(None, [r["note"], _("CV: {0} {1}").format(r["qty"], r["cv_unit"]) if r["cv_unit"] else ""])),
+		}
+		if r["item"]:
+			row.update(cost_row(row, 1))
+		rows.append(row)
+	return rows
+
+
+def _make_unit_manifests(job_doc, data) -> dict:
+	"""A unit's own drawing: its final manifests, one per fitted unit (101 · Kitchen, 101 · Bedroom 1 Robe...),
+	made or updated. Each goes on the unit's rows of that fitted unit (the rows on its type's manifest), which
+	use it from then on; the type's manifests and its other units aren't touched. The unit is marked Surveyed."""
+	unit = frappe.get_doc("Unit", job_doc.unit)
+	unit.check_permission("write")
+	item_groups = _item_groups(data)
+	type_manifests = {f.name: f.manifest for f in plan_fitted_units(job_doc)}
+	made, unplaced = [], []
+	for group in data["groups"]:
+		fitted, project_type = group["fitted_unit_type"], group["project_type"]
+		# the unit's rows this fitted unit stands for: those on its type's manifest (else, of its project type)
+		type_manifest = type_manifests.get(fitted)
+		rows = [r for r in unit.manifests if type_manifest and r.manifest == type_manifest]
+		if not rows and not fitted:
+			rows = [r for r in unit.manifests if r.project_type == project_type and not r.final_manifest]
+		if group["manifest"]:
+			doc = frappe.get_doc("Pre Production Manifest", group["manifest"])
+			doc.check_permission("write")
+		else:
+			frappe.has_permission("Pre Production Manifest", "create", throw=True)
+			doc = frappe.new_doc("Pre Production Manifest")
+		doc.update({"pre_production_plan": job_doc.pre_production_plan, "unit": unit.name, "fitted_unit_type": fitted,
+		            "project_type": project_type, "tender_name": group["title"], "cabinet_vision_job": job_doc.name,
+		            "kitchens_to_tender": len(rows) or 1})
+		doc.set("rows", _manifest_rows(group, item_groups))
+		doc.save()
+		for r in rows:
+			r.final_manifest = doc.name
+		if not rows:
+			unplaced.append(group["title"])
+		made.append({"project_type": project_type, "title": group["title"], "manifest": doc.name, "rows": len(doc.rows),
+		             "new": not group["manifest"]})
+	if unit.status == "Planned":
+		unit.status = "Surveyed"
+	unit.save()
+	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced}

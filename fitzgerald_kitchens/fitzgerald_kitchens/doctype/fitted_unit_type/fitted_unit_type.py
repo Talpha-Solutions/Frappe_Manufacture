@@ -15,14 +15,16 @@ from frappe.utils import cint
 class FittedUnitType(Document):
 	def validate(self):
 		self.fitted_unit_name = (self.fitted_unit_name or "").strip()
-		self.unit_type = (self.unit_type or "").strip()
-		self.title = f"{self.unit_type} · {self.fitted_unit_name}"
+		if frappe.db.get_value("Unit Type", self.unit_type, "pre_production_plan") != self.pre_production_plan:
+			frappe.throw(_("Unit Type {0} isn't one of Pre Production Plan {1}'s.").format(frappe.bold(self.unit_type), self.pre_production_plan))
+		unit_type_name = frappe.db.get_value("Unit Type", self.unit_type, "unit_type_name")
+		self.title = f"{unit_type_name} · {self.fitted_unit_name}"
 		self.qty = max(1, cint(self.qty))
 		taken = frappe.db.get_value("Fitted Unit Type", {
 			"pre_production_plan": self.pre_production_plan, "unit_type": self.unit_type,
 			"fitted_unit_name": self.fitted_unit_name, "name": ["!=", self.name or ""]}, "name")
 		if taken:
-			frappe.throw(_("{0} already has a fitted unit {1} ({2}).").format(self.unit_type, frappe.bold(self.fitted_unit_name), taken))
+			frappe.throw(_("{0} already has a fitted unit {1} ({2}).").format(unit_type_name, frappe.bold(self.fitted_unit_name), taken))
 		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job import spec_sheet_for
 
 		self.spec_sheet = spec_sheet_for(self.pre_production_plan, self.unit_type) if self.pre_production_plan else None

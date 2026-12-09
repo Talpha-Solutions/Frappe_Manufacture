@@ -14,6 +14,9 @@ frappe.ui.form.on("Spec Sheet", {
 			if (row.item_group) filters.item_group = ["descendants of (inclusive)", row.item_group];
 			return { filters };
 		});
+		// the plan's own unit types
+		frm.set_query("unit_type", "unit_types", () => ({ filters: { pre_production_plan: frm.doc.pre_production_plan || "" } }));
+		frm.get_docfield("unit_types", "unit_type").get_route_options_for_new_doc = (field) => ({ pre_production_plan: frm.doc.pre_production_plan, unit_type_name: field.get_label_value() });
 	},
 
 	refresh(frm) {
@@ -23,7 +26,7 @@ frappe.ui.form.on("Spec Sheet", {
 			frm.add_custom_button(__("Pre Production Plan"), () => frappe.set_route("Form", "Pre Production Plan", frm.doc.pre_production_plan), __("View"));
 		}
 		// the grid keeps one button per label, so adding it on every refresh is fine
-		frm.fields_dict.unit_types.grid.add_custom_button(__("Add the Plan's Apt Types"), () => {
+		frm.fields_dict.unit_types.grid.add_custom_button(__("Add the Plan's Unit Types"), () => {
 			if (!frm.doc.pre_production_plan) return frappe.msgprint(__("Pick the Pre Production Plan first."));
 			add_plan_unit_types(frm);
 		});
@@ -103,25 +106,29 @@ frappe.ui.form.on("Spec Sheet Change", {
 	},
 });
 
-// add the plan's apartment types that no other spec sheet has
+// add the plan's unit types that no other spec sheet has
 function add_plan_unit_types(frm) {
 	frappe.call({
 		method: `${SPEC_SHEET_METHOD}.get_unit_types`,
 		args: { plan: frm.doc.pre_production_plan, sheet: frm.is_new() ? null : frm.doc.name },
 		callback: (r) => {
-			const have = new Set((frm.doc.unit_types || []).map((t) => (t.unit_type || "").toUpperCase()));
-			const free = (r.message || []).filter((t) => !t.spec_sheet && !have.has(t.unit_type.toUpperCase()));
+			const have = new Set((frm.doc.unit_types || []).map((t) => t.unit_type));
+			const free = (r.message || []).filter((t) => !t.spec_sheet && !have.has(t.unit_type));
 			if (!free.length) {
 				return frappe.show_alert({
 					message: (r.message || []).length
-						? __("All the plan's apartment types are on a spec sheet already.")
-						: __("The plan has no apartment types yet: add its Units first, or type the types in."),
+						? __("All the plan's unit types are on a spec sheet already.")
+						: __("The plan has no unit types yet: add them in its Unit Types section first."),
 					indicator: "orange",
 				});
 			}
-			free.forEach((t) => frm.add_child("unit_types", { unit_type: t.unit_type, units: t.units }));
+			free.forEach((t) => {
+				// the title the link shows, so it reads Type 10 rather than its UT- name
+				frappe.utils.add_link_title("Unit Type", t.unit_type, t.unit_type_name);
+				frm.add_child("unit_types", { unit_type: t.unit_type, units: t.units });
+			});
 			frm.refresh_field("unit_types");
-			frappe.show_alert({ message: __("Added {0} apartment types.", [free.length]), indicator: "green" });
+			frappe.show_alert({ message: __("Added {0} unit types.", [free.length]), indicator: "green" });
 		},
 	});
 }

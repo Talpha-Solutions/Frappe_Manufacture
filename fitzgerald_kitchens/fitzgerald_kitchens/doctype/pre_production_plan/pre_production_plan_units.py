@@ -23,6 +23,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit.unit import plan_units
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import resolve_unit_type, type_names
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel import (
 	FONT,
 	HEADER_FILL,
@@ -189,6 +191,18 @@ def _write_units_sheet(ws, doc, manifests, project_types, lists):
 		for col in range(1, len(headers) + 1):
 			ws.cell(row=r, column=col).fill = EDIT_FILL
 
+	# the Apt Type column offers the plan's unit types; a new one can still be typed
+	unit_types = sorted(type_names(doc.name).values())
+	if unit_types:
+		type_col = get_column_letter(len(project_types) + 1)
+		lists.cell(row=1, column=len(project_types) + 1, value=_("Unit Types"))
+		for n, name in enumerate(unit_types, start=2):
+			lists.cell(row=n, column=len(project_types) + 1, value=name)
+		dv = DataValidation(type="list", formula1=f"={LISTS_SHEET}!${type_col}$2:${type_col}${len(unit_types) + 1}", allow_blank=True,
+		                    showErrorMessage=False)
+		ws.add_data_validation(dv)
+		dv.add(f"A2:A{last}")
+
 	# each project type's Manifest column offers that type's manifests
 	for i, pt in enumerate(project_types):
 		options = [labels[m.name] for m in manifests if m.slot == pt]
@@ -305,7 +319,7 @@ def upload_unit_workbook(tender: str, file_url: str | None = None) -> dict:
 		plan["status"] = "Failed"
 		return plan
 
-	doc.set("unit_types", _child_rows(plan["apartments"], _row_links(doc)))
+	_save_units(doc, _child_rows(doc, plan["apartments"], _row_links(doc)))
 	if site_name:
 		doc.unit_site_name = site_name
 	if doc.unit_import_status != "Completed":
@@ -349,6 +363,7 @@ def get_unit_editor(tender: str) -> dict:
 		"manifests": [{"name": m.name, "label": _manifest_label(m), "project_type": m.project_type, "slot": m.slot,
 		               "tendered": cint(m.kitchens_to_tender)} for m in manifests],
 		"type_defaults": _type_defaults(doc.name),
+		"unit_types": sorted(type_names(doc.name).values()),
 		"allocation": plan["allocation"],
 		"count_warnings": plan["count_warnings"],
 		"project_types": _slots(manifests),
@@ -397,7 +412,7 @@ def save_unit_editor(tender: str, apartments: str | list, settings: str | dict |
 			delivery_date = ""
 		base = {"unit_type": cstr(apt.get("type")).strip(), "block": cstr(apt.get("block")).strip(), "core": cstr(apt.get("core")).strip(),
 		        "floor": cstr(apt.get("floor")).strip(), "number": number, "unit_name": cstr(apt.get("name")).strip(),
-		        "delivery_date": delivery_date, "_where": _("Apt {0}").format(frappe.bold(number))}
+		        "delivery_date": delivery_date, "unit": apt.get("unit"), "_where": _("Apt {0}").format(frappe.bold(number))}
 		for m in manifests.values():
 			qty = _whole_number(m.get("qty"), 1)
 			rows.append({**base, "manifest": m["manifest"], "qty": qty if qty is not None else -1})
@@ -405,9 +420,9 @@ def save_unit_editor(tender: str, apartments: str | list, settings: str | dict |
 	errors += plan["errors"]
 	if errors:
 		return {"ok": False, "errors": errors}
-	doc.set("unit_types", _child_rows(plan["apartments"], _row_links(doc)))
+	_save_units(doc, _child_rows(doc, plan["apartments"], _row_links(doc)))
 	if doc.unit_import_status not in ("Completed", "Creating"):
-		doc.unit_import_status = "Ready" if doc.unit_types else "Not Started"
+		doc.unit_import_status = "Ready" if _stored_rows(doc) else "Not Started"
 	doc.save()
 	return {"ok": True, **get_unit_editor(doc.name)}
 
@@ -420,7 +435,7 @@ def preview_units(tender: str) -> dict:
 	"""What Create Projects would build from the Units table, with errors and warnings."""
 	doc = _get_tender(tender, "read")
 	plan = _plan(doc, _table_rows(doc), _site_name(doc), where=_where_apartment)
-	status = "Failed" if plan["errors"] else "Ready" if doc.get("unit_types") else "Not Started"
+	status = "Failed" if plan["errors"] else "Ready" if _stored_rows(doc) else "Not Started"
 	if doc.unit_import_status not in ("Creating", "Completed") or plan["errors"]:
 		frappe.db.set_value("Pre Production Plan", doc.name, "unit_import_status", status, update_modified=False)
 	plan["status"] = status
@@ -429,38 +444,111 @@ def preview_units(tender: str) -> dict:
 
 def _table_rows(doc) -> list[dict]:
 	"""The Units table's rows for _plan: each one unit (Qty 1), with the project it's linked to."""
-	return [{**{k: r.get(k) for k in UNIT_FIELDS}, "qty": 1, "_child": r.name, "_row": r.idx} for r in doc.get("unit_types") or []]
+	names = type_names(doc.name)
+	return [{**{k: r.get(k) for k in UNIT_FIELDS}, "unit_type": names.get(r.unit_type, r.unit_type or ""), "unit": r.unit, "qty": 1,
+	         "_child": r.name, "_row": r.idx}
+	        for r in _stored_rows(doc)]
 
 
 def _table_apartments(doc) -> list[dict]:
 	"""The Units table as the page and the workbook show it: an apartment per Apt No, with a manifest
 	and Qty (its number of units) per slot (fitted unit, or project type)."""
 	slots = {m.name: m.slot for m in _tender_manifests(doc.name)}
+	names = type_names(doc.name)
 	apartments: dict[str, dict] = {}
-	for r in doc.get("unit_types") or []:
-		apt = apartments.setdefault((r.number or "").upper(), {"number": r.number, "type": r.unit_type or "", "block": r.block or "",
+	for r in _stored_rows(doc):
+		apt = apartments.setdefault((r.number or "").upper(), {"number": r.number, "unit": r.unit, "type": names.get(r.unit_type, r.unit_type or ""), "block": r.block or "",
 		                                                       "core": r.core or "", "floor": r.floor or "", "name": r.unit_name or "",
 		                                                       "delivery_date": cstr(r.delivery_date or ""), "manifests": {}})
+		if not r.manifest:
+			continue  # a Unit with no manifests yet
 		m = apt["manifests"].setdefault(slots.get(r.manifest) or r.project_type or KITCHEN_PROJECT_TYPE, {"manifest": r.manifest, "qty": 0})
 		m["qty"] += 1
 	return list(apartments.values())
 
 
+def _stored_rows(doc) -> list:
+	"""The plan's Units as rows, one per unit of a manifest (the shape the old Units table had): its Unit's
+	details, the manifest, unit No and project, and the Unit Manifest row (name). A Unit with no manifests
+	is a row with none. Kept on the doc until the Units are saved again."""
+	if getattr(doc, "_fk_unit_rows", None) is None:
+		rows, n = [], 0
+		for u in plan_units(doc.name):
+			base = {"unit": u.name, "unit_type": u.unit_type, "block": u.block, "core": u.core, "floor": u.floor, "number": u.number,
+			        "unit_name": u.unit_name, "delivery_date": u.delivery_date}
+			for r in u.rows or [frappe._dict()]:
+				n += 1
+				rows.append(frappe._dict({**base, "manifest": r.manifest, "unit_no": r.unit_no, "project": r.project,
+				                          "project_type": r.project_type, "name": r.name, "idx": n}))
+		doc._fk_unit_rows = rows
+	return doc._fk_unit_rows
+
+
+def _save_units(doc, rows: list[dict]):
+	"""Write _child_rows' rows to the plan's Units: one per apartment, in the rows' order. An apartment is
+	matched to its Unit by the Unit it came from, else by its number; Units that didn't change aren't
+	saved, and Units no longer there are deleted (unless they have their own Cabinet Vision drawing)."""
+	existing = {u.name: u for u in plan_units(doc.name)}
+	by_number = {(u.number or "").upper(): u.name for u in existing.values()}
+	groups: dict[str, list] = {}
+	for r in rows:
+		groups.setdefault(cstr(r["number"]).upper(), []).append(r)
+	kept = set()
+	for order, (key, unit_rows) in enumerate(groups.items(), start=1):
+		first = unit_rows[0]
+		name = first.get("unit") if first.get("unit") in existing and first.get("unit") not in kept else None
+		name = name or (by_number.get(key) if by_number.get(key) not in kept else None)
+		values = {f: first.get(f) or None for f in ("unit_type", "block", "core", "floor", "number", "unit_name", "delivery_date")}
+		values["sort_order"] = order
+		manifests = [{"manifest": r["manifest"], "unit_no": cint(r["unit_no"]), "project": r.get("project") or None} for r in unit_rows]
+		if name:
+			# a row keeps its final manifest (from the unit's own drawing) while it's the same manifest and No.
+			finals = {(m.manifest, cint(m.unit_no)): m.final_manifest for m in existing[name].rows if m.final_manifest}
+			for m in manifests:
+				m["final_manifest"] = finals.get((m["manifest"], m["unit_no"]))
+			kept.add(name)
+			old = existing[name]
+			if all(cstr(old.get(f)) == cstr(v) for f, v in values.items()) and \
+					[(m.manifest, cint(m.unit_no), m.project or None) for m in old.rows] == [(m["manifest"], m["unit_no"], m["project"]) for m in manifests]:
+				continue
+			unit = frappe.get_doc("Unit", name)
+		else:
+			unit = frappe.new_doc("Unit")
+			unit.pre_production_plan = doc.name
+		unit.update(values)
+		unit.set("manifests", manifests)
+		unit.flags.from_unit_editor = True
+		unit.save()
+		kept.add(unit.name)
+	for name, old in existing.items():
+		if name in kept:
+			continue
+		jobs = frappe.get_all("Cabinet Vision Job", filters={"unit": name}, pluck="name")
+		if jobs:
+			frappe.throw(_("Apt {0} has its own Cabinet Vision drawing ({1}); delete that first, or keep the apartment.").format(
+				frappe.bold(old.number), ", ".join(jobs)))
+		frappe.delete_doc("Unit", name)
+	doc._fk_unit_rows = None
+
+
 def _row_links(doc) -> dict:
 	"""The projects the Units table's rows link to, by apartment, project type and unit No."""
 	return {((r.number or "").upper(), r.project_type or KITCHEN_PROJECT_TYPE, cint(r.unit_no) or 1): r.project
-	        for r in doc.get("unit_types") or [] if r.project}
+	        for r in _stored_rows(doc) if r.project}
 
 
-def _child_rows(apartments: list[dict], links: dict) -> list[dict]:
+def _child_rows(doc, apartments: list[dict], links: dict) -> list[dict]:
 	"""Units table rows for _plan's apartments: one per unit (an apartment's Robe Qty 2 is two rows, No. 1
-	and 2), each keeping the project its unit was linked to."""
-	rows = []
+	and 2), each keeping the project its unit was linked to. A type the plan hasn't got becomes one of its
+	Unit Types."""
+	rows, unit_types = [], {}
 	for apt in apartments:
+		if apt["type"] not in unit_types:
+			unit_types[apt["type"]] = resolve_unit_type(doc.name, apt["type"], create=True)
 		for row in apt["rows"]:
 			for unit in row["units"]:
-				rows.append({"unit_type": apt["type"], "block": apt["block"], "core": apt["core"], "floor": apt["floor"],
-				             "number": apt["number"], "unit_name": apt["name"], "delivery_date": apt["delivery_date"],
+				rows.append({"unit_type": unit_types[apt["type"]], "block": apt["block"], "core": apt["core"], "floor": apt["floor"],
+				             "number": apt["number"], "unit_name": apt["name"], "delivery_date": apt["delivery_date"], "unit": apt.get("unit"),
 				             "manifest": row["manifest"], "unit_no": unit["unit_no"],
 				             "project": links.get((apt["number"].upper(), row["project_type"], unit["unit_no"]))})
 	return rows
@@ -472,7 +560,7 @@ def link_unit_projects(doc) -> int:
 	if not doc.project:
 		return 0
 	apartments: dict[str, dict] = {}
-	for r in doc.get("unit_types") or []:
+	for r in _stored_rows(doc):
 		apt = apartments.setdefault((r.number or "").upper(), {"number": r.number or "", "rows": {}})
 		row = apt["rows"].setdefault(r.project_type or KITCHEN_PROJECT_TYPE, {"units": []})
 		row["units"].append({"project": r.project, "child": r.name})
@@ -482,7 +570,7 @@ def link_unit_projects(doc) -> int:
 		for row in apt["rows"].values():
 			for unit in row["units"]:
 				if unit["match"] and unit["match"] != unit["project"]:
-					frappe.db.set_value("Tender Unit Type", unit["child"], "project", unit["match"], update_modified=False)
+					frappe.db.set_value("Unit Manifest", unit["child"], "project", unit["match"], update_modified=False)
 					linked += 1
 	return linked
 
@@ -502,6 +590,10 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	errors, warnings = [], []
 	manifests = {m.name: m for m in _tender_manifests(doc.name)}
 	# no rows is fine here (the page can be saved empty); Create Projects checks for units itself
+	known = {n.upper(): n for n in type_names(doc.name).values()}
+	for r in rows:
+		typed = " ".join(cstr(r.get("unit_type")).split())
+		r["unit_type"] = known.get(typed.upper(), typed)
 
 	apartments: dict[str, dict] = {}
 	for r in rows:
@@ -521,7 +613,7 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 			errors.append(_("{0}: Qty must be a whole number, at least 1.").format(at))
 		project_type, slot = m.project_type, m.slot
 		apt = apartments.setdefault(number.upper(), {
-			"number": number, **{key: cstr(r.get(field)).strip() for field, key, _label in APARTMENT_FIELDS}, "rows": {},
+			"number": number, **{key: cstr(r.get(field)).strip() for field, key, _label in APARTMENT_FIELDS}, "unit": r.get("unit"), "rows": {},
 		})
 		for field, key, label in APARTMENT_FIELDS:
 			if cstr(r.get(field)).strip() != apt[key]:
@@ -561,10 +653,10 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	if cint(doc.number_of_units) and len(apartments) != cint(doc.number_of_units):
 		count_warnings.append(_("There are {0} apartments; the tender's Number of Units is {1}.").format(len(apartments), cint(doc.number_of_units)))
 	allocation = _allocation(manifests.values(), apartments)
-	for a in allocation:
-		if a["allocated"] != a["tendered"]:
-			count_warnings.append(_("{0}: {1} in the units, {2} tendered.").format(frappe.bold(a["label"]), a["allocated"], a["tendered"]))
 	warnings += count_warnings
+	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
+	if new_types:
+		warnings.append(_("Not among the plan's Unit Types yet, so saving adds them: {0}").format(", ".join(frappe.bold(t) for t in new_types)))
 	site = frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name}, ["name", "fk_pre_production_plan"], as_dict=True)
 	if site and site.fk_pre_production_plan and site.fk_pre_production_plan != doc.name:
 		errors.append(_("Site project {0} already belongs to Pre Production Plan {1}. Change the Site Name.").format(frappe.bold(site_name), site.fk_pre_production_plan))
@@ -705,7 +797,7 @@ def create_unit_projects(tender: str):
 		frappe.throw(_("The party is a Lead; converting it to a Customer needs permission to create Customers."), frappe.PermissionError)
 	if doc.unit_import_status == "Creating":
 		frappe.throw(_("The projects are already being created."))
-	if not doc.get("unit_types"):
+	if not _stored_rows(doc):
 		frappe.throw(_("There are no units yet. Add them on the Tender Units page, or upload the workbook there."))
 	if preview_units(doc.name)["errors"]:
 		frappe.throw(_("Fix the errors in the preview first."))
@@ -759,7 +851,7 @@ def build_unit_projects(tender: str):
 						if row["project_type"] == KITCHEN_PROJECT_TYPE and not kitchen:
 							kitchen = project
 						if unit["child"]:
-							frappe.db.set_value("Tender Unit Type", unit["child"], "project", project, update_modified=False)
+							frappe.db.set_value("Unit Manifest", unit["child"], "project", project, update_modified=False)
 				done += 1
 				if done % 10 == 0 or done == total:
 					frappe.publish_progress(done * 100 / total, title=_("Creating unit projects"), doctype="Pre Production Plan", docname=doc.name,
@@ -928,7 +1020,8 @@ def _site_name(doc) -> str:
 def _tender_manifests(tender: str) -> list:
 	"""The tender's manifests, kitchens first, each with its slot: the column it fills for an apartment,
 	its fitted unit (Kitchen, Bedroom 1 Robe, Bedroom 2 Robe...) or, without one, its project type."""
-	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender},
+	# the plan's (unit types') manifests; a unit's final manifests are on its own rows
+	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender, "unit": ["is", "not set"]},
 	                           fields=["name", "tender_name", "project_type", "kitchens_to_tender", "fitted_unit_type"], order_by="name")
 	units = dict(frappe.get_all("Fitted Unit Type", filters={"name": ["in", [m.fitted_unit_type for m in manifests if m.fitted_unit_type] or [""]]},
 	                            fields=["name", "fitted_unit_name"], as_list=True))
@@ -947,9 +1040,10 @@ def _type_defaults(tender: str) -> dict:
 	"""{APT TYPE: {slot: {"manifest", "qty"}}}: the manifests an apartment of each type gets, from the
 	plan's fitted unit types that have one."""
 	defaults: dict[str, dict] = {}
+	names = type_names(tender)
 	for u in frappe.get_all("Fitted Unit Type", filters={"pre_production_plan": tender, "manifest": ["is", "set"]},
 	                        fields=["unit_type", "fitted_unit_name", "manifest", "qty"]):
-		defaults.setdefault((u.unit_type or "").strip().upper(), {})[u.fitted_unit_name] = {"manifest": u.manifest, "qty": u.qty or 1}
+		defaults.setdefault(names.get(u.unit_type, u.unit_type or "").strip().upper(), {})[u.fitted_unit_name] = {"manifest": u.manifest, "qty": u.qty or 1}
 	return defaults
 
 

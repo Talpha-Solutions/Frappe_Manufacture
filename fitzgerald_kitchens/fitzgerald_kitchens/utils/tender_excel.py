@@ -12,7 +12,7 @@ from io import BytesIO
 
 import frappe
 from frappe import _
-from frappe.utils import flt, formatdate
+from frappe.utils import flt
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, Side
 from openpyxl.utils import get_column_letter
@@ -66,7 +66,7 @@ def download_tender_excel(name: str, simplified: int | str = 0):
 	client = bool(int(simplified or 0))
 
 	manifest_names = frappe.get_all(
-		"Pre Production Manifest", filters={"pre_production_plan": name}, pluck="name", order_by="creation asc"
+		"Pre Production Manifest", filters={"pre_production_plan": name, "unit": ["is", "not set"]}, pluck="name", order_by="creation asc"
 	)
 	if not manifest_names:
 		frappe.throw(_("Add a tender manifest to this tender before downloading it."))
@@ -166,15 +166,6 @@ def _tender_header(tender, client: bool) -> list[str]:
 	company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value(
 		"Global Defaults", "default_company"
 	)
-	dates = " · ".join(
-		filter(
-			None,
-			[
-				f"Tender date: {formatdate(tender.tender_date)}" if tender.tender_date else "",
-				f"Submission due: {formatdate(tender.submission_due_date)}" if tender.submission_due_date else "",
-			],
-		)
-	)
 	site = ", ".join(line.strip() for line in (tender.site_address or "").splitlines() if line.strip())
 	return [
 		f"From: {company}" if company else "",
@@ -182,7 +173,6 @@ def _tender_header(tender, client: bool) -> list[str]:
 		f"Client: {tender.party_title}" if tender.party_name else "",
 		f"Number of units: {tender.number_of_units}" if tender.number_of_units else "",
 		f"Site: {site}" if site else "",
-		dates,
 	]
 
 

@@ -15,14 +15,8 @@
   "party_name",
   "party_title",
   "site_address",
-  "section_break_dates",
-  "tender_date",
-  "column_break_dates",
-  "submission_due_date",
-  "section_break_defaults",
-  "template",
-  "column_break_defaults",
-  "target_margin_pct",
+  "section_break_plan_unit_types",
+  "plan_unit_types_html",
   "section_break_spec_sheets",
   "spec_sheets_html",
   "section_break_cabinet_vision",
@@ -44,8 +38,6 @@
   "company",
   "column_break_unit_setup",
   "project_template",
-  "section_break_unit_types",
-  "unit_types",
   "section_break_unit_workbook",
   "download_unit_workbook",
   "unit_workbook",
@@ -54,7 +46,8 @@
   "unit_import_status",
   "project",
   "column_break_unit_projects",
-  "unit_import_summary"
+  "unit_import_summary",
+  "connections_tab"
  ],
  "fields": [
   {
@@ -116,46 +109,15 @@
    "label": "Site Address"
   },
   {
-   "fieldname": "section_break_dates",
+   "fieldname": "section_break_plan_unit_types",
    "fieldtype": "Section Break",
-   "label": "Dates"
+   "label": "Unit Types",
+   "depends_on": "eval:!doc.__islocal"
   },
   {
-   "default": "Today",
-   "fieldname": "tender_date",
-   "fieldtype": "Date",
-   "label": "Tender Date"
-  },
-  {
-   "fieldname": "column_break_dates",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "submission_due_date",
-   "fieldtype": "Date",
-   "in_list_view": 1,
-   "label": "Submission Due Date"
-  },
-  {
-   "description": "New pre production manifests created from this plan start with these values",
-   "fieldname": "section_break_defaults",
-   "fieldtype": "Section Break",
-   "label": "Pre Production Manifest Defaults"
-  },
-  {
-   "fieldname": "template",
-   "fieldtype": "Link",
-   "label": "Template",
-   "options": "Pre Production Manifest Template"
-  },
-  {
-   "fieldname": "column_break_defaults",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "target_margin_pct",
-   "fieldtype": "Percent",
-   "label": "Target Margin %"
+   "fieldname": "plan_unit_types_html",
+   "fieldtype": "HTML",
+   "label": "Unit Types HTML"
   },
   {
    "fieldname": "section_break_spec_sheets",
@@ -277,17 +239,6 @@
    "options": "Project Template"
   },
   {
-   "fieldname": "section_break_unit_types",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "unit_types",
-   "fieldtype": "Table",
-   "hidden": 1,
-   "label": "Units",
-   "options": "Tender Unit Type"
-  },
-  {
    "fieldname": "section_break_unit_workbook",
    "fieldtype": "Section Break"
   },
@@ -345,12 +296,18 @@
    "label": "Summary",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "connections_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 10:35:37.938604",
+ "modified": "2026-12-09 12:31:13.274517",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

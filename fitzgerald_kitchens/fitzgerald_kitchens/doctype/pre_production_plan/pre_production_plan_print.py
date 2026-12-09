@@ -32,7 +32,7 @@ def get_tender_document(tender: str) -> dict:
 
 	manifests = [
 		frappe.get_doc("Pre Production Manifest", name)
-		for name in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": doc.name}, pluck="name", order_by="creation asc")
+		for name in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": doc.name, "unit": ["is", "not set"]}, pluck="name", order_by="creation asc")
 	]
 	bills = [_bill(number, m) for number, m in enumerate(manifests, start=1)]
 	total = _cents(sum(b["total"] for b in bills))

@@ -4,8 +4,8 @@
 """What to order now so it arrives in time, across every Pre Production Plan, or only the plans chosen
 in the filter.
 
-Demand is each plan's manifests x its units: a unit on the plan's Units table brings its manifest and its
-delivery date; a plan without a Units table counts each manifest x its Fitted Units for Tender, needed on the
+Demand is each plan's manifests x its units: each of a plan's Units brings its manifests and its
+delivery date; a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
 report's fallback delivery date. Manufactured items (Default Material Request Type "Manufacture") are
 exploded through their BOM and are needed a few days before delivery (for manufacturing); bought-in
 items are needed for delivery. Each item's need is covered earliest-first by stock, open purchase orders
@@ -118,6 +118,8 @@ def get_plan(filters) -> list[dict]:
 			"uom": item.stock_uom,
 			"needed": needed,
 			"first_need": first_need,
+			# the first need that stock, open orders and requests don't cover
+			"runs_out_on": first_short if item.is_stock_item and not placeholder else None,
 			"lead_time_days": lead,
 			"order_by": order_by,
 			"available": available,
@@ -144,17 +146,21 @@ def get_demand(filters) -> list[dict]:
 
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)])
 	for plan in _plans(filters):
-		rows = frappe.get_all("Tender Unit Type", filters={"parent": plan, "parenttype": "Pre Production Plan"},
-		                      fields=["number", "project_type", "unit_no", "delivery_date", "manifest"])
-		if rows:
-			# the plan's units: each brings its manifest and its delivery date
-			for r in rows:
-				if r.manifest:
-					units.append((f"{plan}:{r.number}:{r.project_type}:{r.unit_no}", 1, plan, r.delivery_date or fallback,
-					              _tender_manifest_lines(r.manifest)))
+		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "delivery_date"])
+		if plan_units:
+			# the plan's units: each of a unit's manifest rows brings its manifest (its final one, from the unit's
+			# own drawing, once it has one), needed by the unit's delivery date
+			dates = {u.name: (u.number, u.delivery_date) for u in plan_units}
+			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
+			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
+				number, delivery_date = dates[r.parent]
+				manifest = r.final_manifest or r.manifest
+				if manifest:
+					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
+					              _tender_manifest_lines(manifest)))
 		else:
-			# no Units table yet: each manifest x its units to tender
-			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan},
+			# no Units yet: each manifest x its units to tender
+			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan, "unit": ["is", "not set"]},
 			                        fields=["name", "kitchens_to_tender"]):
 				count = cint(m.kitchens_to_tender)
 				if count > 0:
@@ -275,6 +281,7 @@ def get_columns() -> list[dict]:
 		{"fieldname": "uom", "label": _("UOM"), "fieldtype": "Link", "options": "UOM", "width": 80},
 		{"fieldname": "needed", "label": _("Needed"), "fieldtype": "Float", "width": 90},
 		{"fieldname": "first_need", "label": _("First Needed"), "fieldtype": "Date", "width": 105},
+		{"fieldname": "runs_out_on", "label": _("Runs Out On"), "fieldtype": "Date", "width": 105},
 		{"fieldname": "lead_time_days", "label": _("Lead Days"), "fieldtype": "Int", "width": 80},
 		{"fieldname": "order_by", "label": _("Order / Choose By"), "fieldtype": "Date", "width": 125},
 		{"fieldname": "available", "label": _("In Stock"), "fieldtype": "Float", "width": 85},

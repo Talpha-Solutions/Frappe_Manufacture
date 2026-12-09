@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_template.spec_template import clean_line, get_template_lines
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import plan_unit_types, refresh_unit_types
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
 
 
@@ -51,54 +52,43 @@ class SpecSheet(Document):
 		taken = _types_on_other_sheets(self.pre_production_plan, self.name)
 		seen = set()
 		for row in self.unit_types:
-			row.unit_type = (row.unit_type or "").strip()
-			key = row.unit_type.upper()
-			if key in seen:
-				frappe.throw(_("Apt Type {0} is listed twice.").format(frappe.bold(row.unit_type)))
-			seen.add(key)
-			# the plan's Units may not be entered yet; once they are, the types must be among them
-			if types and key not in types:
-				frappe.throw(_("Apt Type {0} isn't on Pre Production Plan {1}'s Units.").format(
-					frappe.bold(row.unit_type), self.pre_production_plan))
-			if key in taken:
-				frappe.throw(_("Apt Type {0} is already on Spec Sheet {1}.").format(frappe.bold(row.unit_type), taken[key]))
-			row.units = types.get(key, {}).get("units", 0)
+			label = frappe.bold(types.get(row.unit_type, {}).get("unit_type_name") or row.unit_type)
+			if row.unit_type in seen:
+				frappe.throw(_("Unit Type {0} is listed twice.").format(label))
+			seen.add(row.unit_type)
+			if row.unit_type not in types:
+				frappe.throw(_("Unit Type {0} isn't one of Pre Production Plan {1}'s.").format(label, self.pre_production_plan))
+			if row.unit_type in taken:
+				frappe.throw(_("Unit Type {0} is already on Spec Sheet {1}.").format(label, taken[row.unit_type]))
+			row.units = types[row.unit_type]["units"]
 
+	def on_update(self):
+		refresh_unit_types(self.pre_production_plan)
+		if self.has_value_changed("pre_production_plan") and self.get_doc_before_save():
+			refresh_unit_types(self.get_doc_before_save().pre_production_plan)
 
-def plan_unit_types(plan: str | None) -> dict:
-	"""The plan's apartment types from its Units table: {TYPE: {"unit_type", "units"}}, units counted
-	per apartment (rows sharing an Apt No are one apartment)."""
-	if not plan:
-		return {}
-	types: dict[str, dict] = {}
-	for unit_type, number in frappe.get_all("Tender Unit Type", filters={"parent": plan, "parenttype": "Pre Production Plan"},
-	                                        fields=["unit_type", "number"], as_list=True):
-		unit_type = (unit_type or "").strip()
-		if not unit_type:
-			continue
-		t = types.setdefault(unit_type.upper(), {"unit_type": unit_type, "numbers": set()})
-		t["numbers"].add((number or "").upper())
-	return {key: {"unit_type": t["unit_type"], "units": len(t["numbers"])} for key, t in types.items()}
+	def on_trash(self):
+		for doctype in ("Unit Type", "Cabinet Vision Job", "Fitted Unit Type"):
+			frappe.db.set_value(doctype, {"spec_sheet": self.name}, "spec_sheet", None, update_modified=False)
 
 
 def _types_on_other_sheets(plan: str | None, sheet: str | None) -> dict:
-	"""{TYPE: spec sheet} for the plan's other spec sheets."""
+	"""{Unit Type: spec sheet} for the plan's other spec sheets."""
 	if not plan:
 		return {}
-	rows = frappe.db.sql(
+	return dict(frappe.db.sql(
 		"""select t.unit_type, s.name from `tabSpec Sheet Unit Type` t join `tabSpec Sheet` s on s.name = t.parent
 		where s.pre_production_plan = %s and s.name != %s""",
 		(plan, sheet or ""),
-	)
-	return {(unit_type or "").strip().upper(): name for unit_type, name in rows}
+	))
 
 
 @frappe.whitelist()
 def get_unit_types(plan: str, sheet: str | None = None) -> list[dict]:
-	"""The plan's apartment types and their unit counts, each with the other spec sheet it's on, if any."""
+	"""The plan's unit types and their unit counts, each with the other spec sheet it's on, if any."""
 	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
 	taken = _types_on_other_sheets(plan, sheet)
-	return [{**t, "spec_sheet": taken.get(key)} for key, t in sorted(plan_unit_types(plan).items())]
+	return [{**t, "spec_sheet": taken.get(name)} for name, t in plan_unit_types(plan).items()]
 
 
 @frappe.whitelist()
@@ -120,10 +110,10 @@ def get_plan_spec_sheets(plan: str) -> dict:
 		from `tabSpec Sheet Line` where parent in %s and parenttype = 'Spec Sheet' group by parent""", (names,))}
 	units = plan_unit_types(plan)
 	for s in sheets:
-		s.unit_types = [t.unit_type for t in types.get(s.name, [])]
+		s.unit_types = [units.get(t.unit_type, {}).get("unit_type_name") or t.unit_type for t in types.get(s.name, [])]
 		# the plan's current count, else what the sheet last saw
-		s.units = sum(units.get(t.unit_type.upper(), {}).get("units", t.units or 0) for t in types.get(s.name, []))
+		s.units = sum(units.get(t.unit_type, {}).get("units", t.units or 0) for t in types.get(s.name, []))
 		s.lines, s.filled = (int(v or 0) for v in lines.get(s.name, (0, 0)))
-	covered = {t.upper() for s in sheets for t in s.unit_types}
-	not_covered = [t["unit_type"] for key, t in sorted(units.items()) if key not in covered]
+	covered = {t.unit_type for ts in types.values() for t in ts}
+	not_covered = [t["unit_type_name"] for name, t in units.items() if name not in covered]
 	return {"spec_sheets": sheets, "not_covered": not_covered, "can_read": True}

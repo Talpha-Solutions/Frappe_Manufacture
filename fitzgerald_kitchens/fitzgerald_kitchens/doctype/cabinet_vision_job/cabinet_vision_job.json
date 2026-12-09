@@ -16,6 +16,7 @@
   "customer",
   "pre_production_plan",
   "unit_type",
+  "unit",
   "spec_sheet",
   "cv_version",
   "cv_guid",
@@ -110,12 +111,22 @@
   },
   {
    "fieldname": "unit_type",
-   "fieldtype": "Data",
-   "label": "Apt Type",
+   "fieldtype": "Link",
+   "label": "Unit Type",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "depends_on": "pre_production_plan",
-   "description": "The plan's apartment type this drawing is for, e.g. Type 10"
+   "description": "The plan's unit type this drawing is for, e.g. Type 10",
+   "options": "Unit Type"
+  },
+  {
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "options": "Unit",
+   "label": "Unit",
+   "depends_on": "pre_production_plan",
+   "description": "Set for one house / apartment's own drawing (after its site survey); blank for the unit type's drawing",
+   "in_standard_filter": 1
   },
   {
    "fieldname": "spec_sheet",
@@ -340,7 +351,7 @@
    "link_fieldname": "cabinet_vision_job"
   }
  ],
- "modified": "2026-11-30 10:34:52.905343",
+ "modified": "2026-12-08 14:12:28.546021",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Cabinet Vision Job",

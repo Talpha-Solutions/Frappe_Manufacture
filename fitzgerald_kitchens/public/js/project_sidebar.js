@@ -23,7 +23,9 @@ frappe.provide("fitzgerald_kitchens.project_sidebar");
 
 	const SITE_PROJECT_TYPE = "Site";
 	const SITE_SIDEBAR_LABEL = "Project";
-	const UNIT_SIDEBAR_LABEL = "Unit";
+	// the Projects sidebar's link to the unit projects list (not "Unit": that's the Unit doctype)
+	const UNIT_SIDEBAR_LABEL = "Unit Projects";
+	const PROJECTS_SIDEBAR = "Projects";
 	const SIDEBAR_LABELS = [SITE_SIDEBAR_LABEL, UNIT_SIDEBAR_LABEL];
 
 	let pending_sidebar_label = null;
@@ -203,6 +205,10 @@ frappe.provide("fitzgerald_kitchens.project_sidebar");
 
 		const label = anchor.closest(".sidebar-item-container")?.dataset?.id;
 		if (!SIDEBAR_LABELS.includes(label)) {
+			return;
+		}
+		// only the Projects sidebar's items: another sidebar's "Project" or "Unit Projects" link is left alone
+		if (frappe.app?.sidebar?.sidebar_title && frappe.app.sidebar.sidebar_title !== PROJECTS_SIDEBAR) {
 			return;
 		}
 
