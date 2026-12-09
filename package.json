@@ -1,0 +1,8 @@
+{
+	"name": "fitzgerald_kitchens",
+	"private": true,
+	"scripts": {
+		"postinstall": "cd islands && yarn install",
+		"build": "cd islands && yarn build"
+	}
+}
