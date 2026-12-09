@@ -66,7 +66,7 @@ def download_tender_excel(name: str, simplified: int | str = 0):
 	client = bool(int(simplified or 0))
 
 	manifest_names = frappe.get_all(
-		"Pre Production Manifest", filters={"pre_production_plan": name}, pluck="name", order_by="creation asc"
+		"Pre Production Manifest", filters={"pre_production_plan": name, "unit": ["is", "not set"]}, pluck="name", order_by="creation asc"
 	)
 	if not manifest_names:
 		frappe.throw(_("Add a tender manifest to this tender before downloading it."))

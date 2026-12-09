@@ -8,19 +8,30 @@
  "engine": "InnoDB",
  "field_order": [
   "manifest",
+  "final_manifest",
   "project_type",
   "unit_no",
   "project"
  ],
  "fields": [
   {
-   "columns": 4,
+   "columns": 2,
    "fieldname": "manifest",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Manifest",
    "options": "Pre Production Manifest",
    "reqd": 1
+  },
+  {
+   "fieldname": "final_manifest",
+   "fieldtype": "Link",
+   "options": "Pre Production Manifest",
+   "label": "Final Manifest",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Made from the unit's own Cabinet Vision drawing; used instead of the manifest once set"
   },
   {
    "columns": 2,
@@ -39,7 +50,7 @@
    "label": "Unit No."
   },
   {
-   "columns": 3,
+   "columns": 2,
    "fieldname": "project",
    "fieldtype": "Link",
    "in_list_view": 1,
@@ -52,7 +63,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-08 14:19:43.281196",
+ "modified": "2026-12-08 16:41:40.174611",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit Manifest",

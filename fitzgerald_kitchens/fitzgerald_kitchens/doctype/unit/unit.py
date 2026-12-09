@@ -40,6 +40,8 @@ class Unit(Document):
 			if plan != self.pre_production_plan:
 				frappe.throw(_("Row {0}: manifest {1} isn't one of this plan's.").format(row.idx, frappe.bold(row.manifest)))
 			row.project_type = project_type or KITCHEN_PROJECT_TYPE
+			if row.final_manifest and frappe.db.get_value("Pre Production Manifest", row.final_manifest, "unit") != self.name:
+				frappe.throw(_("Row {0}: final manifest {1} isn't this unit's own.").format(row.idx, frappe.bold(row.final_manifest)))
 			counters[row.project_type] = counters.get(row.project_type, 0) + 1
 			row.unit_no = counters[row.project_type]
 		if self.manifests and KITCHEN_PROJECT_TYPE not in counters:
@@ -68,7 +70,7 @@ def plan_units(plan: str | None) -> list:
 	                       order_by="sort_order asc, creation asc")
 	rows: dict[str, list] = {}
 	for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", [u.name for u in units] or [""]]},
-	                        fields=["name", "parent", "idx", "manifest", "project_type", "unit_no", "project"], order_by="parent, idx"):
+	                        fields=["name", "parent", "idx", "manifest", "final_manifest", "project_type", "unit_no", "project"], order_by="parent, idx"):
 		rows.setdefault(r.parent, []).append(r)
 	for u in units:
 		u.rows = rows.get(u.name, [])

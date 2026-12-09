@@ -102,11 +102,17 @@ function show_requirements(frm) {
 							title: __("Manifests ready"),
 							indicator: res.message.flagged ? "orange" : "green",
 							message: `<ul>${made.map((m) => `<li>${frappe.utils.escape_html(m.title || __(m.project_type))}: <a href="/app/pre-production-manifest/${encodeURIComponent(m.manifest)}">${frappe.utils.escape_html(m.manifest)}</a> (${m.new ? __("new") : __("updated")}, ${__("{0} rows", [m.rows])})</li>`).join("")}</ul>` +
-								(res.message.flagged ? `<p>${__("{0} lines still need an Item or a quantity: they're in the manifests as they are, with a remark.", [res.message.flagged])}</p>` : ""),
+								(res.message.flagged ? `<p>${__("{0} lines still need an Item or a quantity: they're in the manifests as they are, with a remark.", [res.message.flagged])}</p>` : "") +
+								(res.message.unit
+									? `<p>${__("Unit {0} now uses these final manifests (its unit type's manifests and other units are unchanged).", [`<a href="/app/unit/${encodeURIComponent(res.message.unit)}">${frappe.utils.escape_html(res.message.unit)}</a>`])}</p>`
+									: "") +
+								((res.message.unplaced || []).length
+									? `<p class="text-warning">${__("Not on any of the unit's manifest rows (its type has no manifest for them yet): {0}. Add the row on the Unit, or make the type's manifests first.", [res.message.unplaced.map(frappe.utils.escape_html).join(", ")])}</p>`
+									: ""),
 						});
 					},
 				});
-			if (data.groups.some((g) => g.manifest)) frappe.confirm(__("Replace the rows of this job's manifests with these?"), go);
+			if (data.groups.some((g) => g.manifest)) frappe.confirm(data.unit ? __("Replace the rows of this unit's final manifests with these?") : __("Replace the rows of this job's manifests with these?"), go);
 			else go();
 		},
 		secondary_action_label: __("Save as Room Rules"),
@@ -134,9 +140,11 @@ function show_requirements(frm) {
 			callback: (r) => {
 				data = r.message;
 				dialog.set_title(__("Requirements: {0}", [data.unit_type_name || data.job_name]));
-				dialog.get_primary_btn().text(data.groups.some((g) => g.manifest) ? __("Update Manifests") : __("Create Manifests"));
-				// a unit's own drawing: checked here, but it doesn't make or rewrite its type's manifests
-				dialog.get_primary_btn().toggleClass("hidden", !!data.unit);
+				// a unit's own drawing makes the unit's final manifests; its type's are left as they are
+				const made = data.groups.some((g) => g.manifest);
+				dialog.get_primary_btn().text(data.unit
+					? (made ? __("Update Unit Manifests") : __("Create Unit Manifests"))
+					: (made ? __("Update Manifests") : __("Create Manifests")));
 				const $body = dialog.fields_dict.body.$wrapper.html(rooms_html(data) + requirements_html(data));
 				bind_requirement_items(frm, data, $body, () => {
 					frm.reload_doc();
@@ -229,7 +237,7 @@ function requirements_html(data) {
 	const fmt = (q) => String(flt(q, 3));
 	const issues = (data.issues || []).map((i) => `<div class="alert alert-warning" style="padding: 8px 12px;">${esc(i)}</div>`).join("");
 	const unit_note = data.unit
-		? `<div class="alert alert-info" style="padding: 8px 12px;">${__("This is Unit {0}'s own drawing (after its site survey). Its requirements are shown to check; its own final manifests come next, and until then it uses its unit type's manifests.", [`<b>${esc(data.unit)}</b>`])}</div>`
+		? `<div class="alert alert-info" style="padding: 8px 12px;">${__("This is Unit {0}'s own drawing (after its site survey). {1} makes its final manifests: the unit uses them from then on, and its unit type's manifests and other units stay as they are.", [`<b>${esc(data.unit)}</b>`, `<b>${__("Create Unit Manifests")}</b>`])}</div>`
 		: "";
 	const summary = `<p class="text-muted">${__("Spec Sheet {0} · {1} lines need attention (an Item or a quantity)", [
 		data.spec_sheet ? `<a href="/app/spec-sheet/${encodeURIComponent(data.spec_sheet)}">${esc(data.spec_sheet)}</a>` : "-",

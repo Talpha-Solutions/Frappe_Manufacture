@@ -502,6 +502,10 @@ def _save_units(doc, rows: list[dict]):
 		values["sort_order"] = order
 		manifests = [{"manifest": r["manifest"], "unit_no": cint(r["unit_no"]), "project": r.get("project") or None} for r in unit_rows]
 		if name:
+			# a row keeps its final manifest (from the unit's own drawing) while it's the same manifest and No.
+			finals = {(m.manifest, cint(m.unit_no)): m.final_manifest for m in existing[name].rows if m.final_manifest}
+			for m in manifests:
+				m["final_manifest"] = finals.get((m["manifest"], m["unit_no"]))
 			kept.add(name)
 			old = existing[name]
 			if all(cstr(old.get(f)) == cstr(v) for f, v in values.items()) and \
@@ -1016,7 +1020,8 @@ def _site_name(doc) -> str:
 def _tender_manifests(tender: str) -> list:
 	"""The tender's manifests, kitchens first, each with its slot: the column it fills for an apartment,
 	its fitted unit (Kitchen, Bedroom 1 Robe, Bedroom 2 Robe...) or, without one, its project type."""
-	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender},
+	# the plan's (unit types') manifests; a unit's final manifests are on its own rows
+	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender, "unit": ["is", "not set"]},
 	                           fields=["name", "tender_name", "project_type", "kitchens_to_tender", "fitted_unit_type"], order_by="name")
 	units = dict(frappe.get_all("Fitted Unit Type", filters={"name": ["in", [m.fitted_unit_type for m in manifests if m.fitted_unit_type] or [""]]},
 	                            fields=["name", "fitted_unit_name"], as_list=True))

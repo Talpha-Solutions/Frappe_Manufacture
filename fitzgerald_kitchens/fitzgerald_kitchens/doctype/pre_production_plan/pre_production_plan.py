@@ -61,7 +61,8 @@ def update_tender_totals(tender: str | None):
 
 
 def _calculate_totals(tender: str) -> dict:
-	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender}, fields=list(TOTAL_FIELDS))
+	# a unit's final manifests are its own, not the plan's tendered ones
+	manifests = frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": tender, "unit": ["is", "not set"]}, fields=list(TOTAL_FIELDS))
 	totals = {total: sum(flt(m.get(field)) for m in manifests) for field, total in TOTAL_FIELDS.items()}
 	totals["manifest_count"] = len(manifests)
 	return totals
@@ -89,7 +90,7 @@ def get_tender_manifests(tender: str) -> dict:
 
 	manifests = frappe.get_all(
 		"Pre Production Manifest",
-		filters={"pre_production_plan": tender},
+		filters={"pre_production_plan": tender, "unit": ["is", "not set"]},
 		fields=[
 			"name",
 			"tender_name",

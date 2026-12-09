@@ -148,17 +148,19 @@ def get_demand(filters) -> list[dict]:
 	for plan in _plans(filters):
 		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "delivery_date"])
 		if plan_units:
-			# the plan's units: each of a unit's manifest rows brings its manifest, needed by the unit's delivery date
+			# the plan's units: each of a unit's manifest rows brings its manifest (its final one, from the unit's
+			# own drawing, once it has one), needed by the unit's delivery date
 			dates = {u.name: (u.number, u.delivery_date) for u in plan_units}
 			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
-			                        fields=["parent", "project_type", "unit_no", "manifest"]):
+			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
 				number, delivery_date = dates[r.parent]
-				if r.manifest:
+				manifest = r.final_manifest or r.manifest
+				if manifest:
 					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
-					              _tender_manifest_lines(r.manifest)))
+					              _tender_manifest_lines(manifest)))
 		else:
 			# no Units yet: each manifest x its units to tender
-			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan},
+			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan, "unit": ["is", "not set"]},
 			                        fields=["name", "kitchens_to_tender"]):
 				count = cint(m.kitchens_to_tender)
 				if count > 0:

@@ -91,6 +91,8 @@ class PreProductionManifest(Document):
 	def on_trash(self):
 		# its fitted unit points back at it: unlinked, so the manifest can be deleted (and rebuilt)
 		frappe.db.set_value("Fitted Unit Type", {"manifest": self.name}, "manifest", None, update_modified=False)
+		# a unit's final manifest: its rows go back to their unit type's manifest
+		frappe.db.set_value("Unit Manifest", {"final_manifest": self.name}, "final_manifest", None, update_modified=False)
 
 	def after_delete(self):
 		update_tender_totals(self.pre_production_plan)
