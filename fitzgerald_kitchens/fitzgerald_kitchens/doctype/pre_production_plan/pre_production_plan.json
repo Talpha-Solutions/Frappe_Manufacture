@@ -15,10 +15,6 @@
   "party_name",
   "party_title",
   "site_address",
-  "section_break_dates",
-  "tender_date",
-  "column_break_dates",
-  "submission_due_date",
   "section_break_plan_unit_types",
   "plan_unit_types_html",
   "section_break_spec_sheets",
@@ -111,27 +107,6 @@
    "fieldname": "site_address",
    "fieldtype": "Small Text",
    "label": "Site Address"
-  },
-  {
-   "fieldname": "section_break_dates",
-   "fieldtype": "Section Break",
-   "label": "Dates"
-  },
-  {
-   "default": "Today",
-   "fieldname": "tender_date",
-   "fieldtype": "Date",
-   "label": "Tender Date"
-  },
-  {
-   "fieldname": "column_break_dates",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "submission_due_date",
-   "fieldtype": "Date",
-   "in_list_view": 1,
-   "label": "Submission Due Date"
   },
   {
    "fieldname": "section_break_plan_unit_types",
@@ -332,7 +307,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 14:12:28.546021",
+ "modified": "2026-12-09 12:31:13.274517",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",
