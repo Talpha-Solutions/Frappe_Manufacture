@@ -10,16 +10,18 @@ app_license = "mit"
 
 # required_apps = []
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "fitzgerald_kitchens",
-# 		"logo": "/assets/fitzgerald_kitchens/logo.png",
-# 		"title": "fitzgerald_kitchens",
-# 		"route": "/fitzgerald_kitchens",
-# 		"has_permission": "fitzgerald_kitchens.api.permission.has_app_permission"
-# 	}
-# ]
+# Each item in the list will be shown as an app in the apps page; its rail is the Dock record in
+# dock/fitzgerald_kitchens
+add_to_apps_screen = [
+	{
+		"name": "fitzgerald_kitchens",
+		"logo": "/assets/fitzgerald_kitchens/images/fitzgerald-kitchens-logo.svg",
+		"title": "Fitzgerald Kitchens",
+		"route": "/desk/tendering",
+		"has_permission": "fitzgerald_kitchens.check_app_permission",
+		"sequence_id": 3,
+	}
+]
 
 # Includes in <head>
 # ------------------

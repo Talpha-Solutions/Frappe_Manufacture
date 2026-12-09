@@ -1,0 +1,23 @@
+{
+ "app": "fitzgerald_kitchens",
+ "creation": "2026-12-09 14:41:24.038953",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "clipboard-list",
+   "link_to": "Tendering",
+   "link_type": "Sidebar",
+   "title": "Tendering"
+  }
+ ],
+ "modified": "2026-12-09 14:41:24.038953",
+ "modified_by": "Administrator",
+ "name": "fitzgerald_kitchens",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

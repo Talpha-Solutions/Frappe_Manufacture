@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Fitzgerald Kitchens app icon</title>
+  <desc id="desc">A minimal fitted kitchen cabinet with a warm brass worktop and handles on a deep forest green tile.</desc>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#173C35"/>
+  <g stroke="#F5F0E6" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="106" y="105" width="300" height="110" rx="12"/>
+    <path d="M256 105v110"/>
+    <rect x="106" y="274" width="300" height="130" rx="12"/>
+    <path d="M256 274v130M256 318h150M256 361h150"/>
+  </g>
+  <g stroke="#D9AD73" stroke-width="12" stroke-linecap="round">
+    <path d="M92 246h328" stroke-width="18"/>
+    <path d="M228 154v25M284 154v25M228 321v35"/>
+    <path d="M319 296h24M319 340h24M319 383h24"/>
+  </g>
+</svg>
