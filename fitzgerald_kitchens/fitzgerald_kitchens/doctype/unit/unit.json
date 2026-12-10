@@ -21,6 +21,8 @@
   "delivery_date",
   "spec_sheet",
   "sort_order",
+  "section_progress",
+  "progress_html",
   "section_manifests",
   "manifests",
   "section_cabinet_vision",
@@ -118,6 +120,17 @@
    "label": "Sort Order"
   },
   {
+   "fieldname": "section_progress",
+   "fieldtype": "Section Break",
+   "label": "Progress",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "progress_html",
+   "fieldtype": "HTML",
+   "label": "Progress HTML"
+  },
+  {
    "description": "A row per fitted unit it gets (two robes: two Robe rows), and the project made for it",
    "fieldname": "section_manifests",
    "fieldtype": "Section Break",
@@ -156,7 +169,7 @@
    "group": "Cabinet Vision"
   }
  ],
- "modified": "2026-12-08 14:19:43.281196",
+ "modified": "2026-12-10 17:39:41.169468",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit",

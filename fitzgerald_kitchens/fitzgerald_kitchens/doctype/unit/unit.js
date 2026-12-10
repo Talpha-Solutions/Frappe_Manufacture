@@ -19,8 +19,95 @@ frappe.ui.form.on("Unit", {
 			frm.add_custom_button(__("Unit Type"), () => frappe.set_route("Form", "Unit Type", frm.doc.unit_type), __("View"));
 		}
 		render_unit_cabinet_vision(frm);
+		render_unit_progress(frm);
 	},
 });
+
+// ---------------------------------------------------------------- Progress
+// Each of the unit's projects (Kitchen, Robe 1...): its stages in order, coloured by state, the next task
+// and whether it's waiting for the unit's final drawing.
+
+const UNIT_STAGE_STATES = {
+	done: { label: __("Done"), color: "var(--green-500, #22c55e)", text: "#fff" },
+	working: { label: __("In progress"), color: "var(--blue-500, #3b82f6)", text: "#fff" },
+	due_today: { label: __("Due today"), color: "var(--orange-400, #fb923c)", text: "#fff" },
+	overdue: { label: __("Overdue"), color: "var(--red-500, #ef4444)", text: "#fff" },
+	waiting: { label: __("Not started"), color: "var(--subtle-fg)", text: "var(--text-muted)" },
+};
+
+// as the production tracker's stage bar has them
+const UNIT_STAGE_SHORT = {
+	Survey: "S", Drawing: "DR", Drawings: "DR", Materials: "M", Programming: "P", Cut: "C", Edge: "E", Assembly: "A",
+	Despatch: "D", Dispatch: "D", Delivery: "DV", Fitting: "F", Installation: "I", "Sign-off": "SO", Manufacturing: "MF",
+	Export: "EX", Handover: "H",
+};
+
+function stage_initials(name) {
+	if (UNIT_STAGE_SHORT[name]) return UNIT_STAGE_SHORT[name];
+	const words = (name || "").replace(/-/g, " ").split(/\s+/).filter(Boolean);
+	return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
+}
+
+function render_unit_progress(frm) {
+	const field = frm.fields_dict.progress_html;
+	if (!field || frm.is_new()) return;
+	const $wrapper = field.$wrapper;
+	const requested = frm.doc.name;
+	const esc = frappe.utils.escape_html;
+	if (!(frm.doc.manifests || []).some((r) => r.project)) {
+		$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("No projects yet: they're made by Create Projects on the plan's unit editor.")}</div>`);
+		return;
+	}
+	$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("Loading...")}</div>`);
+	frappe.call({
+		method: `${UNIT_METHOD}.get_unit_progress`,
+		args: { unit: requested },
+		callback(r) {
+			if (requested !== frm.doc.name) return;
+			const data = r.message || {};
+			if (data.can_read === false) return $wrapper.html(`<div class="text-muted">${__("You can't see projects.")}</div>`);
+			const projects = data.projects || [];
+			const fmt = (d) => (d ? frappe.datetime.str_to_user(String(d).slice(0, 10)) : "");
+			const rows = projects.map((p) => {
+				const chips = p.tasks.map((t) => {
+					const st = UNIT_STAGE_STATES[t.state] || UNIT_STAGE_STATES.waiting;
+					const when = t.state === "done" ? __("done {0}", [fmt(t.completed_on) || fmt(t.end)]) : [fmt(t.start), fmt(t.end)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" – ");
+					return `<a class="fk-unit-stage" href="/app/task/${encodeURIComponent(t.name)}" title="${esc(`${t.type}: ${st.label}${when ? ` · ${when}` : ""}`)}"
+						style="background: ${st.color}; color: ${st.text};">${esc(stage_initials(t.type))}</a>`;
+				}).join("");
+				const next = p.next
+					? `${esc(p.next.type)} · ${esc(fmt(p.next.start))}${p.next.state === "overdue" ? ` <span class="indicator-pill red">${__("Overdue")}</span>` : ""}`
+					: `<span class="text-success">${__("All done")}</span>`;
+				return `<tr>
+					<td><a href="/app/project/${encodeURIComponent(p.project)}">${esc(p.label)}</a>
+						${p.pending_final ? `<div><span class="indicator-pill orange" title="${esc(__("Programming onwards waits for the unit's own Cabinet Vision drawing"))}">${__("Waiting for final drawing")}</span></div>` : ""}</td>
+					<td><div class="fk-unit-stages">${chips || `<span class="text-muted">${__("No tasks")}</span>`}</div></td>
+					<td>${next}</td>
+					<td class="text-right">${p.done} / ${p.tasks.length}<div class="text-muted small">${p.percent}%</div></td>
+				</tr>`;
+			}).join("");
+			const legend = Object.values(UNIT_STAGE_STATES).map((st) =>
+				`<span class="fk-unit-legend"><span class="fk-unit-dot" style="background: ${st.color};"></span>${st.label}</span>`).join("");
+			$wrapper.html(`
+				<style>
+					.fk-unit-progress { width: 100%; }
+					.fk-unit-progress th { font-size: var(--text-sm); color: var(--text-muted); font-weight: var(--weight-regular); padding: 6px 8px; border-bottom: 1px solid var(--border-color); }
+					.fk-unit-progress td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+					.fk-unit-stages { display: flex; flex-wrap: wrap; gap: 4px; }
+					.fk-unit-stage { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: var(--weight-semibold); text-decoration: none !important; border: 1px solid var(--border-color); }
+					.fk-unit-stage:hover { filter: brightness(0.92); }
+					.fk-unit-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+					.fk-unit-legend { font-size: var(--text-sm); color: var(--text-muted); margin-right: 12px; white-space: nowrap; }
+					.fk-unit-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; border: 1px solid var(--border-color); vertical-align: -1px; }
+				</style>
+				<table class="fk-unit-progress">
+					<thead><tr><th>${__("Project")}</th><th>${__("Stages")}</th><th>${__("Next")}</th><th class="text-right">${__("Tasks")}</th></tr></thead>
+					<tbody>${rows || `<tr><td colspan="4" class="text-muted">${__("No projects found.")}</td></tr>`}</tbody>
+				</table>
+				<div class="fk-unit-foot"><div>${legend}</div></div>`);
+		},
+	});
+}
 
 // ---------------------------------------------------------------- Cabinet Vision
 // The unit's own drawings (after its site survey), uploaded here; until it has one it uses its type's.
