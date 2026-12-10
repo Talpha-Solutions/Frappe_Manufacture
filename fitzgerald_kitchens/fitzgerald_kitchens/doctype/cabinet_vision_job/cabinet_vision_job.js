@@ -106,6 +106,9 @@ function show_requirements(frm) {
 								(res.message.unit
 									? `<p>${__("Unit {0} now uses these final manifests (its unit type's manifests and other units are unchanged).", [`<a href="/app/unit/${encodeURIComponent(res.message.unit)}">${frappe.utils.escape_html(res.message.unit)}</a>`])}</p>`
 									: "") +
+								((res.message.projects || []).length
+									? `<p>${__("Its projects are on them now: {0}.", [res.message.projects.map((p) => `<a href="/app/project/${encodeURIComponent(p)}">${frappe.utils.escape_html(p)}</a>`).join(", ")])}</p>`
+									: "") +
 								((res.message.unplaced || []).length
 									? `<p class="text-warning">${__("Not on any of the unit's manifest rows (its type has no manifest for them yet): {0}. Add the row on the Unit, or make the type's manifests first.", [res.message.unplaced.map(frappe.utils.escape_html).join(", ")])}</p>`
 									: ""),

@@ -46,6 +46,8 @@ frappe.ui.form.on("Project", {
 		setup_material_request_actions(frm);
 		setup_production_plan_actions(frm);
 		setup_amend_manifest_actions(frm);
+		setup_unit_links(frm);
+		show_final_manifest_state(frm);
 		render_download_qr_html(frm);
 	},
 	project_type(frm) {
@@ -70,6 +72,33 @@ frappe.ui.form.on("Project", {
 		render_download_qr_html(frm);
 	},
 });
+
+// the unit and its spec sheet, under View
+function setup_unit_links(frm) {
+	if (frm.is_new() || is_site_project(frm)) return;
+	if (frm.doc.fk_spec_sheet) {
+		frm.add_custom_button(__("Spec Sheet"), () => frappe.set_route("Form", "Spec Sheet", frm.doc.fk_spec_sheet), __("View"));
+	}
+	if (frm.doc.fk_unit) {
+		frm.add_custom_button(__("Unit"), () => frappe.set_route("Form", "Unit", frm.doc.fk_unit), __("View"));
+	}
+}
+
+// a unit project from a Pre Production Plan stays on its type's estimate until the unit's own drawing
+// makes its final manifest; the factory work waits for that
+function show_final_manifest_state(frm) {
+	frm.set_intro("");
+	if (frm.is_new() || is_site_project(frm) || !frm.doc.fk_pre_production_manifest) return;
+	frappe
+		.xcall("fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest.get_final_manifest_state", { project: frm.doc.name })
+		.then((state) => {
+			if (!state?.pending) return;
+			frm.set_intro(
+				__("Waiting for the final drawing: this unit is on its unit type's estimate. Programming, Cut, Edge, Manufacturing, Assembly, Despatch and Delivery can't start, and labels, Material Requests and Production Plans wait, until the unit's own Cabinet Vision drawing makes its final manifest."),
+				"orange"
+			);
+		});
+}
 
 function is_site_project(frm) {
 	return frm.doc.project_type === SITE_PROJECT_TYPE;
@@ -373,6 +402,15 @@ function render_download_qr_html(frm) {
 			const data = r.message || {};
 			const rows = data.rows || [];
 			frm._fk_qr_label_rows = rows;
+
+			if (data.pending_final) {
+				field.$wrapper.html(
+					`<p class="text-muted">${__(
+						"Labels come from the unit's final manifest: this unit is still on its unit type's estimate, waiting for its own Cabinet Vision drawing."
+					)}</p>`
+				);
+				return;
+			}
 
 			if (!rows.length) {
 				field.$wrapper.html(

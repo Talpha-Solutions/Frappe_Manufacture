@@ -11,6 +11,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, now_datetime
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_final_manifest
 from fitzgerald_kitchens.setup.project_qr_labels import expand_manifest_item_instances
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.qr_codes import generate_qr_png_bytes
 
@@ -324,6 +325,7 @@ def record_task_label_scan(task_name: str, qr_text: str) -> dict:
 		frappe.throw(_("Label scanning is only available for Assembly, Despatch, and Delivery tasks"))
 	if task.status == COMPLETED_STATUS:
 		frappe.throw(_("This task is already completed"))
+	check_final_manifest(task.project, _("scan its labels"))
 
 	manifest_rows = _get_manifest_rows_for_task(task_name, task.project, task.type)
 	by_code, canonical_map = _build_manifest_code_maps(manifest_rows)
