@@ -49,6 +49,9 @@ class Unit(Document):
 			frappe.throw(_("Unit {0} needs a Kitchen manifest; its other manifests are created under the kitchen.").format(frappe.bold(self.number)))
 
 	def on_update(self):
+		# a new Delivery Date moves its projects' tasks (those still Open) to match
+		if self.has_value_changed("delivery_date") and not self.is_new():
+			reschedule_unit_projects(self)
 		# the type's Units count; the Tender Units page saves many at once and refreshes once itself
 		if not self.flags.from_unit_editor:
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
@@ -60,6 +63,19 @@ class Unit(Document):
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
 
 			refresh_unit_types(self.pre_production_plan)
+
+
+def reschedule_unit_projects(unit) -> int:
+	"""Put a Unit's projects' Open tasks back on its Delivery Date (working days). Returns how many moved."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import schedule_unit_tasks
+
+	moved = 0
+	for project in {r.project for r in unit.manifests if r.project}:
+		if frappe.db.exists("Project", project):
+			moved += schedule_unit_tasks(project, unit.delivery_date)
+	if moved:
+		frappe.msgprint(_("{0} tasks of unit {1} moved to its new Delivery Date.").format(moved, frappe.bold(unit.number)), alert=True)
+	return moved
 
 
 def plan_units(plan: str | None) -> list:
