@@ -35,13 +35,13 @@ frappe.ui.form.on("Project", {
 	refresh(frm) {
 		// Run after ERPNext's refresh handler so only one link remains.
 		frappe.after_ajax(() => force_project_overview_web_link(frm));
+		hide_standard_actions(frm);
 
 		toggle_unit_tab(frm);
 		toggle_download_qr_tab(frm);
 		toggle_parent_unit(frm);
 		setup_parent_project_query(frm);
 		sync_site_tender_from_parent(frm);
-		setup_download_qr_actions(frm);
 		setup_installation_manifest_actions(frm);
 		setup_material_request_actions(frm);
 		setup_production_plan_actions(frm);
@@ -206,12 +206,12 @@ function apply_default_naming_series(frm) {
 	}
 }
 
-function setup_download_qr_actions(frm) {
-	if (frm.is_new() || is_site_project(frm) || !frm.fields_dict.fk_download_qr_html) {
-		return;
-	}
-
-	frm.add_custom_button(__("Download QR"), () => download_project_qr_zip(frm), __("Actions"));
+// ERPNext's "Duplicate Project with Tasks" isn't how projects are made here (Create Projects is); its own
+// refresh adds it, so it's taken off again once that's done. (Labels download from the Download QR tab.)
+function hide_standard_actions(frm) {
+	const remove = () => frm.remove_custom_button(__("Duplicate Project with Tasks"), __("Actions"));
+	remove();
+	frappe.after_ajax(remove);
 }
 
 function setup_installation_manifest_actions(frm) {
