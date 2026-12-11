@@ -35,7 +35,7 @@ frappe.ui.form.on("Cabinet Vision Job", {
 
 		if ((frm.is_new() || !frm.doc.export_file) && frm.doc.import_status !== "Imported") {
 			frm.set_intro(
-				__("Attach one of these to Export File, save, then click Import: the JSON file the export script makes from the restored report database (Cabinet Vision → Download Export Script), for cabinets, parts and materials; or Cabinet Vision's Material Summary saved as .xlsx, for rooms and materials only."),
+				__("Attach one of these to Export File, save, then click Import: the JSON file the export script makes from the restored report database (Cabinet Vision → Download Export Script), for cabinets, parts and materials; or Cabinet Vision's Material Summary saved as .xlsx, for rooms, cabinets and materials (no parts)."),
 				"blue"
 			);
 		} else if (frm.doc.import_status === "Failed") {

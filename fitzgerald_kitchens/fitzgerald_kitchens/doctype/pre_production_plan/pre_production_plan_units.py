@@ -25,6 +25,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit.unit import plan_units
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import resolve_unit_type, type_names
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.delivery_manifest import build_from_final_manifest
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel import (
 	FONT,
 	HEADER_FILL,
@@ -1002,12 +1003,14 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		frappe.db.set_value("Project", existing, values)
 		_apply_template_if_no_tasks(existing, doc.project_template)
 		schedule_unit_tasks(existing, apt.get("delivery_date"))
+		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
 		return existing
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
 	                         **({"project_template": doc.project_template} if doc.project_template else {})})
 	project.insert()
 	schedule_unit_tasks(project.name, apt.get("delivery_date"))
+	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
 	return project.name
 
@@ -1145,6 +1148,8 @@ def apply_final_manifests(unit: str) -> list[str]:
 		if not _keep_amended(project.name, effective, row.final_manifest):
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", project.name, values)
+		# what's labelled and scanned: the drawing's cabinets, panels, worktops, appliances...
+		build_from_final_manifest(project.name, row.final_manifest)
 		changed.append(project.name)
 	return changed
 
