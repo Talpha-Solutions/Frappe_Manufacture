@@ -111,7 +111,8 @@
    "link_to": "Task",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Link",
+   "filters": "[[\"Task\", \"is_template\", \"=\", 0]]"
   },
   {
    "child": 1,
@@ -122,54 +123,6 @@
    "label": "My Tasks",
    "link_to": "my-tasks",
    "link_type": "Page",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Project Template",
-   "link_to": "Project Template",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Production Tracker",
-   "link_type": "URL",
-   "show_arrow": 0,
-   "type": "Link",
-   "url": "/project"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Project Actual Timeline",
-   "link_to": "Project Actual Timeline",
-   "link_type": "Report",
-   "show_arrow": 0,
-   "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Capacity Pipeline Report",
-   "link_to": "Capacity Pipeline Report",
-   "link_type": "Report",
    "show_arrow": 0,
    "type": "Link"
   },
@@ -204,6 +157,18 @@
    "keep_closed": 0,
    "label": "Pre Production Manifest Template",
    "link_to": "Pre Production Manifest Template",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Project Template",
+   "link_to": "Project Template",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link"
@@ -367,6 +332,30 @@
    "icon": "",
    "indent": 0,
    "keep_closed": 0,
+   "label": "Project Actual Timeline",
+   "link_to": "Project Actual Timeline",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Capacity Pipeline Report",
+   "link_to": "Capacity Pipeline Report",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Stock Balance",
    "link_to": "Stock Balance",
    "link_type": "Report",
@@ -445,7 +434,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-10 17:39:41.169468",
+ "modified": "2026-12-11 03:50:20.913326",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
