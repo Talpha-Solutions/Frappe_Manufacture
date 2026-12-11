@@ -166,6 +166,10 @@ doc_events = {
 	"Stock Entry": {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
 	},
+	"Task": {
+		# early starts / late finishes stretch the project's expected dates instead of being refused
+		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
+	},
 }
 
 # Scheduled Tasks
