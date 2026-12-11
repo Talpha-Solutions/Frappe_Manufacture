@@ -50,18 +50,10 @@ MY_TASKS_SIDEBAR_ITEM = {
 }
 
 SETUP_SIDEBAR_ITEMS = [
-	{"label": "Development Block", "link_to": "Development Block"},
-	{"label": "Development Unit Type", "link_to": "Development Unit Type"},
+	# what Create Projects makes per unit type; the prototype's Development / Kitchen / Wardrobe setup is gone
+	# from the sidebar (REMOVED_PROJECTS_SIDEBAR_LINKS)
 	{"label": "Project Unit Configuration", "link_to": "Project Unit Configuration"},
 	{"label": "Manifest", "link_to": "Manifest"},
-	{"label": "Unit Process Template", "link_to": "Unit Process Template"},
-	{"label": "Development Workbook Import", "link_to": "Development Workbook Import"},
-	{"label": "Kitchen Type", "link_to": "Kitchen Type"},
-	{"label": "Kitchen Specification", "link_to": "Kitchen Specification"},
-	{"label": "Wardrobe Type", "link_to": "Wardrobe Type"},
-	{"label": "Wardrobe Specification", "link_to": "Wardrobe Specification"},
-	{"label": "Development Stage", "link_to": "Development Stage"},
-	{"label": "Development Stage Settings", "link_to": "Development Stage Settings"},
 ]
 
 JOB_CARD_SUMMARY_DETAIL_ITEM = {
@@ -171,8 +163,21 @@ PROJECT_REPORT_SIDEBAR_ITEMS = [
 
 
 REMOVED_PROJECTS_SIDEBAR_LINKS = (
+	# the prototype's Development flow, replaced by Pre Production Plan > Units > Create Projects
 	"Development Unit",
 	"Development Unit QR Scan",
+	"Development Block",
+	"Development Unit Type",
+	"Unit Process Template",
+	"Development Workbook Import",
+	"Kitchen Type",
+	"Kitchen Specification",
+	"Kitchen BOM Mapping",
+	"Wardrobe Type",
+	"Wardrobe Specification",
+	"Wardrobe BOM Mapping",
+	"Development Stage",
+	"Development Stage Settings",
 )
 
 
