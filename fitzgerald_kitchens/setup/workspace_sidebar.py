@@ -92,30 +92,6 @@ MANUFACTURING_COST_SUMMARY_ITEM = {
 	"show_arrow": 0,
 }
 
-PROJECT_TENDER_PROFIT_MARGIN_ITEM = {
-	"label": "Project Tender Profit Margin",
-	"link_to": "Project Tender Profit Margin",
-	"link_type": "Report",
-	"type": "Link",
-	"child": 1,
-	"collapsible": 1,
-	"indent": 0,
-	"keep_closed": 0,
-	"show_arrow": 0,
-}
-
-ALL_SITES_TENDER_PROFIT_MARGIN_ITEM = {
-	"label": "All Sites Tender Profit Margin",
-	"link_to": "All Sites Tender Profit Margin",
-	"link_type": "Report",
-	"type": "Link",
-	"child": 1,
-	"collapsible": 1,
-	"indent": 0,
-	"keep_closed": 0,
-	"show_arrow": 0,
-}
-
 PROJECT_ACTUAL_TIMELINE_ITEM = {
 	"label": "Project Actual Timeline",
 	"link_to": "Project Actual Timeline",
@@ -156,8 +132,6 @@ PROJECT_REPORT_SIDEBAR_ITEMS = [
 	CAPACITY_PIPELINE_REPORT_ITEM,
 	PROJECT_PRODUCTION_TIME_SUMMARY_ITEM,
 	MANUFACTURING_COST_SUMMARY_ITEM,
-	PROJECT_TENDER_PROFIT_MARGIN_ITEM,
-	ALL_SITES_TENDER_PROFIT_MARGIN_ITEM,
 	PROJECT_ACTUAL_TIMELINE_ITEM,
 ]
 
@@ -166,6 +140,9 @@ REMOVED_PROJECTS_SIDEBAR_LINKS = (
 	# the prototype's Development flow, replaced by Pre Production Plan > Units > Create Projects
 	"Development Unit",
 	"Development Unit QR Scan",
+	# retired: tender pricing isn't carried onto the new flow's projects
+	"Project Tender Profit Margin",
+	"All Sites Tender Profit Margin",
 	"Development Block",
 	"Development Unit Type",
 	"Unit Process Template",
