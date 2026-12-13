@@ -25,7 +25,9 @@
   "manifests",
   "section_cabinet_vision",
   "cabinet_vision_html",
-  "connections_tab"
+  "connections_tab",
+  "section_progress",
+  "progress_html"
  ],
  "fields": [
   {
@@ -145,18 +147,44 @@
    "fieldtype": "Tab Break",
    "label": "Connections",
    "show_dashboard": 1
+  },
+  {
+   "fieldname": "section_progress",
+   "fieldtype": "Section Break",
+   "label": "Progress",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "progress_html",
+   "fieldtype": "HTML",
+   "label": "Progress HTML"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [
   {
+   "link_doctype": "Project",
+   "link_fieldname": "fk_unit",
+   "group": "Projects"
+  },
+  {
+   "link_doctype": "Delivery Manifest",
+   "link_fieldname": "unit",
+   "group": "Projects"
+  },
+  {
+   "link_doctype": "Pre Production Manifest",
+   "link_fieldname": "unit",
+   "group": "Manifests"
+  },
+  {
    "link_doctype": "Cabinet Vision Job",
    "link_fieldname": "unit",
    "group": "Cabinet Vision"
   }
  ],
- "modified": "2026-12-08 14:19:43.281196",
+ "modified": "2026-12-10 18:39:06.601887",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit",

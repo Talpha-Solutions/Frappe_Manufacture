@@ -3,16 +3,19 @@
 
 import frappe
 
-from fitzgerald_kitchens.fitzgerald_kitchens.doctype.item_spec.item_spec import get_spec_title
-
 
 def execute():
-	"""Fill the new Item Spec title (spec list · reference) on existing specs."""
+	"""Fill the new Item Spec title (spec list · reference) on existing specs.
+
+	Item Spec was retired later (retire_specs deletes it), so on a site that never had it there's nothing to do;
+	the title is worked out here rather than imported from the deleted doctype."""
+	if not frappe.db.table_exists("Item Spec") or not frappe.db.has_column("Item Spec", "spec_title"):
+		return
 	for spec in frappe.get_all("Item Spec", fields=["name", "spec_list", "spec_reference"]):
 		frappe.db.set_value(
 			"Item Spec",
 			spec.name,
 			"spec_title",
-			get_spec_title(spec.spec_list, spec.spec_reference),
+			" · ".join(filter(None, [spec.spec_list, spec.spec_reference])),
 			update_modified=False,
 		)

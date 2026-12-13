@@ -25,6 +25,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit.unit import plan_units
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import resolve_unit_type, type_names
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.delivery_manifest import build_from_final_manifest
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel import (
 	FONT,
 	HEADER_FILL,
@@ -446,7 +447,7 @@ def _table_rows(doc) -> list[dict]:
 	"""The Units table's rows for _plan: each one unit (Qty 1), with the project it's linked to."""
 	names = type_names(doc.name)
 	return [{**{k: r.get(k) for k in UNIT_FIELDS}, "unit_type": names.get(r.unit_type, r.unit_type or ""), "unit": r.unit, "qty": 1,
-	         "_child": r.name, "_row": r.idx}
+	         "final_manifest": r.final_manifest, "_child": r.name, "_row": r.idx}
 	        for r in _stored_rows(doc)]
 
 
@@ -478,8 +479,8 @@ def _stored_rows(doc) -> list:
 			        "unit_name": u.unit_name, "delivery_date": u.delivery_date}
 			for r in u.rows or [frappe._dict()]:
 				n += 1
-				rows.append(frappe._dict({**base, "manifest": r.manifest, "unit_no": r.unit_no, "project": r.project,
-				                          "project_type": r.project_type, "name": r.name, "idx": n}))
+				rows.append(frappe._dict({**base, "manifest": r.manifest, "final_manifest": r.final_manifest, "unit_no": r.unit_no,
+				                          "project": r.project, "project_type": r.project_type, "name": r.name, "idx": n}))
 		doc._fk_unit_rows = rows
 	return doc._fk_unit_rows
 
@@ -626,9 +627,10 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 		row = apt["rows"].setdefault(slot, {"manifest": m.name, "project_type": project_type, "slot": slot, "qty": 0, "units": []})
 		# a table row is one unit (with its project); a row from the page or the workbook is Qty units
 		if r.get("_child"):
-			row["units"].append({"unit_no": cint(r.get("unit_no")), "project": r.get("project"), "child": r["_child"]})
+			row["units"].append({"unit_no": cint(r.get("unit_no")), "project": r.get("project"), "child": r["_child"],
+			                     "final": r.get("final_manifest")})
 		else:
-			row["units"] += [{"unit_no": 0, "project": None, "child": None} for _i in range(max(qty, 1))]
+			row["units"] += [{"unit_no": 0, "project": None, "child": None, "final": None} for _i in range(max(qty, 1))]
 		row["qty"] = len(row["units"])
 
 	# number each apartment's units of a project type 1, 2... across its fitted units, in their order
@@ -726,7 +728,8 @@ def _sync_state(site: str | None, site_name: str, apartments: dict) -> dict:
 	left = _match_projects(apartments.values(), projects)
 	by_name = {p.name: p for p in projects}
 	labels = {"project_name": _("Name"), "fk_unit_name": _("Address"), "fk_block": _("Block"), "fk_core": _("Core"), "fk_floor": _("Level"), "fk_unit_qty": _("Qty"),
-	          "fk_pre_production_manifest": _("Manifest"), "fk_unit_configuration": _("Apt Type")}
+	          "fk_pre_production_manifest": _("Manifest"), "fk_unit_configuration": _("Apt Type"), "fk_unit": _("Unit"), "fk_spec_sheet": _("Spec Sheet")}
+	spec_sheets = _unit_spec_sheets([apt.get("unit") for apt in apartments.values()])
 	for apt in apartments.values():
 		changes, missing = [], []
 		configuration = build_configuration_code(apt["type"], site_name) if apt["type"] else None
@@ -739,8 +742,10 @@ def _sync_state(site: str | None, site_name: str, apartments: dict) -> dict:
 					missing.append(label)
 					continue
 				want = {"project_name": build_unit_project_name(site_name, apt["number"], label), "fk_unit_name": apt["name"] or None,
-				        "fk_block": apt["block"] or None, "fk_core": apt["core"] or None, "fk_floor": apt["floor"] or None, "fk_unit_qty": 1, "fk_pre_production_manifest": row["manifest"],
-				        "fk_unit_configuration": configuration}
+				        "fk_block": apt["block"] or None, "fk_core": apt["core"] or None, "fk_floor": apt["floor"] or None, "fk_unit_qty": 1,
+				        # the unit's final manifest (from its own drawing) once it has one
+				        "fk_pre_production_manifest": unit.get("final") or row["manifest"],
+				        "fk_unit_configuration": configuration, "fk_unit": apt.get("unit"), "fk_spec_sheet": spec_sheets.get(apt.get("unit"))}
 				for field, value in want.items():
 					if cstr(p.get(field) or "") != cstr(value or ""):
 						changes.append(f"{_(label)} {labels[field]}")
@@ -760,7 +765,7 @@ def _unit_projects(site: str) -> list:
 	"""The unit projects on a site, oldest first."""
 	return frappe.get_all("Project", filters={"fk_parent_project": site},
 	                      fields=["name", "project_name", "project_type", "fk_house_number", "fk_unit_name", "fk_block", "fk_core", "fk_floor",
-	                              "fk_unit_qty", "fk_pre_production_manifest", "fk_unit_configuration"],
+	                              "fk_unit_qty", "fk_pre_production_manifest", "fk_unit_configuration", "fk_unit", "fk_spec_sheet"],
 	                      order_by="creation asc")
 
 
@@ -816,7 +821,7 @@ def create_unit_projects(tender: str):
 def build_unit_projects(tender: str):
 	"""Background job: create (or update) the site, apartment types and apartment projects."""
 	doc = frappe.get_doc("Pre Production Plan", tender)
-	stats = {"configurations": 0, "manifests": 0, "created": 0, "updated": 0}
+	stats = {"configurations": 0, "manifests": 0, "created": 0, "updated": 0, "on_final": 0, "kept_amended": []}
 	try:
 		site_name = _site_name(doc)
 		# _plan also matches each unit to its project on the site (unit["match"]), when the site exists
@@ -825,6 +830,7 @@ def build_unit_projects(tender: str):
 			raise frappe.ValidationError("\n".join(plan["errors"]))
 		customer = _party_customer(doc)
 		site = _ensure_site(doc, site_name, customer)
+		spec_sheets = _unit_spec_sheets([a.get("unit") for a in plan["apartments"]])
 		total, done = max(1, len(plan["apartments"])), 0
 
 		for apt_type in plan["types"]:
@@ -847,7 +853,8 @@ def build_unit_projects(tender: str):
 				for row in apt["rows"]:
 					for unit in row["units"]:
 						parent = None if row["project_type"] == KITCHEN_PROJECT_TYPE else kitchen
-						project = _upsert_unit(doc, site, site_name, customer, code, apt, row, unit, parent, production, stats)
+						project = _upsert_unit(doc, site, site_name, customer, code, apt, row, unit, parent, production, stats,
+						                       spec_sheets.get(apt.get("unit")))
 						if row["project_type"] == KITCHEN_PROJECT_TYPE and not kitchen:
 							kitchen = project
 						if unit["child"]:
@@ -859,8 +866,10 @@ def build_unit_projects(tender: str):
 			frappe.db.commit()
 
 		summary = _(
-			"Site {0}: {1} unit projects created, {2} updated; {3} apartment types and {4} manifests set up."
-		).format(site, stats["created"], stats["updated"], stats["configurations"], stats["manifests"])
+			"Site {0}: {1} unit projects created, {2} updated; {3} apartment types and {4} manifests set up. {5} on their final manifest."
+		).format(site, stats["created"], stats["updated"], stats["configurations"], stats["manifests"], stats["on_final"])
+		if stats["kept_amended"]:
+			summary += " " + _("Kept the hand-amended manifest of {0}; see the comment on each.").format(", ".join(stats["kept_amended"]))
 		frappe.db.set_value("Pre Production Plan", doc.name, {"unit_import_status": "Completed", "unit_import_summary": summary, "project": site}, update_modified=False)
 		frappe.db.commit()
 		frappe.publish_realtime("tender_units_done", {"tender": doc.name, "ok": True, "site": site, "summary": summary}, user=frappe.session.user)
@@ -909,9 +918,10 @@ def _ensure_configuration(code: str, apt_type: str, site_name: str):
 		                "scope": "Project Template"}).insert(ignore_permissions=True)
 
 
-def _upsert_production_manifest(apt_type, site_name, configuration, tender_manifest, project_type, stats) -> str:
-	"""A Project Template manifest for one apartment type, built from a tender manifest's item rows."""
-	code = f"{apt_type.strip()}-{tender_manifest}-{normalize_site_scope(site_name)}"
+def _upsert_production_manifest(prefix, site_name, configuration, tender_manifest, project_type, stats) -> str:
+	"""A Project Template manifest built from a Pre Production Manifest's item rows: an apartment type's
+	(prefix: the type), or one unit's from its final manifest (prefix: the unit's number)."""
+	code = f"{prefix.strip()}-{tender_manifest}-{normalize_site_scope(site_name)}"
 	category = MANIFEST_CATEGORY.get(project_type, "Unit")
 	items = []
 	for line in _manifest_rows(frappe.get_doc("Pre Production Manifest", tender_manifest)):
@@ -953,8 +963,9 @@ def _expected_start_date(template: str | None, delivery_date: str | None) -> str
 	return None
 
 
-def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, parent_unit, production, stats) -> str:
-	"""One unit's project: Unit 101 | Robe | Site, or Robe 1 / Robe 2 when the apartment has two."""
+def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, parent_unit, production, stats, spec_sheet=None) -> str:
+	"""One unit's project: Unit 101 | Robe | Site, or Robe 1 / Robe 2 when the apartment has two. It's on its
+	final manifest (from the unit's own Cabinet Vision drawing) once it has one, else on its type's."""
 	project_type = row["project_type"]
 	values = {
 		"project_name": build_unit_project_name(site_name, apt["number"], _unit_label(project_type, unit["unit_no"], row.get("pt_total") or row["qty"])),
@@ -968,7 +979,9 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		"fk_unit_qty": 1,
 		"fk_parent_unit_project": parent_unit,
 		"fk_unit_configuration": configuration,
-		"fk_pre_production_manifest": row["manifest"],
+		"fk_pre_production_manifest": unit.get("final") or row["manifest"],
+		"fk_unit": apt.get("unit"),
+		"fk_spec_sheet": spec_sheet,
 		"company": doc.company,
 		"customer": customer,
 		"fk_developer": customer,
@@ -976,20 +989,28 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 	start_date = _expected_start_date(doc.project_template, apt.get("delivery_date"))
 	if start_date:
 		values["expected_start_date"] = start_date
-	effective = production[row["manifest"]]
+	if unit.get("final"):
+		effective = _upsert_production_manifest(apt["number"], site_name, configuration, unit["final"], project_type, stats)
+		stats["on_final"] += 1
+	else:
+		effective = production[row["manifest"]]
 	existing = unit.get("match")
 	if existing:
-		# a manifest amended for this one unit (Unit Snapshot) is kept
-		current = frappe.db.get_value("Project", existing, "fk_effective_manifest")
-		if not (current and frappe.db.get_value("Manifest", current, "scope") == "Unit Snapshot"):
+		if _keep_amended(existing, effective, unit.get("final")):
+			stats["kept_amended"].append(values["project_name"])
+		else:
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", existing, values)
 		_apply_template_if_no_tasks(existing, doc.project_template)
+		schedule_unit_tasks(existing, apt.get("delivery_date"))
+		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
 		return existing
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
 	                         **({"project_template": doc.project_template} if doc.project_template else {})})
 	project.insert()
+	schedule_unit_tasks(project.name, apt.get("delivery_date"))
+	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
 	return project.name
 
@@ -1002,6 +1023,135 @@ def _apply_template_if_no_tasks(project: str, template: str | None):
 	# project_template is set-only-once on the form; set it, then save to copy the tasks
 	frappe.db.set_value("Project", project, "project_template", template, update_modified=False)
 	frappe.get_doc("Project", project).save()
+
+
+def _holidays(company: str | None) -> set:
+	"""The company's holiday list's days (weekends are skipped anyway)."""
+	holiday_list = frappe.get_cached_value("Company", company, "default_holiday_list") if company else None
+	if not holiday_list:
+		return set()
+	return {getdate(d) for d in frappe.get_all("Holiday", filters={"parent": holiday_list}, pluck="holiday_date")}
+
+
+def _is_working_day(day, holidays: set) -> bool:
+	return day.weekday() < 5 and day not in holidays
+
+
+def _add_working_days(day, days: int, holidays: set):
+	"""`days` working days after `day` (before it, when negative); 0 is `day` itself."""
+	step = 1 if days >= 0 else -1
+	for _i in range(abs(days)):
+		day = add_days(day, step)
+		while not _is_working_day(day, holidays):
+			day = add_days(day, step)
+	return day
+
+
+def schedule_unit_tasks(project: str, delivery_date=None) -> int:
+	"""Put a unit project's template tasks on working days: the template's start and duration count working
+	days (Monday to Friday, less the company's holidays), a 1-day task starts and ends the same day, and the
+	Delivery task lands on the unit's Delivery Date (the working day before, if that isn't one). Without a
+	Delivery Date, the schedule starts at the project's Expected Start Date. Only tasks still Open move: one
+	that's started or done keeps its dates. Returns how many tasks moved."""
+	tasks = frappe.db.sql(
+		"""select t.name, t.status, t.exp_start_date, t.exp_end_date, tt.start, tt.duration, tt.type
+		from `tabTask` t join `tabTask` tt on tt.name = t.template_task
+		where t.project = %s""", (project,), as_dict=True)
+	if not tasks:
+		return 0
+	company, expected_start = frappe.db.get_value("Project", project, ["company", "expected_start_date"])
+	holidays = _holidays(company)
+	delivery = next((t for t in tasks if t.type == "Delivery"), None)
+	if delivery_date and delivery:
+		day = getdate(delivery_date)
+		while not _is_working_day(day, holidays):
+			day = add_days(day, -1)
+		anchor = _add_working_days(day, -cint(delivery.start), holidays)
+	elif expected_start:
+		anchor = getdate(expected_start)
+		while not _is_working_day(anchor, holidays):
+			anchor = add_days(anchor, 1)
+	else:
+		return 0
+	moved, ends = 0, []
+	for t in tasks:
+		start = _add_working_days(anchor, cint(t.start), holidays)
+		end = _add_working_days(start, max(cint(t.duration), 1) - 1, holidays)
+		if t.status != "Open":
+			ends.append(getdate(t.exp_end_date) if t.exp_end_date else end)
+			continue
+		ends.append(end)
+		if (t.exp_start_date and getdate(t.exp_start_date)) == start and (t.exp_end_date and getdate(t.exp_end_date)) == end:
+			continue
+		frappe.db.set_value("Task", t.name, {"exp_start_date": start, "exp_end_date": end}, update_modified=False)
+		moved += 1
+	frappe.db.set_value("Project", project, {"expected_start_date": anchor, "expected_end_date": max(ends)}, update_modified=False)
+	return moved
+
+
+def _unit_spec_sheets(units: list) -> dict:
+	"""{Unit: its Unit Type's spec sheet}."""
+	units = [u for u in units if u]
+	if not units:
+		return {}
+	return dict(frappe.db.sql(
+		"""select u.name, t.spec_sheet from `tabUnit` u join `tabUnit Type` t on t.name = u.unit_type where u.name in %s""", (units,)))
+
+
+def _root_manifest(manifest: str | None) -> str | None:
+	"""The manifest a hand-amended one (Unit Snapshot) was amended from, through any amendments of it."""
+	seen = set()
+	while manifest and manifest not in seen:
+		seen.add(manifest)
+		scope, based_on = frappe.db.get_value("Manifest", manifest, ["scope", "based_on_manifest"]) or (None, None)
+		if scope != "Unit Snapshot" or not based_on:
+			return manifest
+		manifest = based_on
+	return manifest
+
+
+def _keep_amended(project: str, effective: str, final: str | None) -> bool:
+	"""Whether a project keeps the manifest someone amended for its unit by hand (Unit Snapshot) rather than
+	take `effective`. It always does; when the amendment was made from something else (say the type's
+	manifest, and now the unit's final manifest is in) the project says so in a comment, once."""
+	current = frappe.db.get_value("Project", project, "fk_effective_manifest")
+	if not (current and frappe.db.get_value("Manifest", current, "scope") == "Unit Snapshot"):
+		return False
+	if _root_manifest(current) != effective:
+		text = _("A newer manifest ({0}{1}) is in for this unit, but its manifest was amended by hand ({2}), so the amended one is kept. "
+		         "Amend it again from the new one if it should change.").format(effective, f", from {final}" if final else "", current)
+		if not frappe.db.exists("Comment", {"reference_doctype": "Project", "reference_name": project, "content": text}):
+			frappe.get_doc("Project", project).add_comment("Comment", text)
+	return True
+
+
+def apply_final_manifests(unit: str) -> list[str]:
+	"""Put a Unit's existing projects on its final manifests (called when its own drawing makes them), without
+	a Sync: each project with a final manifest on its row gets that manifest, unless it was amended by hand.
+	Returns the projects changed."""
+	doc = frappe.get_doc("Unit", unit)
+	changed = []
+	stats = {"manifests": 0}
+	for row in doc.manifests:
+		if not (row.project and row.final_manifest):
+			continue
+		project = frappe.db.get_value("Project", row.project, ["name", "project_type", "fk_house_number", "fk_parent_project",
+		                                                      "fk_unit_configuration", "fk_pre_production_manifest"], as_dict=True)
+		if not project:
+			continue
+		site_name = frappe.db.get_value("Project", project.fk_parent_project, "project_name") if project.fk_parent_project else None
+		if not site_name:
+			continue
+		effective = _upsert_production_manifest(project.fk_house_number or doc.number, site_name, project.fk_unit_configuration,
+		                                        row.final_manifest, project.project_type, stats)
+		values = {"fk_pre_production_manifest": row.final_manifest, "fk_unit": doc.name}
+		if not _keep_amended(project.name, effective, row.final_manifest):
+			values["fk_effective_manifest"] = effective
+		frappe.db.set_value("Project", project.name, values)
+		# what's labelled and scanned: the drawing's cabinets, panels, worktops, appliances...
+		build_from_final_manifest(project.name, row.final_manifest)
+		changed.append(project.name)
+	return changed
 
 
 # ---------------------------------------------------------------- shared

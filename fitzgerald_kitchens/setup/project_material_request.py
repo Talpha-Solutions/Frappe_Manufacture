@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+
 from frappe.utils import flt
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_final_manifest
 from fitzgerald_kitchens.setup.manifest_line_labels import (
 	LABEL_CATEGORY_ASSEMBLY,
 	resolve_label_category,
@@ -25,6 +27,7 @@ def make_material_request_from_project(project: str):
 
 	if project_doc.project_type == SITE_PROJECT_TYPE:
 		frappe.throw(_("Material Request can only be created from unit projects, not Site projects."))
+	check_final_manifest(project_doc.name, _("make a Material Request from it"))
 
 	manifest_name = project_doc.get("fk_effective_manifest")
 	if not manifest_name:

@@ -1,0 +1,101 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 18:09:20.831253",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": [
+  "label_code",
+  "description",
+  "room",
+  "category",
+  "cabinet_type",
+  "column_break_line",
+  "size",
+  "item",
+  "cv_cabinet_id",
+  "copy_no"
+ ],
+ "fields": [
+  {
+   "fieldname": "label_code",
+   "fieldtype": "Data",
+   "label": "Label Code",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 2,
+   "description": "On the item's QR label; scanned at Assembly, Despatch and Delivery"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "label": "Description",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "room",
+   "fieldtype": "Data",
+   "label": "Room",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Data",
+   "label": "Category",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "As Cabinet Vision has it: Cabinet, Other (panels, gables), Filler, Toe Kick, Worktop"
+  },
+  {
+   "fieldname": "cabinet_type",
+   "fieldtype": "Data",
+   "label": "Cabinet Type"
+  },
+  {
+   "fieldname": "column_break_line",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "size",
+   "fieldtype": "Data",
+   "label": "Size (W × H × D mm)",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "item",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "description": "The stock item, if it is one (despatch issues it from Finished Goods)"
+  },
+  {
+   "fieldname": "cv_cabinet_id",
+   "fieldtype": "Int",
+   "label": "Cabinet Vision Cabinet ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "copy_no",
+   "fieldtype": "Int",
+   "label": "Copy No.",
+   "read_only": 1,
+   "description": "1, 2... when Cabinet Vision has a quantity over 1"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-10 18:09:20.831253",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Delivery Manifest Line",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

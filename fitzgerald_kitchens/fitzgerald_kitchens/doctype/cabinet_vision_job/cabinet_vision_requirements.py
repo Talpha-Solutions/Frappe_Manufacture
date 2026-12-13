@@ -639,4 +639,8 @@ def _make_unit_manifests(job_doc, data) -> dict:
 	if unit.status == "Planned":
 		unit.status = "Surveyed"
 	unit.save()
-	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced}
+	# its projects (if Create Projects has run) move onto these straight away
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import apply_final_manifests
+
+	projects = apply_final_manifests(unit.name)
+	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced, "projects": projects}

@@ -12,7 +12,7 @@ from frappe.model.document import Document
 # what a spec line carries from the template to a sheet
 LINE_FIELDS = (
 	"category", "line", "kind", "item_group", "attribute_type", "qty_label", "applies_to", "cv_role", "show_to_factory",
-	"appliance_details",
+	"appliance_details", "position",
 )
 
 
@@ -21,9 +21,11 @@ class SpecTemplate(Document):
 		seen = set()
 		for row in self.lines:
 			clean_line(row)
-			key = (row.category.lower(), row.line.lower())
+			# a door grid has one line of each name per position
+			key = (row.category.lower(), row.line.lower(), row.position or "")
 			if key in seen:
-				frappe.throw(_("Row {0}: {1} is in {2} twice.").format(row.idx, frappe.bold(row.line), frappe.bold(row.category)))
+				where = f"{row.category} ({row.position})" if row.position else row.category
+				frappe.throw(_("Row {0}: {1} is in {2} twice.").format(row.idx, frappe.bold(row.line), frappe.bold(where)))
 			seen.add(key)
 
 
@@ -31,8 +33,9 @@ def clean_line(row):
 	"""Trim a template or sheet line and clear what doesn't apply to its kind."""
 	row.category = (row.category or "").strip()
 	row.line = (row.line or "").strip()
+	row.position = row.position or None
 	if row.kind == "Attribute":
-		for field in ("item_group", "qty_label", "default_qty", "item", "item_name", "qty", "cv_role", "appliance_details", "model_number", "energy_rating"):
+		for field in ("item_group", "qty_label", "default_qty", "item", "item_name", "qty", "cv_role", "appliance_details", "model_number", "energy_rating", "fitting"):
 			if row.meta.has_field(field):
 				row.set(field, None)
 		row.applies_to = "All"

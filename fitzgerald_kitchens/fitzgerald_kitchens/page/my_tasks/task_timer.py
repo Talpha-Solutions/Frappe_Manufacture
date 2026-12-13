@@ -7,6 +7,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, get_datetime, now_datetime, time_diff_in_hours, today
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_task_can_start
+
 OPEN_STATUS = "Open"
 WORKING_STATUS = "Working"
 COMPLETED_STATUS = "Completed"
@@ -450,6 +452,8 @@ def _timer_payload(task_name: str, running: dict | None = None) -> dict:
 @frappe.whitelist()
 def start_task_timer(task: str):
 	_check_task_access(task)
+	# before anything else changes (the user's other running timer is stopped below)
+	check_task_can_start(task)
 
 	user = frappe.session.user
 	employee = _get_employee(user)
