@@ -11,6 +11,8 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.delivery_manifest import delivery_label_rows
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_final_manifest, final_manifest_pending
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.qr_codes import generate_qr_png_bytes
 
 
@@ -34,8 +36,12 @@ def _item_name_map(item_codes: set[str]) -> dict[str, str]:
 
 
 def expand_manifest_item_instances(project: str, manifest_name: str | None = None) -> list[dict]:
-	"""Expand manifest qty into one row per label instance with unique item codes."""
+	"""The project's labels: one per item on its Delivery Manifest (cabinets, panels, worktops, appliances...)
+	when it has one; else its material manifest's qty, one label per unit of qty, as before."""
 	if not manifest_name:
+		rows = delivery_label_rows(project)
+		if rows is not None:
+			return rows
 		manifest_name = frappe.db.get_value("Project", project, "fk_effective_manifest")
 
 	if not manifest_name:
@@ -82,7 +88,12 @@ def get_project_qr_label_data(project: str) -> dict:
 	frappe.has_permission("Project", "read", project, throw=True)
 
 	manifest_name = frappe.db.get_value("Project", project, "fk_effective_manifest")
-	rows = expand_manifest_item_instances(project, manifest_name)
+	# no labels from the estimate: the tab says it's waiting for the final drawing
+	if final_manifest_pending(project):
+		return {"project": project, "manifest": manifest_name, "count": 0, "rows": [], "pending_final": True}
+	rows = expand_manifest_item_instances(project)
+	if rows:
+		manifest_name = rows[0].get("manifest") or manifest_name
 
 	for row in rows:
 		png = generate_qr_png_bytes(row["item_instance_code"])
@@ -100,6 +111,7 @@ def get_project_qr_label_data(project: str) -> dict:
 def download_project_qr_zip(project: str):
 	"""Download a ZIP of QR PNG files for all manifest item instances on this project."""
 	frappe.has_permission("Project", "read", project, throw=True)
+	check_final_manifest(project, _("download its labels"))
 
 	rows = expand_manifest_item_instances(project)
 	if not rows:
@@ -127,6 +139,7 @@ def _valid_manifest_codes(project: str) -> set[str]:
 def get_qr_label_png_base64(project: str, item_instance_code: str) -> dict:
 	"""Return base64 PNG for one manifest label on a project."""
 	frappe.has_permission("Project", "read", project, throw=True)
+	check_final_manifest(project, _("print its labels"))
 
 	code = (item_instance_code or "").strip()
 	if not code or code not in _valid_manifest_codes(project):
@@ -143,6 +156,7 @@ def get_qr_label_png_base64(project: str, item_instance_code: str) -> dict:
 def download_selected_qr_zip(project: str, item_instance_codes):
 	"""Download a ZIP of QR PNG files for selected manifest item instances."""
 	frappe.has_permission("Project", "read", project, throw=True)
+	check_final_manifest(project, _("download its labels"))
 
 	codes = frappe.parse_json(item_instance_codes)
 	if isinstance(codes, str):

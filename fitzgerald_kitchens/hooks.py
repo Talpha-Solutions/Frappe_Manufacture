@@ -166,6 +166,10 @@ doc_events = {
 	"Stock Entry": {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
 	},
+	"Task": {
+		# early starts / late finishes stretch the project's expected dates instead of being refused
+		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
+	},
 }
 
 # Scheduled Tasks
@@ -304,7 +308,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet"]]],
 	},
 	{
 		"dt": "Property Setter",

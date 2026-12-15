@@ -9,8 +9,9 @@ own Cabinet Vision drawings (the one after its site survey). The Tender Units pa
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, getdate, today
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import final_manifest_pending
 from fitzgerald_kitchens.setup.project_unit_fields import KITCHEN_PROJECT_TYPE
 
 
@@ -48,6 +49,9 @@ class Unit(Document):
 			frappe.throw(_("Unit {0} needs a Kitchen manifest; its other manifests are created under the kitchen.").format(frappe.bold(self.number)))
 
 	def on_update(self):
+		# a new Delivery Date moves its projects' tasks (those still Open) to match
+		if self.has_value_changed("delivery_date") and not self.is_new():
+			reschedule_unit_projects(self)
 		# the type's Units count; the Tender Units page saves many at once and refreshes once itself
 		if not self.flags.from_unit_editor:
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
@@ -59,6 +63,19 @@ class Unit(Document):
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
 
 			refresh_unit_types(self.pre_production_plan)
+
+
+def reschedule_unit_projects(unit) -> int:
+	"""Put a Unit's projects' Open tasks back on its Delivery Date (working days). Returns how many moved."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import schedule_unit_tasks
+
+	moved = 0
+	for project in {r.project for r in unit.manifests if r.project}:
+		if frappe.db.exists("Project", project):
+			moved += schedule_unit_tasks(project, unit.delivery_date)
+	if moved:
+		frappe.msgprint(_("{0} tasks of unit {1} moved to its new Delivery Date.").format(moved, frappe.bold(unit.number)), alert=True)
+	return moved
 
 
 def plan_units(plan: str | None) -> list:
@@ -115,3 +132,63 @@ def get_type_units(unit_type: str) -> dict:
 		           "projects": sum(1 for r in u.rows if r.project), "drawings": drawings.get(u.name, [])} for u in units],
 		"can_read": True,
 	}
+
+
+@frappe.whitelist()
+def get_unit_progress(unit: str) -> dict:
+	"""The Progress section of a Unit: each of its projects (Kitchen, Robe 1...) with its tasks in the
+	template's order, each task's state, the next one to do, and whether it's waiting for the unit's final
+	drawing."""
+	doc = frappe.get_doc("Unit", unit)
+	doc.check_permission("read")
+	names = [r.project for r in doc.manifests if r.project]
+	if not names or not frappe.has_permission("Project", "read"):
+		return {"projects": [], "can_read": frappe.has_permission("Project", "read")}
+	projects = {p.name: p for p in frappe.get_list(
+		"Project", filters={"name": ["in", names]},
+		fields=["name", "project_name", "project_type", "status", "percent_complete", "fk_pre_production_manifest"])}
+	tasks: dict[str, list] = {}
+	for t in frappe.db.sql(
+		"""select t.name, t.project, t.subject, t.type, t.status, t.exp_start_date, t.exp_end_date, t.completed_on, t.progress,
+			ifnull(tt.start, 999) as template_start
+		from `tabTask` t left join `tabTask` tt on tt.name = t.template_task
+		where t.project in %s and t.status not in ('Cancelled', 'Template')
+		order by template_start, t.exp_start_date, t.creation""", (list(projects),), as_dict=True):
+		tasks.setdefault(t.project, []).append(t)
+
+	now = getdate(today())
+
+	def state(t) -> str:
+		if t.status == "Completed":
+			return "done"
+		end = getdate(t.exp_end_date) if t.exp_end_date else None
+		if t.status == "Overdue" or (end and end < now):
+			return "overdue"
+		if end and end == now:
+			return "due_today"
+		if t.status in ("Working", "Pending Review") or cint(t.progress):
+			return "working"
+		return "waiting"
+
+	out = []
+	for row in doc.manifests:
+		p = projects.get(row.project)
+		if not p:
+			continue
+		rows = [{"name": t.name, "type": t.type or t.subject, "status": t.status, "state": state(t),
+		         "start": t.exp_start_date, "end": t.exp_end_date, "completed_on": t.completed_on}
+		        for t in tasks.get(p.name, [])]
+		nxt = next((t for t in rows if t["state"] != "done"), None)
+		# "Unit 101 | Robe 1 | Site" -> "Robe 1"
+		parts = [s.strip() for s in (p.project_name or "").split("|")]
+		out.append({
+			"project": p.name,
+			"label": parts[1] if len(parts) > 2 else (p.project_type or p.name),
+			"status": p.status,
+			"percent": round(float(p.percent_complete or 0)),
+			"pending_final": final_manifest_pending(p),
+			"tasks": rows,
+			"done": sum(1 for t in rows if t["state"] == "done"),
+			"next": nxt,
+		})
+	return {"projects": out, "can_read": True}

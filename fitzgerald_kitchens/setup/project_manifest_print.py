@@ -10,6 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.delivery_manifest import delivery_manifest_for
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.qr_codes import generate_qr_png_bytes
 from fitzgerald_kitchens.workbook_import.naming import format_unit_location_label
 from fitzgerald_kitchens.setup.manifest_line_labels import (
@@ -30,10 +31,23 @@ SECTION_DEFINITIONS = (
 )
 
 
+# the installer's sheet from the Delivery Manifest: what arrives on site, as labelled
+DELIVERY_SECTIONS = (
+	("cabinets", "CABINETS & PANELS", "fk-im-assembly"),
+	("worktops", "WORKTOPS", "fk-im-fitting"),
+	("accessories", "APPLIANCES & ACCESSORIES", "fk-im-extra"),
+)
+
+
 def build_installation_manifest_context(project) -> dict[str, Any]:
-	"""Build print context for the Installation Manifest PDF on a unit Project."""
+	"""Build print context for the Installation Manifest PDF on a unit Project: from its Delivery Manifest (what's
+	delivered and fitted, one line per labelled item) when it has one; else from its material manifest, as before."""
 	if getattr(project, "project_type", None) == "Site":
 		frappe.throw(_("Installation manifest is only available for unit projects."))
+
+	delivery = delivery_manifest_for(project.name)
+	if delivery:
+		return _delivery_context(project, delivery)
 
 	manifest_name = project.get("fk_effective_manifest")
 	if not manifest_name:
@@ -104,6 +118,45 @@ def build_installation_manifest_context(project) -> dict[str, Any]:
 		"manifest": manifest_name,
 		"qr_base64": base64.b64encode(qr_png).decode("ascii"),
 		"sections": manifest_sections,
+	}
+
+
+def _delivery_section(line) -> str:
+	if (line.category or "").strip().lower() == "worktop":
+		return "worktops"
+	if "accessor" in (line.room or "").lower():
+		return "accessories"
+	return "cabinets"
+
+
+def _delivery_context(project, delivery: str) -> dict[str, Any]:
+	lines = frappe.get_all("Delivery Manifest Line", filters={"parent": delivery, "parenttype": "Delivery Manifest"},
+	                       fields=["label_code", "description", "room", "category", "size"], order_by="idx")
+	if not lines:
+		frappe.throw(_("Delivery Manifest {0} has no lines to print.").format(delivery))
+	rows: dict[str, list] = {key: [] for key, _label, _css in DELIVERY_SECTIONS}
+	for line in lines:
+		rows[_delivery_section(line)].append({
+			"label_code": line.label_code, "description": line.description, "location": (line.room or "").strip(),
+			"size": (line.size or "").replace(" × ", "×"),  # 600×870×570, so it fits its column
+		})
+	sections, number = [], 1
+	for key, label, css_class in DELIVERY_SECTIONS:
+		if not rows[key]:
+			continue
+		for index, row in enumerate(rows[key], start=1):
+			row["item_no"] = index
+		sections.append({"title": f"{number}. {label}", "css_class": css_class, "rows": rows[key]})
+		number += 1
+	return {
+		"mode": "delivery",
+		"project_code": project.name,
+		"project_title": project.get("project_name") or project.name,
+		"property_unit": _property_unit_label(project),
+		"manifest": delivery,
+		"item_count": len(lines),
+		"qr_base64": base64.b64encode(generate_qr_png_bytes(project.name)).decode("ascii"),
+		"sections": sections,
 	}
 
 

@@ -23,3 +23,9 @@ class Project(_ProjectBase):
 				unit_label,
 			)
 		return super().create_task_from_template(task_details)
+
+	def get_installation_manifest_context(self) -> dict:
+		"""For the Installation Manifest print format (the project's Download Manifest)."""
+		from fitzgerald_kitchens.setup.project_manifest_print import build_installation_manifest_context
+
+		return build_installation_manifest_context(self)

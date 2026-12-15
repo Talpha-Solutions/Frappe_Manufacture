@@ -4,14 +4,22 @@
 """Spec Sheet: what's specified for a group of a Pre Production Plan's apartment types (e.g. Houses,
 Apartments, Part V). It's a record of the specification, not a price: each line names the Item chosen
 from its Item Group, or a value, with a quantity per unit. A new sheet copies its Spec Template's lines;
-after that its lines are its own. Each entry under Changes adds one to the revision."""
+after that its lines are its own. Raise its revision when a changed spec is sent out again.
+
+Lines with a Door Grid Position are laid out as the door grid (a row per position, a column per line
+name), and the lines under "Other items for this site" are the site's extras, offered to other sheets."""
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint, flt
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_template.spec_template import clean_line, get_template_lines
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import plan_unit_types, refresh_unit_types
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
+
+
+# the sheet's own extras (bench seat, coffee machine...); other sheets offer them as "Used on other sites"
+OTHER_ITEMS_CATEGORY = "Other items for this site"
 
 
 class SpecSheet(Document):
@@ -29,13 +37,13 @@ class SpecSheet(Document):
 			if text:
 				notes[(row.category or "").strip()] = text
 		self.set("category_notes", [{"category": c, "notes": t} for c, t in notes.items()])
-		for change in self.changes:
-			change.changed_by = change.changed_by or frappe.session.user
-		self.revision = 1 + len(self.changes)
+		self.revision = max(cint(self.revision), 1)
 
 	def _validate_lines(self):
 		for row in self.lines:
 			clean_line(row)
+			if not row.appliance_details:
+				row.fitting = None
 			if row.kind == "Attribute":
 				if row.attribute_type == "Yes/No" and row.value:
 					value = row.value.strip().lower()
@@ -117,3 +125,63 @@ def get_plan_spec_sheets(plan: str) -> dict:
 	covered = {t.unit_type for ts in types.values() for t in ts}
 	not_covered = [t["unit_type_name"] for name, t in units.items() if name not in covered]
 	return {"spec_sheets": sheets, "not_covered": not_covered, "can_read": True}
+
+
+def _stock(items: list[str]) -> dict[str, float]:
+	"""{Item: quantity in stock across every warehouse}."""
+	if not items:
+		return {}
+	return {item: flt(qty) for item, qty in frappe.db.sql(
+		"select item_code, sum(actual_qty) from `tabBin` where item_code in %s group by item_code", (items,))}
+
+
+@frappe.whitelist()
+def get_item_stock(items: str | list) -> dict:
+	"""The picked Items' names and stock, for the sheet's "Code MT514 · 0 in stock"."""
+	items = frappe.parse_json(items) if isinstance(items, str) else items
+	items = [i for i in set(items or []) if i]
+	if not items:
+		return {}
+	found = frappe.get_list("Item", filters={"name": ["in", items]}, fields=["name", "item_name"], limit_page_length=0)
+	stock = _stock([i.name for i in found])
+	return {i.name: {"item_name": i.item_name, "stock": stock.get(i.name, 0)} for i in found}
+
+
+@frappe.whitelist()
+def get_pick_options(item_group: str, txt: str | None = None) -> list[dict]:
+	"""The Items a line can pick: its Item Group's and the groups' under it, with their stock."""
+	bounds = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"], as_dict=True)
+	if not bounds:
+		return []
+	groups = frappe.get_all("Item Group", filters={"lft": [">=", bounds.lft], "rgt": ["<=", bounds.rgt]}, pluck="name")
+	or_filters = None
+	if txt and txt.strip():
+		like = f"%{txt.strip()}%"
+		or_filters = {"name": ["like", like], "item_name": ["like", like]}
+	items = frappe.get_list("Item", filters={"disabled": 0, "item_group": ["in", groups]}, or_filters=or_filters,
+	                        fields=["name", "item_name", "item_group"], order_by="item_name asc", limit_page_length=200)
+	stock = _stock([i.name for i in items])
+	for i in items:
+		i.stock = stock.get(i.name, 0)
+	return items
+
+
+@frappe.whitelist()
+def get_other_site_items(sheet: str | None = None) -> list[dict]:
+	"""The extras other spec sheets list under Other items for this site, most used first, each with
+	how its last use was set up (kind, Item Group, quantity label)."""
+	if not frappe.has_permission("Spec Sheet", "read"):
+		return []
+	rows = frappe.db.sql(
+		"""select l.line, l.kind, l.item_group, l.attribute_type, l.qty_label, l.show_to_factory
+		from `tabSpec Sheet Line` l
+		where l.parenttype = 'Spec Sheet' and l.category = %s and l.parent != %s and ifnull(l.line, '') != ''
+		order by l.modified desc""",
+		(OTHER_ITEMS_CATEGORY, sheet or ""), as_dict=True)
+	by_name: dict[str, dict] = {}
+	for row in rows:
+		key = row.line.strip().lower()
+		if key not in by_name:
+			by_name[key] = {**row, "uses": 0}
+		by_name[key]["uses"] += 1
+	return sorted(by_name.values(), key=lambda r: -cint(r["uses"]))

@@ -34,3 +34,25 @@ def upload_camera_snapshot(doctype, name, filename, base64_data):
 		is_private=0
 	)
 	return file_doc.name
+
+
+def fit_project_dates(doc, method=None):
+	"""Task before_validate: stretch its project's Expected Start / End Date to cover the task's planned and
+	actual dates. ERPNext refuses a task dated before its project's Expected Start (or after its End), but work
+	starting early or finishing late is normal; the task keeps its own dates."""
+	if not doc.project:
+		return
+	from frappe.utils import getdate
+
+	start, end = frappe.db.get_value("Project", doc.project, ["expected_start_date", "expected_end_date"]) or (None, None)
+	dates = [getdate(doc.get(f)) for f in ("exp_start_date", "exp_end_date", "act_start_date", "act_end_date") if doc.get(f)]
+	if not dates:
+		return
+	values = {}
+	if start and min(dates) < getdate(start):
+		values["expected_start_date"] = min(dates)
+	if end and max(dates) > getdate(end):
+		values["expected_end_date"] = max(dates)
+	if values:
+		frappe.db.set_value("Project", doc.project, values, update_modified=False)
+

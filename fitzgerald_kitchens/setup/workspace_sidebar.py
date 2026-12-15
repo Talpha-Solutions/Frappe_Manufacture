@@ -50,18 +50,10 @@ MY_TASKS_SIDEBAR_ITEM = {
 }
 
 SETUP_SIDEBAR_ITEMS = [
-	{"label": "Development Block", "link_to": "Development Block"},
-	{"label": "Development Unit Type", "link_to": "Development Unit Type"},
+	# what Create Projects makes per unit type; the prototype's Development / Kitchen / Wardrobe setup is gone
+	# from the sidebar (REMOVED_PROJECTS_SIDEBAR_LINKS)
 	{"label": "Project Unit Configuration", "link_to": "Project Unit Configuration"},
 	{"label": "Manifest", "link_to": "Manifest"},
-	{"label": "Unit Process Template", "link_to": "Unit Process Template"},
-	{"label": "Development Workbook Import", "link_to": "Development Workbook Import"},
-	{"label": "Kitchen Type", "link_to": "Kitchen Type"},
-	{"label": "Kitchen Specification", "link_to": "Kitchen Specification"},
-	{"label": "Wardrobe Type", "link_to": "Wardrobe Type"},
-	{"label": "Wardrobe Specification", "link_to": "Wardrobe Specification"},
-	{"label": "Development Stage", "link_to": "Development Stage"},
-	{"label": "Development Stage Settings", "link_to": "Development Stage Settings"},
 ]
 
 JOB_CARD_SUMMARY_DETAIL_ITEM = {
@@ -91,30 +83,6 @@ PROJECT_PRODUCTION_TIME_SUMMARY_ITEM = {
 MANUFACTURING_COST_SUMMARY_ITEM = {
 	"label": "Production Cost Summary",
 	"link_to": "Production Cost Summary",
-	"link_type": "Report",
-	"type": "Link",
-	"child": 1,
-	"collapsible": 1,
-	"indent": 0,
-	"keep_closed": 0,
-	"show_arrow": 0,
-}
-
-PROJECT_TENDER_PROFIT_MARGIN_ITEM = {
-	"label": "Project Tender Profit Margin",
-	"link_to": "Project Tender Profit Margin",
-	"link_type": "Report",
-	"type": "Link",
-	"child": 1,
-	"collapsible": 1,
-	"indent": 0,
-	"keep_closed": 0,
-	"show_arrow": 0,
-}
-
-ALL_SITES_TENDER_PROFIT_MARGIN_ITEM = {
-	"label": "All Sites Tender Profit Margin",
-	"link_to": "All Sites Tender Profit Margin",
 	"link_type": "Report",
 	"type": "Link",
 	"child": 1,
@@ -164,15 +132,29 @@ PROJECT_REPORT_SIDEBAR_ITEMS = [
 	CAPACITY_PIPELINE_REPORT_ITEM,
 	PROJECT_PRODUCTION_TIME_SUMMARY_ITEM,
 	MANUFACTURING_COST_SUMMARY_ITEM,
-	PROJECT_TENDER_PROFIT_MARGIN_ITEM,
-	ALL_SITES_TENDER_PROFIT_MARGIN_ITEM,
 	PROJECT_ACTUAL_TIMELINE_ITEM,
 ]
 
 
 REMOVED_PROJECTS_SIDEBAR_LINKS = (
+	# the prototype's Development flow, replaced by Pre Production Plan > Units > Create Projects
 	"Development Unit",
 	"Development Unit QR Scan",
+	# retired: tender pricing isn't carried onto the new flow's projects
+	"Project Tender Profit Margin",
+	"All Sites Tender Profit Margin",
+	"Development Block",
+	"Development Unit Type",
+	"Unit Process Template",
+	"Development Workbook Import",
+	"Kitchen Type",
+	"Kitchen Specification",
+	"Kitchen BOM Mapping",
+	"Wardrobe Type",
+	"Wardrobe Specification",
+	"Wardrobe BOM Mapping",
+	"Development Stage",
+	"Development Stage Settings",
 )
 
 

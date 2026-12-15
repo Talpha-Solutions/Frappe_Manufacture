@@ -20,10 +20,14 @@
   "specification_builder",
   "lines",
   "category_notes",
+  "section_sign_off",
+  "signed_off_by",
+  "column_break_sign_off",
+  "client_name",
+  "column_break_sign_off_date",
+  "sign_off_date",
   "notes_tab",
-  "notes",
-  "section_changes",
-  "changes"
+  "notes"
  ],
  "fields": [
   {
@@ -68,12 +72,11 @@
   },
   {
    "default": "1",
-   "description": "Goes up by one for each entry under Changes",
+   "description": "Raise it when a changed spec is sent out again",
    "fieldname": "revision",
    "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Revision",
-   "read_only": 1
+   "label": "Revision"
   },
   {
    "description": "The plan's apartment types this spec is for; a type can be on one spec sheet per plan",
@@ -111,32 +114,52 @@
    "description": "The notes under each category of the specification"
   },
   {
+   "fieldname": "section_sign_off",
+   "fieldtype": "Section Break",
+   "label": "Client sign-off"
+  },
+  {
+   "fieldname": "signed_off_by",
+   "fieldtype": "Data",
+   "label": "Signed off by",
+   "description": "The client's person who agreed this spec"
+  },
+  {
+   "fieldname": "column_break_sign_off",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "client_name",
+   "fieldtype": "Data",
+   "label": "For the client",
+   "fetch_from": "pre_production_plan.party_title",
+   "fetch_if_empty": 1
+  },
+  {
+   "fieldname": "column_break_sign_off_date",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sign_off_date",
+   "fieldtype": "Date",
+   "label": "Date"
+  },
+  {
    "fieldname": "notes_tab",
    "fieldtype": "Tab Break",
-   "label": "Notes & Changes"
+   "label": "Notes"
   },
   {
    "description": "Anything that isn't a line, e.g. \"Extractor to be ducted out\" or \"House 4 show house requires a media unit\"",
    "fieldname": "notes",
    "fieldtype": "Text Editor",
    "label": "Notes"
-  },
-  {
-   "fieldname": "section_changes",
-   "fieldtype": "Section Break",
-   "label": "Changes"
-  },
-  {
-   "fieldname": "changes",
-   "fieldtype": "Table",
-   "label": "Changes",
-   "options": "Spec Sheet Change"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 09:34:01.954516",
+ "modified": "2026-12-10 15:31:41.390366",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Spec Sheet",

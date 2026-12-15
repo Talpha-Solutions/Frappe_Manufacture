@@ -81,6 +81,54 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "folder-kanban",
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Projects",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Project",
+   "link_to": "Project",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Task",
+   "link_to": "Task",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "filters": "[[\"Task\", \"is_template\", \"=\", 0]]"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "My Tasks",
+   "link_to": "my-tasks",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
    "icon": "settings",
    "indent": 1,
    "keep_closed": 1,
@@ -109,6 +157,18 @@
    "keep_closed": 0,
    "label": "Pre Production Manifest Template",
    "link_to": "Pre Production Manifest Template",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Project Template",
+   "link_to": "Project Template",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link"
@@ -272,6 +332,30 @@
    "icon": "",
    "indent": 0,
    "keep_closed": 0,
+   "label": "Project Actual Timeline",
+   "link_to": "Project Actual Timeline",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Capacity Pipeline Report",
+   "link_to": "Capacity Pipeline Report",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "",
+   "indent": 0,
+   "keep_closed": 0,
    "label": "Stock Balance",
    "link_to": "Stock Balance",
    "link_type": "Report",
@@ -350,7 +434,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-08 16:22:59.065239",
+ "modified": "2026-12-11 03:50:20.913326",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Tendering",
