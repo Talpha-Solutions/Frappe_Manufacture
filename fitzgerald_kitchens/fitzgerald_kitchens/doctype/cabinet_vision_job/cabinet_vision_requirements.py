@@ -34,6 +34,8 @@ DEFAULT_PROJECT_TYPE = "Kitchen"
 CATEGORY_SECTION = {"Appliances": "APPLIANCES", "Accessories": "APPLIANCES", "Worktop": "WORKTOPS"}
 DEFAULT_SECTION = "CABINETS"
 PROJECT_TYPE_ORDER = ["Kitchen", "Robe", "Utility"]
+# the rules name v1 spec lines; Standard Spec Sheet v2 has one Handle / Colour line per door position
+SPEC_LINE_ALIASES = {"handle / knob": "handle", "door colour": "colour"}
 
 
 def _matches(pattern: str | None, text: str | None) -> bool:
@@ -75,8 +77,11 @@ class Requirements:
 		return None
 
 	def spec_line(self, name: str, category: str | None):
-		"""The spec line by name, in the room's category first."""
-		named = [l for l in self.spec_lines if (l.line or "").strip().lower() == (name or "").strip().lower()]
+		"""The spec line by name (or its v2 name), in the room's category first, a filled line before a blank one."""
+		wanted = {(name or "").strip().lower()}
+		wanted |= {alias for old, alias in SPEC_LINE_ALIASES.items() if old in wanted}
+		named = [l for l in self.spec_lines if (l.line or "").strip().lower() in wanted]
+		named.sort(key=lambda l: not (l.item or l.value))
 		return next((l for l in named if l.category == category), None) or (named[0] if named else None)
 
 	def decor_line(self, codes: set[str], category: str | None):
