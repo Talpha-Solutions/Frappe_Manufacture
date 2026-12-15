@@ -524,7 +524,6 @@ class TenderUnits {
 			<div class="fk-tu-gridbar">
 				<input class="form-control input-sm fk-tu-search" type="search" placeholder="${__("Search Apt No, type, block, level, address...")}" value="${frappe.utils.escape_html(this.search || "")}">
 				<span class="fk-tu-filtered text-muted small"></span>
-				${can_write ? `<button class="btn btn-xs btn-primary fk-tu-add-units" data-act="add-units">${__("+ Add Units...")}</button>` : ""}
 			</div>
 			<div class="fk-tu-grid-wrap">
 				${type_list}
@@ -718,7 +717,7 @@ class TenderUnits {
 		});
 	}
 
-	// ------------------------------------------------------------ grid tools: search, add units, bulk edit, duplicate
+	// ------------------------------------------------------------ grid tools: search, bulk edit, duplicate
 
 	bind_grid_tools($view, rows) {
 		const ticked = () => rows.filter((a) => this.selected.has(a._id));
@@ -726,7 +725,6 @@ class TenderUnits {
 			this.search = e.currentTarget.value;
 			this.apply_search($view, rows);
 		});
-		$view.find("[data-act=add-units]").on("click", () => this.add_units_dialog());
 		$view.find("[data-act=clear-selection]").on("click", () => {
 			this.selected.clear();
 			this.render_grid();
@@ -924,61 +922,6 @@ class TenderUnits {
 		return !!type && !(this.data.unit_types || []).some((t) => t.toUpperCase() === type.toUpperCase());
 	}
 
-	// many apartments at once: N of a type, numbered from a first Apt No
-	add_units_dialog() {
-		const dialog = new frappe.ui.Dialog({
-			title: __("Add Units"),
-			fields: [
-				{ fieldname: "count", fieldtype: "Int", label: __("How many"), reqd: 1, default: 1 },
-				{ fieldname: "type", fieldtype: "Autocomplete", label: __("Apt Type"), reqd: 1, options: this.type_options(),
-					description: __("A type with fitted units gets their manifests") },
-				{ fieldname: "first", fieldtype: "Data", label: __("First Apt No"), reqd: 1, description: __("e.g. 101 or B20-01; the rest count up from it") },
-				{ fieldname: "step", fieldtype: "Int", label: __("Count up by"), default: 1 },
-				{ fieldtype: "Column Break" },
-				{ fieldname: "block", fieldtype: "Data", label: __("Block") },
-				{ fieldname: "core", fieldtype: "Data", label: __("Core") },
-				{ fieldname: "floor", fieldtype: "Data", label: __("Level") },
-				{ fieldname: "delivery_date", fieldtype: "Date", label: __("Delivery Date") },
-				{ fieldname: "name", fieldtype: "Data", label: __("Address"), description: __("{n} is replaced by the Apt No, e.g. Apt {n}, Grange Oaks") },
-			],
-			primary_action_label: __("Add"),
-			primary_action: (v) => {
-				const count = Math.max(1, Math.min(500, cint(v.count))), step = Math.max(1, cint(v.step) || 1);
-				const taken = new Set(this.apts.map((a) => (a.number || "").toUpperCase()));
-				const m = /^(.*?)(\d+)(\D*)$/.exec((v.first || "").trim());
-				if (!m && count > 1) return frappe.msgprint(__("The first Apt No needs a number in it to count up from."));
-				const added = [], clashes = [];
-				for (let i = 0; i < count; i++) {
-					const number = m ? `${m[1]}${String(Number(m[2]) + i * step).padStart(m[2].length, "0")}${m[3]}` : v.first.trim();
-					if (taken.has(number.toUpperCase())) {
-						clashes.push(number);
-						continue;
-					}
-					taken.add(number.toUpperCase());
-					const apt = { _id: this.next_id++, type: (v.type || "").trim(), block: v.block || "", core: v.core || "", floor: v.floor || "", number,
-						name: (v.name || "").replaceAll("{n}", number), delivery_date: v.delivery_date || "", manifests: {} };
-					this.fill_from_type(apt);
-					this.touch(apt);
-					this.apts.push(apt);
-					added.push(apt);
-				}
-				dialog.hide();
-				this.selected = new Set(added.map((a) => a._id));
-				this.grid_order = null;
-				this.after_rows_changed();
-				const no_manifests = added.filter((a) => !Object.keys(a.manifests).length).length;
-				frappe.show_alert({ message: __("Added {0} apartment(s); they're ticked.", [added.length]), indicator: "green" }, 6);
-				if (clashes.length || no_manifests) {
-					frappe.msgprint([
-						clashes.length ? __("Already used, so skipped: {0}", [clashes.map(frappe.utils.escape_html).join(", ")]) : "",
-						no_manifests ? __("{0} have no manifests yet: their Apt Type has no fitted units. Pick them in the grid, or with Bulk Edit.", [no_manifests]) : "",
-					].filter(Boolean).join("<br>"));
-				}
-			},
-		});
-		dialog.show();
-	}
-
 	// set fields (and manifests) on all the ticked apartments; blank fields are left as they are
 	bulk_edit_dialog(list) {
 		if (!list.length) return;
@@ -1111,7 +1054,6 @@ class TenderUnits {
 			.fk-tu-search { max-width: 320px; }
 			.fk-tu-selbar { display: flex; gap: 6px; align-items: center; padding: 3px 8px; border-radius: var(--border-radius-md); background: var(--subtle-accent); }
 			.fk-tu-selcount { font-size: var(--text-sm); font-weight: var(--weight-medium); margin-right: 4px; }
-			.fk-tu-add-units { margin-left: auto; }
 			.fk-tu-grid tr.fk-tu-flash td { background: var(--green-50, #ecfdf5); transition: background 1s; }
 			.fk-tu-grid-wrap { overflow: auto; max-height: calc(100vh - 260px); border: 1px solid var(--border-color); border-radius: var(--border-radius-md); }
 			.fk-tu-grid { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
