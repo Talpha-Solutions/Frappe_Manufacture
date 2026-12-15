@@ -110,7 +110,7 @@ def get_plan_unit_types(plan: str) -> dict:
 	types = plan_unit_types(plan)
 	names = list(types) or [""]
 	jobs, fitted = {}, {}
-	for unit_type, name in frappe.get_all("Cabinet Vision Job", filters={"unit_type": ["in", names]}, fields=["unit_type", "name"],
+	for unit_type, name in frappe.get_all("Cabinet Vision Job", filters={"unit_type": ["in", names], "unit": ["is", "not set"]}, fields=["unit_type", "name"],
 	                                      order_by="creation asc", as_list=True):
 		jobs.setdefault(unit_type, []).append(name)
 	for unit_type, n in frappe.db.sql("""select unit_type, count(*) from `tabFitted Unit Type` where unit_type in %s group by unit_type""", (names,)):

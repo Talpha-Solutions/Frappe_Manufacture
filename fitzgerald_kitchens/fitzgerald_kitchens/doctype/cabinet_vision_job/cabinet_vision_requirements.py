@@ -58,6 +58,18 @@ class Requirements:
 
 	# ------------------------------------------------------------ lookups
 
+	def type_job_items(self) -> dict:
+		"""For a unit's own drawing: the Items set by hand on its type's drawing, by (room, material)."""
+		if not self.job.unit or not self.job.unit_type:
+			return {}
+		type_job = frappe.get_all("Cabinet Vision Job", filters={"unit_type": self.job.unit_type, "unit": ["is", "not set"]},
+		                          pluck="name", order_by="creation desc", limit=1)
+		if not type_job:
+			return {}
+		rows = frappe.get_all("Cabinet Vision Job Material", filters={"parent": type_job[0], "parenttype": "Cabinet Vision Job", "item": ["is", "set"]},
+		                      fields=["room", "material_name", "item"])
+		return {(r.room, r.material_name): r.item for r in rows}
+
 	def category(self, room: str | None) -> str | None:
 		"""The room's category on the job, else the Room Rules'."""
 		for r in self.job.rooms:
@@ -103,8 +115,12 @@ class Requirements:
 		if not self.spec:
 			self.issues.append(_("The job has no spec sheet (set its Apt Type to one on a spec sheet), so only the rules apply."))
 		materials = list(self.job.materials)
+		type_items = self.type_job_items()
 		for m in materials:
 			m.category = self.category(m.room)
+			# a unit's drawing takes the Items set by hand on its type's drawing (same room and material)
+			if not m.item and type_items.get((m.room, m.material_name)):
+				m.item, m.from_type_job = type_items[(m.room, m.material_name)], True
 		# boards first, so the edging can follow them
 		edging = []
 		for m in materials:
@@ -142,7 +158,8 @@ class Requirements:
 			             _("Room {0} isn't in the Room Rules (Cabinet Vision Settings).").format(m.room or "-"))
 			return
 		if m.item:
-			self.add_row(m, m.item, m.material_name, _("Set on the job"))
+			source = _("Set on the type's job") if getattr(m, "from_type_job", False) else _("Set on the job")
+			self.add_row(m, m.item, m.material_name, source)
 			return
 		if rule and rule.action == "Ignore":
 			return
