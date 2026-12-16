@@ -1,9 +1,9 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
-"""The starting Spec Template: the client's spec sheet categories and lines (their own spec sheet as of
-2026-12, with the door grid). Made once, when a site has no Spec Template at all, so edits to it are kept;
-it isn't a fixture for the same reason. update_to_standard_layout brings an older template up to it."""
+"""The standard Spec Template: the client's spec sheet categories and lines (their own spec sheet as of
+2026-12, with the door grid). Not made on install: run create_standard_template once the site's Item Groups
+exist, so each line gets its group. update_to_standard_layout brings an older template up to it."""
 
 import frappe
 from frappe.model.document import Document
@@ -105,16 +105,12 @@ def standard_settings(category: str, line: str, kind: str) -> dict:
 	}
 
 
-def ensure_standard_spec_template():
-	if not frappe.db.table_exists("Spec Template") or frappe.db.count("Spec Template"):
-		return
-	create_standard_template(STANDARD_SPEC_TEMPLATE)
-
-
-def create_standard_template(template_name: str) -> str:
+def create_standard_template(template_name: str = STANDARD_SPEC_TEMPLATE) -> str:
 	"""A new Spec Template with the standard lines (the client's sheet with the door grid), leaving the
-	site's other templates as they are.
+	site's other templates as they are. Run it after the Item Groups are set up: a line only gets its
+	Item Group if the group exists.
 
+	bench --site <site> execute fitzgerald_kitchens.setup.spec_template.create_standard_template
 	bench --site <site> execute fitzgerald_kitchens.setup.spec_template.create_standard_template --args "['<name>']"
 	"""
 	if frappe.db.exists("Spec Template", {"template_name": template_name}):

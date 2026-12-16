@@ -111,13 +111,13 @@
   {
    "fieldname": "section_break_plan_unit_types",
    "fieldtype": "Section Break",
-   "label": "Unit Types",
+   "label": "House or Apartment Units",
    "depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "plan_unit_types_html",
    "fieldtype": "HTML",
-   "label": "Unit Types HTML"
+   "label": "House or Apartment Units HTML"
   },
   {
    "fieldname": "section_break_spec_sheets",
@@ -307,7 +307,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-09 12:31:13.274517",
+ "modified": "2026-12-16 16:03:15.146876",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

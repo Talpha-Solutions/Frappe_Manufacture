@@ -196,7 +196,7 @@ def _write_units_sheet(ws, doc, manifests, project_types, lists):
 	unit_types = sorted(type_names(doc.name).values())
 	if unit_types:
 		type_col = get_column_letter(len(project_types) + 1)
-		lists.cell(row=1, column=len(project_types) + 1, value=_("Unit Types"))
+		lists.cell(row=1, column=len(project_types) + 1, value=_("House or Apartment Units"))
 		for n, name in enumerate(unit_types, start=2):
 			lists.cell(row=n, column=len(project_types) + 1, value=name)
 		dv = DataValidation(type="list", formula1=f"={LISTS_SHEET}!${type_col}$2:${type_col}${len(unit_types) + 1}", allow_blank=True,
@@ -658,7 +658,7 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	warnings += count_warnings
 	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
 	if new_types:
-		warnings.append(_("Not among the plan's Unit Types yet, so saving adds them: {0}").format(", ".join(frappe.bold(t) for t in new_types)))
+		warnings.append(_("Not among the plan's House or Apartment Units yet, so saving adds them: {0}").format(", ".join(frappe.bold(t) for t in new_types)))
 	site = frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name}, ["name", "fk_pre_production_plan"], as_dict=True)
 	if site and site.fk_pre_production_plan and site.fk_pre_production_plan != doc.name:
 		errors.append(_("Site project {0} already belongs to Pre Production Plan {1}. Change the Site Name.").format(frappe.bold(site_name), site.fk_pre_production_plan))
