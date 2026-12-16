@@ -396,12 +396,12 @@ function render_all_plan_tables(frm) {
 function unit_types_html({ unit_types = [], can_create }) {
 	const esc = frappe.utils.escape_html;
 	const add_btn = can_create
-		? `<button class="btn btn-${unit_types.length ? "xs" : "sm"} btn-default add-unit-type-btn">${__("+ Add Unit Types")}</button>`
+		? `<button class="btn btn-${unit_types.length ? "xs" : "sm"} btn-default add-unit-type-btn">${__("+ Add House or Apartment Units")}</button>`
 		: "";
 	if (!unit_types.length) {
 		return `${SUMMARY_TABLE_STYLE}
 			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
-				<p style="margin-bottom: 12px;">${__("No unit types yet. Add the development's apartment and house types (Type 10, KT-3G, 2B4P...); spec sheets, Cabinet Vision drawings and units are then picked against them.")}</p>
+				<p style="margin-bottom: 12px;">${__("No house or apartment units yet. Add the development's apartment and house types (Type 10, KT-3G, 2B4P...); spec sheets, Cabinet Vision drawings and units are then picked against them.")}</p>
 				${add_btn}
 			</div>`;
 	}
@@ -425,7 +425,7 @@ function unit_types_html({ unit_types = [], can_create }) {
 		<div style="border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden;">
 			<table class="tender-manifest-table">
 				<thead><tr>
-					<th>${__("Unit Type")}</th><th>${__("Kind")}</th><th>${__("Description")}</th><th class="col-num">${__("Units")}</th>
+					<th>${__("House or Apartment Unit")}</th><th>${__("Kind")}</th><th>${__("Description")}</th><th class="col-num">${__("Units")}</th>
 					<th>${__("Spec Sheet")}</th><th>${__("Cabinet Vision")}</th><th class="col-num">${__("Fitted Units")}</th>
 				</tr></thead>
 				<tbody>${rows}</tbody>
@@ -438,9 +438,9 @@ function unit_types_html({ unit_types = [], can_create }) {
 // one or more unit types at once (a name per line); calls back with the first one's name
 function add_unit_types(frm, done, first_name) {
 	const dialog = new frappe.ui.Dialog({
-		title: __("Add Unit Types"),
+		title: __("Add House or Apartment Units"),
 		fields: [
-			{ fieldname: "names", fieldtype: "Small Text", label: __("Unit Types"), reqd: 1, default: first_name || "",
+			{ fieldname: "names", fieldtype: "Small Text", label: __("House or Apartment Units"), reqd: 1, default: first_name || "",
 				description: __("One per line, as the drawings name them, e.g. Type 10, KT-3G, 2B4P") },
 			{ fieldname: "kind", fieldtype: "Select", label: __("Kind"), options: ["Apartment", "House", "Duplex", "Other"], default: "Apartment" },
 			{ fieldname: "description", fieldtype: "Data", label: __("Description"), description: __("Optional, e.g. 2 bed, 4 person") },
@@ -638,7 +638,7 @@ function cabinet_vision_html({ jobs = [], apt_types = [] }) {
 		<div style="border: 1px solid var(--border-color); border-radius: var(--border-radius-md); overflow: hidden;">
 			<table class="tender-manifest-table">
 				<thead><tr>
-					<th>${__("Job")}</th><th>${__("Name")}</th><th>${__("Unit Type")}</th><th>${__("Spec Sheet")}</th><th>${__("Source")}</th>
+					<th>${__("Job")}</th><th>${__("Name")}</th><th>${__("House or Apartment Unit")}</th><th>${__("Spec Sheet")}</th><th>${__("Source")}</th>
 					<th class="col-num">${__("Rooms")}</th><th class="col-num">${__("Materials")}</th><th>${__("Status")}</th><th>${__("Imported")}</th>
 				</tr></thead>
 				<tbody>${rows}</tbody>
