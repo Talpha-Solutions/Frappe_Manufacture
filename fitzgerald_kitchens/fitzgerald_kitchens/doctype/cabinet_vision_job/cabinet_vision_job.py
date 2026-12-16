@@ -163,7 +163,7 @@ def get_unit_type_jobs(unit_type: str) -> dict:
 		return {"jobs": [], "fitted_units": [], "can_read": False}
 	fitted_units = frappe.get_all("Fitted Unit Type", filters={"unit_type": unit_type},
 	                              fields=["name", "fitted_unit_name", "project_type", "qty", "manifest", "cabinet_vision_job"], order_by="creation asc")
-	return {"jobs": _job_rows({"unit_type": unit_type}), "fitted_units": fitted_units, "can_read": True,
+	return {"jobs": _job_rows({"unit_type": unit_type, "unit": ["is", "not set"]}), "fitted_units": fitted_units, "can_read": True,
 	        "can_create": bool(frappe.has_permission("Cabinet Vision Job", "create"))}
 
 
@@ -173,7 +173,7 @@ def get_plan_jobs(plan: str) -> dict:
 	frappe.get_doc("Pre Production Plan", plan).check_permission("read")
 	if not frappe.has_permission("Cabinet Vision Job", "read"):
 		return {"jobs": [], "apt_types": [], "can_read": False}
-	jobs = _job_rows({"pre_production_plan": plan})
+	jobs = _job_rows({"pre_production_plan": plan, "unit": ["is", "not set"]})  # a unit's own drawing is on its Unit
 	names_of = type_names(plan)
 	for j in jobs:
 		j.unit_type_name = names_of.get(j.unit_type) or ""

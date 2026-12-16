@@ -1026,11 +1026,16 @@ def _apply_template_if_no_tasks(project: str, template: str | None):
 
 
 def _holidays(company: str | None) -> set:
-	"""The company's holiday list's days (weekends are skipped anyway)."""
+	"""The company's holiday list's days (weekends are skipped anyway), and the days of the other holiday
+	lists for the periods it doesn't cover: lists are kept a year each (Ireland Holiday 2026, ... 2027), and
+	a project planned now runs into next year."""
 	holiday_list = frappe.get_cached_value("Company", company, "default_holiday_list") if company else None
 	if not holiday_list:
 		return set()
-	return {getdate(d) for d in frappe.get_all("Holiday", filters={"parent": holiday_list}, pluck="holiday_date")}
+	start, end = frappe.db.get_value("Holiday List", holiday_list, ["from_date", "to_date"])
+	lists = [holiday_list] + frappe.get_all("Holiday List", filters=[["name", "!=", holiday_list]],
+	                                        or_filters=[["to_date", "<", start], ["from_date", ">", end]], pluck="name")
+	return {getdate(d) for d in frappe.get_all("Holiday", filters={"parent": ["in", lists]}, pluck="holiday_date")}
 
 
 def _is_working_day(day, holidays: set) -> bool:
