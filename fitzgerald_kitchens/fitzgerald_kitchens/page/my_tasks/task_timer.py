@@ -63,11 +63,12 @@ def _get_employee(user: str | None = None) -> str | None:
 	return frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
 
 
-def _get_default_activity_type() -> str | None:
-	name = frappe.db.get_value("Activity Type", {}, "name", order_by="modified desc")
-	if name:
-		return name
-	return frappe.db.get_single_value("Projects Settings", "default_activity_type") or None
+def _get_activity_type(task_type: str | None = None) -> str | None:
+	"""The Activity Type named after the task's type (Cut, Edge, Assembly...), so the timesheet carries
+	that work's costing rate; else the most recently changed enabled one."""
+	if task_type and frappe.db.exists("Activity Type", {"name": task_type, "disabled": 0}):
+		return task_type
+	return frappe.db.get_value("Activity Type", {"disabled": 0}, "name", order_by="modified desc")
 
 
 def _get_company(task_name: str, project: str | None) -> str:
@@ -470,7 +471,7 @@ def start_task_timer(task: str):
 
 	task_doc = frappe.get_doc("Task", task)
 	company = _get_company(task, task_doc.project)
-	activity_type = _get_default_activity_type()
+	activity_type = _get_activity_type(task_doc.type)
 	if not activity_type:
 		frappe.throw(_("Create an Activity Type before starting a task timer."))
 
