@@ -17,7 +17,7 @@ add_to_apps_screen = [
 		"name": "fitzgerald_kitchens",
 		"logo": "/assets/fitzgerald_kitchens/images/fitzgerald-kitchens-logo.svg",
 		"title": "Fitzgerald Kitchens",
-		"route": "/desk/tendering",
+		"route": "/desk/pre-production-dashboard",
 		"has_permission": "fitzgerald_kitchens.check_app_permission",
 		"sequence_id": 3,
 	}
@@ -61,8 +61,8 @@ doctype_list_js = {
 
 # Svg Icons
 # ------------------
-# include app icons in desk
-# app_include_icons = "fitzgerald_kitchens/public/icons.svg"
+# include app icons in desk: the dock (-soft) and sidebar header (-duotone) icons of the app's modules
+app_include_icons = ["/assets/fitzgerald_kitchens/icons/module-icons.svg"]
 
 # Home Pages
 # ----------

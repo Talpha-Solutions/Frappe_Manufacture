@@ -8,13 +8,29 @@
   {
    "added": 0,
    "hidden": 0,
-   "icon": "clipboard-list",
+   "icon": "fk-pre-production-soft",
    "link_to": "Pre Production",
    "link_type": "Sidebar",
    "title": "Pre Production"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-procurement-soft",
+   "link_to": "Procurement",
+   "link_type": "Sidebar",
+   "title": "Procurement"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-planning-soft",
+   "link_to": "Planning",
+   "link_type": "Sidebar",
+   "title": "Planning"
   }
  ],
- "modified": "2026-12-09 15:33:02.821746",
+ "modified": "2026-12-17 18:15:53.500100",
  "modified_by": "Administrator",
  "name": "fitzgerald_kitchens",
  "owner": "Administrator",
