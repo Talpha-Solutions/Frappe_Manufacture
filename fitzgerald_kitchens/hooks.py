@@ -152,10 +152,6 @@ after_migrate = [
 # ---------------
 # Hook on document methods and events
 
-override_doctype_class = {
-	"Project": "fitzgerald_kitchens.overrides.project.Project",
-}
-
 doc_events = {
 	"Project": {
 		"before_insert": "fitzgerald_kitchens.setup.project_naming.apply_project_naming_series",
