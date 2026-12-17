@@ -108,14 +108,20 @@ frappe.query_reports["Material Order Plan"] = {
 	},
 };
 
-// a draft Purchase Material Request for the rows to order now / soon (or the ticked ones)
+// a draft Purchase Material Request for the rows to order now / soon, or the ticked ones
+// (a ticked Later row is ordered early on purpose)
 function create_material_request(report) {
 	const data = report.data || [];
 	const checked = report.datatable?.rowmanager?.getCheckedRows?.().map((i) => data[i]).filter(Boolean) || [];
-	const orderable = (r) => r && flt(r.to_order) > 0 && ["Overdue", "Order Now", "Order Soon"].includes(r.status);
+	const statuses = checked.length ? ["Overdue", "Order Now", "Order Soon", "Later"] : ["Overdue", "Order Now", "Order Soon"];
+	const orderable = (r) => r && flt(r.to_order) > 0 && statuses.includes(r.status);
 	const rows = (checked.length ? checked : data).filter(orderable);
 	if (!rows.length) {
-		frappe.msgprint(__("Nothing to order: no Overdue, Order Now or Order Soon rows with a quantity to order."));
+		frappe.msgprint(
+			checked.length
+				? __("Nothing to order: none of the ticked rows has a quantity to order.")
+				: __("Nothing to order: no Overdue, Order Now or Order Soon rows with a quantity to order. Tick Later rows to order them early.")
+		);
 		return;
 	}
 	frappe.confirm(

@@ -76,14 +76,6 @@
   "docstatus": 0,
   "doctype": "Task Type",
   "modified": "2026-12-16 14:19:47.090457",
-  "name": "Installation",
-  "weight": 0.0
- },
- {
-  "description": null,
-  "docstatus": 0,
-  "doctype": "Task Type",
-  "modified": "2026-12-16 14:19:47.090457",
   "name": "Sign-off",
   "weight": 0.0
  }

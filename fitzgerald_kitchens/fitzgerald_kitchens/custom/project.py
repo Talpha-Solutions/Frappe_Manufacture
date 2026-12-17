@@ -3,7 +3,7 @@
 
 import frappe
 
-# (the Installation Manifest's context is on the registered Project class, overrides/project.py)
+# (the Installation Manifest's context is on the Project mixin, fitzgerald_kitchens/custom/project.py)
 
 
 @frappe.whitelist()
