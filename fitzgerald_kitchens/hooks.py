@@ -351,7 +351,6 @@ fixtures = [
 					"Despatch",
 					"Delivery",
 					"Fitting",
-					"Installation",
 					"Sign-off",
 				],
 			]
