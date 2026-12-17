@@ -4,13 +4,33 @@
 import frappe
 from frappe.utils import getdate, today
 
+from fitzgerald_kitchens.workbook_import.naming import (
+	format_task_subject_with_unit_context,
+	unit_context_label_for_project,
+)
+
 try:
 	from hrms.overrides.employee_project import EmployeeProject as ProjectBase
 except ImportError:
 	from erpnext.projects.doctype.project.project import Project as ProjectBase
 
 
+# Registered through extend_doctype_class, not override_doctype_class: HRMS overrides Project too and
+# the last-installed app's override wins, so ours vanished on a site that installed HRMS after us.
+# A mixin goes on top of whichever class won.
 class FKProject(ProjectBase):
+	def create_task_from_template(self, task_details):
+		unit_label = unit_context_label_for_project(self)
+		if unit_label:
+			task_details.subject = format_task_subject_with_unit_context(task_details.subject, unit_label)
+		return super().create_task_from_template(task_details)
+
+	def get_installation_manifest_context(self) -> dict:
+		"""For the Installation Manifest print format (the project's Download Manifest)."""
+		from fitzgerald_kitchens.setup.project_manifest_print import build_installation_manifest_context
+
+		return build_installation_manifest_context(self)
+
 	def copy_from_template(self):
 		if self.project_template and not frappe.db.get_all("Task", {"project": self.name}, limit=1):
 			if not self.expected_start_date:

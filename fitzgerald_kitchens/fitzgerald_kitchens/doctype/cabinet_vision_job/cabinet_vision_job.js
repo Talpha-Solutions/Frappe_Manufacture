@@ -35,7 +35,7 @@ frappe.ui.form.on("Cabinet Vision Job", {
 
 		if ((frm.is_new() || !frm.doc.export_file) && frm.doc.import_status !== "Imported") {
 			frm.set_intro(
-				__("Attach one of these to Export File, save, then click Import: the JSON file the export script makes from the restored report database (Cabinet Vision → Download Export Script), for cabinets, parts and materials; or Cabinet Vision's Material Summary saved as .xlsx, for rooms and materials only."),
+				__("Attach one of these to Export File, save, then click Import: the JSON file the export script makes from the restored report database (Cabinet Vision → Download Export Script), for cabinets, parts and materials; or Cabinet Vision's Material Summary saved as .xlsx, for rooms, cabinets and materials (no parts)."),
 				"blue"
 			);
 		} else if (frm.doc.import_status === "Failed") {
@@ -105,6 +105,9 @@ function show_requirements(frm) {
 								(res.message.flagged ? `<p>${__("{0} lines still need an Item or a quantity: they're in the manifests as they are, with a remark.", [res.message.flagged])}</p>` : "") +
 								(res.message.unit
 									? `<p>${__("Unit {0} now uses these final manifests (its unit type's manifests and other units are unchanged).", [`<a href="/app/unit/${encodeURIComponent(res.message.unit)}">${frappe.utils.escape_html(res.message.unit)}</a>`])}</p>`
+									: "") +
+								((res.message.projects || []).length
+									? `<p>${__("Its projects are on them now: {0}.", [res.message.projects.map((p) => `<a href="/app/project/${encodeURIComponent(p)}">${frappe.utils.escape_html(p)}</a>`).join(", ")])}</p>`
 									: "") +
 								((res.message.unplaced || []).length
 									? `<p class="text-warning">${__("Not on any of the unit's manifest rows (its type has no manifest for them yet): {0}. Add the row on the Unit, or make the type's manifests first.", [res.message.unplaced.map(frappe.utils.escape_html).join(", ")])}</p>`

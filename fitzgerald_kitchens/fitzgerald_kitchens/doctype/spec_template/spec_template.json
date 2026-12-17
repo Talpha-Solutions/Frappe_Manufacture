@@ -7,6 +7,9 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "setup_help_section",
+  "setup_help_html",
+  "section_break_main",
   "template_name",
   "disabled",
   "column_break_head",
@@ -15,6 +18,22 @@
   "lines"
  ],
  "fields": [
+  {
+   "fieldname": "setup_help_section",
+   "fieldtype": "Section Break",
+   "label": "How to set this up",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "setup_help_html",
+   "fieldtype": "HTML",
+   "label": "Setup Help",
+   "options": "<div class=\"text-muted\" style=\"font-size: var(--text-sm); line-height: 1.6;\">\n<p>A spec template holds the categories and lines every new spec sheet starts with. Changing it later doesn't change sheets already made from it. Create the Item Groups first: each line picks its Item from one.</p>\n<ol>\n<li>Enter a <b>Template Name</b> (e.g. Standard Template) and, optionally, a <b>Description</b>.</li>\n<li>In <b>Lines</b>, add a row for each thing the client chooses, and save.</li>\n<li>Tick <b>Disabled</b> to stop the template being offered on new spec sheets.</li>\n</ol>\n<p><b>The line's fields</b></p>\n<ul>\n<li><b>Category</b>: the section of the spec sheet (Kitchen, Worktop, Accessories, Appliances, Wardrobe, Utility). Cabinet Vision rooms are matched to it, so use the same names as the Room Rules in Cabinet Vision Settings.</li>\n<li><b>Line</b>: the line's name (Kitchen carcass, Handle, Sink). Material Rules refer to it by name, so keep it stable.</li>\n<li><b>Kind</b>: <i>Material</i> for a board, finish or fitting Cabinet Vision draws; <i>Goods for Resale</i> for things bought in and added per unit (sink, tap, appliances); <i>Attribute</i> for information only.</li>\n<li><b>Picks From</b>: the Item Group the Item is chosen from, sub-groups included (Handle: Handles &amp; knobs; Carcass: Boards (MFC / MDF)). Without it the line takes text only and the Cabinet Vision job flags it.</li>\n<li><b>Attribute Type</b>: Text or Yes/No, for Attribute lines.</li>\n<li><b>Quantity Label</b> and <b>Default Qty</b>: e.g. per kitchen, 1. Goods for Resale count 1 per unit unless set; lines in a category Cabinet Vision doesn't draw (e.g. Worktop) need a quantity.</li>\n<li><b>Door Grid Position</b>: shows the line as a cell of the door grid; the position is the row, the line's name the column. Add a Door type, Colour and Handle line for each position.</li>\n<li><b>Applies To</b>: which cabinets the line is for (wall unit colour: Wall).</li>\n<li><b>Cabinet Vision Role</b>: the placeholder material the line replaces (Carcass, Door, Pull, Worktop...).</li>\n<li><b>Show to Factory</b>: untick for lines the factory doesn't need.</li>\n<li><b>Model Number &amp; Energy Rating</b>: tick for appliances; the sheet then asks for both.</li>\n</ul>\n</div>"
+  },
+  {
+   "fieldname": "section_break_main",
+   "fieldtype": "Section Break"
+  },
   {
    "fieldname": "template_name",
    "fieldtype": "Data",
@@ -54,7 +73,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 07:51:36.940556",
+ "modified": "2026-12-16 16:33:01.631562",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Spec Template",

@@ -34,6 +34,8 @@ DEFAULT_PROJECT_TYPE = "Kitchen"
 CATEGORY_SECTION = {"Appliances": "APPLIANCES", "Accessories": "APPLIANCES", "Worktop": "WORKTOPS"}
 DEFAULT_SECTION = "CABINETS"
 PROJECT_TYPE_ORDER = ["Kitchen", "Robe", "Utility"]
+# the rules name v1 spec lines; Standard Spec Sheet v2 has one Handle / Colour line per door position
+SPEC_LINE_ALIASES = {"handle / knob": "handle", "door colour": "colour"}
 
 
 def _matches(pattern: str | None, text: str | None) -> bool:
@@ -56,6 +58,18 @@ class Requirements:
 
 	# ------------------------------------------------------------ lookups
 
+	def type_job_items(self) -> dict:
+		"""For a unit's own drawing: the Items set by hand on its type's drawing, by (room, material)."""
+		if not self.job.unit or not self.job.unit_type:
+			return {}
+		type_job = frappe.get_all("Cabinet Vision Job", filters={"unit_type": self.job.unit_type, "unit": ["is", "not set"]},
+		                          pluck="name", order_by="creation desc", limit=1)
+		if not type_job:
+			return {}
+		rows = frappe.get_all("Cabinet Vision Job Material", filters={"parent": type_job[0], "parenttype": "Cabinet Vision Job", "item": ["is", "set"]},
+		                      fields=["room", "material_name", "item"])
+		return {(r.room, r.material_name): r.item for r in rows}
+
 	def category(self, room: str | None) -> str | None:
 		"""The room's category on the job, else the Room Rules'."""
 		for r in self.job.rooms:
@@ -75,8 +89,11 @@ class Requirements:
 		return None
 
 	def spec_line(self, name: str, category: str | None):
-		"""The spec line by name, in the room's category first."""
-		named = [l for l in self.spec_lines if (l.line or "").strip().lower() == (name or "").strip().lower()]
+		"""The spec line by name (or its v2 name), in the room's category first, a filled line before a blank one."""
+		wanted = {(name or "").strip().lower()}
+		wanted |= {alias for old, alias in SPEC_LINE_ALIASES.items() if old in wanted}
+		named = [l for l in self.spec_lines if (l.line or "").strip().lower() in wanted]
+		named.sort(key=lambda l: not (l.item or l.value))
 		return next((l for l in named if l.category == category), None) or (named[0] if named else None)
 
 	def decor_line(self, codes: set[str], category: str | None):
@@ -98,8 +115,12 @@ class Requirements:
 		if not self.spec:
 			self.issues.append(_("The job has no spec sheet (set its Apt Type to one on a spec sheet), so only the rules apply."))
 		materials = list(self.job.materials)
+		type_items = self.type_job_items()
 		for m in materials:
 			m.category = self.category(m.room)
+			# a unit's drawing takes the Items set by hand on its type's drawing (same room and material)
+			if not m.item and type_items.get((m.room, m.material_name)):
+				m.item, m.from_type_job = type_items[(m.room, m.material_name)], True
 		# boards first, so the edging can follow them
 		edging = []
 		for m in materials:
@@ -137,7 +158,8 @@ class Requirements:
 			             _("Room {0} isn't in the Room Rules (Cabinet Vision Settings).").format(m.room or "-"))
 			return
 		if m.item:
-			self.add_row(m, m.item, m.material_name, _("Set on the job"))
+			source = _("Set on the type's job") if getattr(m, "from_type_job", False) else _("Set on the job")
+			self.add_row(m, m.item, m.material_name, source)
 			return
 		if rule and rule.action == "Ignore":
 			return
@@ -639,4 +661,8 @@ def _make_unit_manifests(job_doc, data) -> dict:
 	if unit.status == "Planned":
 		unit.status = "Surveyed"
 	unit.save()
-	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced}
+	# its projects (if Create Projects has run) move onto these straight away
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import apply_final_manifests
+
+	projects = apply_final_manifests(unit.name)
+	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced, "projects": projects}

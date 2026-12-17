@@ -154,10 +154,6 @@ after_migrate = [
 # ---------------
 # Hook on document methods and events
 
-override_doctype_class = {
-	"Project": "fitzgerald_kitchens.overrides.project.Project",
-}
-
 doc_events = {
 	"Project": {
 		"before_insert": "fitzgerald_kitchens.setup.project_naming.apply_project_naming_series",
@@ -167,6 +163,10 @@ doc_events = {
 	},
 	"Stock Entry": {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
+	},
+	"Task": {
+		# early starts / late finishes stretch the project's expected dates instead of being refused
+		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
 	},
 }
 
@@ -306,7 +306,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet"]]],
 	},
 	{
 		"dt": "Property Setter",
@@ -338,9 +338,7 @@ fixtures = [
 	},
 	{
 		"dt": "Task Type",
-		# Prefixed so this fixture file always imports before 1_task.json — each
-		# fixture Task's `type` field links to one of these Task Type records.
-		"prefix": "0",
+		# the Standard Template's task types; code keys off these names (utils/final_manifest.py, label scans)
 		"filters": [
 			[
 				"name",
@@ -348,75 +346,14 @@ fixtures = [
 				[
 					"Survey",
 					"Drawing",
-					"Export",
-					"Manufacturing",
+					"Programming",
+					"Cut",
+					"Edge",
 					"Assembly",
 					"Despatch",
-					"Fitting",
-					"Handover",
 					"Delivery",
-				],
-			]
-		],
-	},
-	{
-		"dt": "Task",
-		# Prefixed so this fixture file always imports before project_template.json —
-		# Project Template's task rows link to these Task records.
-		"prefix": "1",
-		"filters": [
-			[
-				"name",
-				"in",
-				[
-					"TASK-2026-00015",
-					"TASK-2026-00016",
-					"TASK-2026-00017",
-					"TASK-2026-00018",
-					"TASK-2026-00019",
-					"TASK-2026-00020",
-					"TASK-2026-00021",
-					"TASK-2026-00022",
-					"TASK-2026-00023",
-				],
-			]
-		],
-	},
-	{
-		"dt": "Project Template",
-		"prefix": "2",
-		"filters": [["name", "=", "Main Development Template"]],
-	},
-	{
-		"dt": "Item Group",
-		# Prefixed so this fixture file always imports before item.json —
-		# these Items link to these Item Groups.
-		"prefix": "3",
-		"filters": [
-			[
-				"name",
-				"in",
-				[
-					"Raw Material",
-					"Cabinet Components",
-					"Manufactured Cabinets",
-					"Bought-in Items",
-				],
-			]
-		],
-	},
-	{
-		"dt": "Item",
-		"prefix": "4",
-		"filters": [
-			[
-				"item_code",
-				"in",
-				[
-					"B60",
-					"Levanto Utility Worktop",
-					"Robe Side Panel",
-					"Bosch Dishwasher SMV2HTX02G",
+					"Fitting",
+					"Sign-off",
 				],
 			]
 		],

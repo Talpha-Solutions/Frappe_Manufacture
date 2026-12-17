@@ -65,9 +65,6 @@
 							· <a class="fk-link" @click="colFilters = {}">{{ __("Clear filters") }}</a>
 						</template>
 					</span>
-					<button v-if="canWrite" class="fk-btn primary fk-push" @click="openAddUnits">
-						{{ __("+ Add Units...") }}
-					</button>
 				</div>
 
 				<div ref="scroller" class="fk-grid-wrap" @keydown="onGridKeydown">
@@ -241,7 +238,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { __, COLOURS, SYNC, compare_floor, count_up, filter_match, natural, next_number, read_json } from "./helpers.js";
+import { __, COLOURS, SYNC, compare_floor, filter_match, natural, next_number, read_json } from "./helpers.js";
 
 // `data` is what the server's get_unit_editor returns; a new `version` means it was (re)loaded, so
 // the edits on screen are dropped. `saveErrors` are the last Save's refusals.
@@ -690,56 +687,6 @@ function deleteTicked() {
 	});
 }
 
-// many units at once: N of a type, numbered from a first Apt No
-function addUnits(v) {
-	const count = Math.max(1, Math.min(500, parseInt(v.count, 10) || 1));
-	const step = Math.max(1, parseInt(v.step, 10) || 1);
-	const first = (v.first || "").trim();
-	if (count > 1 && count_up(first, 0) == null) {
-		return window.frappe?.msgprint(__("The first Apt No needs a number in it to count up from."));
-	}
-	const taken = takenNumbers();
-	const added = [], clashes = [];
-	for (let i = 0; i < count; i++) {
-		const number = count_up(first, i * step) ?? first;
-		if (taken.has(number.toUpperCase())) {
-			clashes.push(number);
-			continue;
-		}
-		taken.add(number.toUpperCase());
-		const apt = {
-			...blankUnit(),
-			type: (v.type || "").trim(),
-			block: v.block || "",
-			core: v.core || "",
-			floor: v.floor || "",
-			number,
-			name: (v.name || "").replaceAll("{n}", number),
-			delivery_date: v.delivery_date || "",
-		};
-		fillFromType(apt);
-		touch(apt);
-		apts.value.push(apt);
-		added.push(apt);
-	}
-	ticked.value = new Set(added.map((a) => a._id));
-	order.value = ordered(apts.value);
-	const noManifests = added.filter((a) => !Object.keys(a.manifests).length).length;
-	window.frappe?.show_alert({ message: __("Added {0} unit(s); they're ticked.", [added.length]), indicator: "green" }, 6);
-	if (clashes.length || noManifests) {
-		window.frappe?.msgprint(
-			[
-				clashes.length ? __("Already used, so skipped: {0}", [clashes.map(escape).join(", ")]) : "",
-				noManifests
-					? __("{0} have no manifests yet: their Apt Type has no fitted units. Pick them in the grid, or with Bulk Edit.", [noManifests])
-					: "",
-			]
-				.filter(Boolean)
-				.join("<br>")
-		);
-	}
-}
-
 // the fields filled in, on all the ticked units; blank ones are left as they are
 function bulkEdit(v) {
 	const list = tickedShown.value;
@@ -767,32 +714,6 @@ function bulkEdit(v) {
 }
 
 // ------------------------------------------------------------------ desk's dialogs and date picker
-
-// many units at once: N of a type, numbered from a first Apt No
-function openAddUnits() {
-	const dialog = new window.frappe.ui.Dialog({
-		title: __("Add Units"),
-		fields: [
-			{ fieldname: "count", fieldtype: "Int", label: __("How many"), reqd: 1, default: 1 },
-			{ fieldname: "type", fieldtype: "Autocomplete", label: __("Apt Type"), reqd: 1, options: typeOptions.value,
-				description: __("A type with fitted units gets their manifests") },
-			{ fieldname: "first", fieldtype: "Data", label: __("First Apt No"), reqd: 1, description: __("e.g. 101 or B20-01; the rest count up from it") },
-			{ fieldname: "step", fieldtype: "Int", label: __("Count up by"), default: 1 },
-			{ fieldtype: "Column Break" },
-			{ fieldname: "block", fieldtype: "Data", label: __("Block") },
-			{ fieldname: "core", fieldtype: "Data", label: __("Core") },
-			{ fieldname: "floor", fieldtype: "Data", label: __("Level") },
-			{ fieldname: "delivery_date", fieldtype: "Date", label: __("Delivery Date") },
-			{ fieldname: "name", fieldtype: "Data", label: __("Address"), description: __("{n} is replaced by the Apt No, e.g. Apt {n}, Main Street") },
-		],
-		primary_action_label: __("Add"),
-		primary_action: (v) => {
-			dialog.hide();
-			addUnits(v);
-		},
-	});
-	dialog.show();
-}
 
 // set fields (and manifests) on all the ticked units; blank fields are left as they are
 function openBulkEdit() {
@@ -1080,9 +1001,6 @@ emit("ready", {
 	gap: 10px;
 	align-items: center;
 	flex-wrap: wrap;
-}
-.fk-push {
-	margin-left: auto;
 }
 /* desk's form-control (input-sm) */
 .fk-search {

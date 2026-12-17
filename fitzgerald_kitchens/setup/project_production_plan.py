@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+
 from frappe.utils import today
 
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_final_manifest
 from fitzgerald_kitchens.manufacturing.project_manifest import resolve_project_effective_manifest
 from fitzgerald_kitchens.setup.project_unit_fields import SITE_PROJECT_TYPE
 
@@ -20,6 +22,7 @@ def make_production_plan_from_project(project: str):
 
 	if project_doc.project_type == SITE_PROJECT_TYPE:
 		frappe.throw(_("Production Plan can only be created from unit projects, not Site projects."))
+	check_final_manifest(project_doc.name, _("make a Production Plan from it"))
 
 	if not project_doc.company:
 		frappe.throw(_("Project {0} has no Company set.").format(project_doc.name))

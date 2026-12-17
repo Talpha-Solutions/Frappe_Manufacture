@@ -482,16 +482,40 @@ def get_my_tasks_dashboard(project: str | None = None):
 
 
 @frappe.whitelist()
-def open_qr_scan_from_code(qr_text: str):
-	"""Resolve QR and return route target for a new Development Unit QR Scan."""
+def find_task_for_label(qr_text: str) -> dict:
+	"""A label scanned on My Tasks: its project (from the Delivery Manifest, else the code's project prefix) and
+	the user's next open Assembly / Despatch / Delivery task on it (one already being worked on first, then the
+	earliest planned), for the Task Scan page."""
 	_check_my_tasks_access()
-	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.development_unit_qr_scan.development_unit_qr_scan import (
-		resolve_qr_code,
+	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import (
+		LABEL_SCAN_TASK_TYPE_ALIASES,
+		normalize_scanned_qr_text,
 	)
 
-	result = resolve_qr_code(qr_text)
-	return {
-		"doctype": "Development Unit QR Scan",
-		"development_unit": result.get("development_unit"),
-		"project": result.get("project"),
-	}
+	code = normalize_scanned_qr_text(qr_text)
+	if not code:
+		return {"message": _("That QR code is empty.")}
+	project = frappe.db.sql(
+		"""select dm.project from `tabDelivery Manifest Line` l join `tabDelivery Manifest` dm on dm.name = l.parent
+		where l.label_code = %s limit 1""", code)
+	project = project[0][0] if project else None
+	if not project:
+		# older labels: <project>-<item>-0001
+		match = frappe.db.sql(
+			"""select name from `tabProject` where %s like concat(name, '-%%') order by length(name) desc limit 1""", code)
+		project = match[0][0] if match else None
+	if not project:
+		return {"message": _("{0} isn't a label of any project.").format(frappe.bold(code))}
+
+	user = frappe.session.user
+	types = sorted(set(LABEL_SCAN_TASK_TYPE_ALIASES.values()) | {"Dispatch"})
+	tasks = frappe.db.sql(
+		"""select name, type, status from `tabTask`
+		where project = %(project)s and type in %(types)s and status not in ('Completed', 'Cancelled', 'Template')
+			and _assign like %(user)s
+		order by (status = 'Working') desc, exp_start_date asc, creation asc limit 1""",
+		{"project": project, "types": types, "user": f'%"{user}"%'}, as_dict=True)
+	if not tasks:
+		title = frappe.db.get_value("Project", project, "project_name") or project
+		return {"project": project, "message": _("{0} has no open Assembly, Despatch or Delivery task assigned to you.").format(frappe.bold(title))}
+	return {"project": project, "task": tasks[0].name, "type": tasks[0].type}

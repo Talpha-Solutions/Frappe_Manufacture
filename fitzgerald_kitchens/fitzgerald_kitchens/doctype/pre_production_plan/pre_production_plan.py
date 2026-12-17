@@ -13,7 +13,7 @@ from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest_tem
 )
 
 # tasks for the unit projects a tender creates, unless another template is picked
-DEFAULT_PROJECT_TEMPLATE = "Main Development Template"
+DEFAULT_PROJECT_TEMPLATE = "Standard Template"
 
 # manifest field -> tender total it adds up into
 TOTAL_FIELDS = {

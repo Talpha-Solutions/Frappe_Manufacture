@@ -676,20 +676,22 @@ class MyTasksPage {
 		scanner.scan();
 	}
 
+	// a label scanned here opens the user's next Assembly / Despatch / Delivery task on its project, on the
+	// Task Scan page (as that task's own Scan button does)
 	handle_scan(qr_text) {
 		frappe.call({
-			method: "fitzgerald_kitchens.fitzgerald_kitchens.page.my_tasks.my_tasks.open_qr_scan_from_code",
+			method: "fitzgerald_kitchens.fitzgerald_kitchens.page.my_tasks.my_tasks.find_task_for_label",
 			args: { qr_text },
 			freeze: true,
 			callback: (r) => {
-				const msg = r.message;
-				if (!msg?.development_unit) {
-					frappe.msgprint(__("Could not resolve QR code"));
+				const msg = r.message || {};
+				if (!msg.task) {
+					frappe.msgprint(msg.message || __("Could not resolve QR code"));
 					return;
 				}
-				frappe.new_doc("Development Unit QR Scan", {
-					development_unit: msg.development_unit,
-				});
+				sessionStorage.setItem("task_scan_task", msg.task);
+				frappe.route_options = { task: msg.task };
+				frappe.set_route("task-scan");
 			},
 		});
 	}

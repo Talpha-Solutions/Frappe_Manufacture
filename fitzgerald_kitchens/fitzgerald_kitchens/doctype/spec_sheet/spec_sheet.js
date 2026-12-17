@@ -20,6 +20,7 @@ frappe.ui.form.on("Spec Sheet", {
 	},
 
 	refresh(frm) {
+		frm.__fk_other_sites = null; // fetched again, so a sheet saved elsewhere since is offered
 		apply_layout(frm);
 		add_layout_toggle(frm);
 		if (frm.doc.pre_production_plan) {
@@ -100,12 +101,6 @@ function draw_photo($photo, url) {
 		.html(url ? `<img src="${frappe.utils.escape_html(url)}" alt="">` : `<span class="fk-spec-photo-add">${__("+ Add photo")}</span>`);
 }
 
-frappe.ui.form.on("Spec Sheet Change", {
-	changes_add(frm, cdt, cdn) {
-		frappe.model.set_value(cdt, cdn, "changed_by", frappe.session.user);
-	},
-});
-
 // add the plan's unit types that no other spec sheet has
 function add_plan_unit_types(frm) {
 	frappe.call({
@@ -135,11 +130,17 @@ function add_plan_unit_types(frm) {
 
 // ---------------------------------------------------------------- the Specification layout
 // Laid out like the client's own spec sheet: a card per category, each line with its pick (an Item
-// from the line's group, or what the spec says), a quantity where there is one, a photo and whether
-// the factory sees it, and the category's notes at the bottom. Every edit goes into the Lines and
-// Category Notes tables, which stay the record (Edit as Table shows them).
+// from the line's group, or what the spec says) with its code and stock, a quantity where there is one,
+// a photo and whether the factory sees it, and the category's notes at the bottom. Lines with a Door
+// Grid Position make the door grid (a row per position, a column per line name), and the site's own
+// extras go under Other items for this site. Every edit goes into the Lines and Category Notes tables,
+// which stay the record (Edit as Table shows them).
 
 const SPEC_TABLE_SETTING = "fk_spec_as_table";
+const OTHER_ITEMS = "Other items for this site";
+const GRID_POSITIONS = ["Wall units", "Base units", "Tall units", "Drawer fronts", "Island", "Peninsula"];
+// typed answers that mean nothing is to be picked, so aren't "not in the catalogue"
+const NOTHING_NEEDED = /^(not (required|needed)|n\/?a|none)$/i;
 
 function edit_as_table() {
 	return !!frappe.model.user_settings["Spec Sheet"]?.[SPEC_TABLE_SETTING];
@@ -176,6 +177,24 @@ function is_filled(line) {
 	return !!(line.item || line.value);
 }
 
+function format_number(value) {
+	return String(+flt(value).toFixed(3));
+}
+
+// the picked Items' names and stock: {code: {item_name, stock}}
+function item_info(frm) {
+	return (frm.__fk_items = frm.__fk_items || {});
+}
+
+async function load_item_info(frm, codes) {
+	codes = [...new Set(codes.filter(Boolean))];
+	if (!codes.length) return;
+	const info = await frappe.xcall(`${SPEC_SHEET_METHOD}.get_item_stock`, { items: codes }).catch(() => ({}));
+	Object.assign(item_info(frm), info || {});
+	// so a pick reads "MT507 Brush Nickel", with its code beside it
+	Object.entries(info || {}).forEach(([code, i]) => i.item_name && frappe.utils.add_link_title("Item", code, i.item_name));
+}
+
 async function render_spec_builder(frm) {
 	const field = frm.get_field("specification_builder");
 	if (!field) return;
@@ -188,19 +207,23 @@ async function render_spec_builder(frm) {
 	const by_category = {};
 	for (const line of lines) {
 		const category = line.category || __("Other");
+		if (category === OTHER_ITEMS) continue;
 		if (!by_category[category]) {
 			by_category[category] = [];
 			categories.push(category);
 		}
 		by_category[category].push(line);
 	}
-	// the picked Items' names, so a pick reads "MT507 Brush Nickel", with its code beside it
-	const codes = [...new Set(lines.map((l) => l.item).filter(Boolean))];
-	if (codes.length) {
-		const items = await frappe.db.get_list("Item", { filters: { name: ["in", codes] }, fields: ["name", "item_name"], limit: codes.length });
-		items.forEach((i) => frappe.utils.add_link_title("Item", i.name, i.item_name));
-	}
+	const other_lines = lines.filter((l) => l.category === OTHER_ITEMS);
+	// the picked Items' names and stock, and the extras other sites have
+	const [, other_sites] = await Promise.all([
+		load_item_info(frm, lines.map((l) => l.item)),
+		frm.__fk_other_sites
+			? Promise.resolve(frm.__fk_other_sites)
+			: frappe.xcall(`${SPEC_SHEET_METHOD}.get_other_site_items`, { sheet: frm.is_new() ? null : frm.doc.name }).catch(() => []),
+	]);
 	if (frm.__fk_spec_render !== render_id) return;
+	frm.__fk_other_sites = other_sites || [];
 
 	const add_category = editable ? `<button type="button" class="btn btn-xs btn-default fk-spec-add-category-btn">${__("+ Add category")}</button>` : "";
 	let html = `${SPEC_BUILDER_STYLE}<div class="fk-spec">
@@ -219,11 +242,10 @@ async function render_spec_builder(frm) {
 				<div class="fk-spec-head">
 					<span>${editable ? `<span class="fk-spec-drag fk-spec-card-drag" title="${__("Drag to move this category")}">⋮⋮</span>` : ""}${esc(category)} <span class="fk-spec-count"></span></span>
 					<span class="fk-spec-head-cols">
-						${by_category[category].some((l) => l.appliance_details) ? `<span class="fk-spec-col-model">${__("Model number")}</span><span class="fk-spec-col-rating">${__("Energy rating")}</span>` : ""}
 						<span class="fk-spec-head-factory">${__("Shown to factory")}</span>
 					</span>
 				</div>
-				<div class="fk-spec-lines">${by_category[category].map((line) => spec_row_html(line, editable)).join("")}</div>
+				${category_body_html(by_category[category], editable)}
 				<div class="fk-spec-notes-row">
 					<div class="fk-spec-label">${__("Notes")}</div>
 					<textarea class="form-control fk-spec-category-notes" rows="3" ${editable ? "" : "disabled"}
@@ -234,6 +256,21 @@ async function render_spec_builder(frm) {
 	}
 	html += `</div>`;
 	if (editable) html += `<div class="fk-spec-add-category">${add_category}</div>`;
+
+	// the site's own extras, and the ones other sites have that this one doesn't yet
+	const have = new Set(other_lines.map((l) => (l.line || "").trim().toLowerCase()));
+	const offered = frm.__fk_other_sites.filter((o) => !have.has((o.line || "").trim().toLowerCase()));
+	html += `
+		<div class="fk-spec-card fk-spec-other" data-category="${esc(OTHER_ITEMS)}">
+			<div class="fk-spec-head"><span>${__("Other items for this site")} <span class="fk-spec-count"></span></span>
+				<span class="fk-spec-head-cols"><span class="fk-spec-head-factory">${__("Shown to factory")}</span></span></div>
+			<div class="fk-spec-lines">${other_lines.map((l) => spec_row_html(l, editable)).join("")}</div>
+			${editable ? `<div class="fk-spec-card-foot fk-spec-other-foot">
+				<button type="button" class="btn btn-xs btn-default fk-spec-add-other">${__("+ Add an item")}</button>
+				${offered.length ? `<span class="fk-spec-other-label">${__("Used on other sites:")}</span>
+					${offered.map((o, i) => `<button type="button" class="btn btn-xs btn-default fk-spec-chip" data-index="${i}">${esc(o.line)}</button>`).join("")}` : ""}
+			</div>` : other_lines.length ? "" : `<div class="fk-spec-card-foot text-muted">${__("None.")}</div>`}
+		</div>`;
 	html += `
 		<div class="fk-spec-card fk-spec-photos-card">
 			<div class="fk-spec-head"><span>${__("Photos")}</span>
@@ -245,13 +282,68 @@ async function render_spec_builder(frm) {
 	// built off-screen and swapped in once every control is bound, so it appears whole
 	const $builder = $("<div>").html(html);
 	$builder.find(".fk-spec-row").each((i, el) => bind_spec_row(frm, $(el), editable));
+	$builder.find(".fk-spec-cell").each((i, el) => bind_cell(frm, $(el), editable));
 	$builder.find(".fk-spec-card").each((i, el) => bind_category_notes(frm, $(el)));
 	$builder.find(".fk-spec-add-line").on("click", (e) => add_line_dialog(frm, $(e.currentTarget).attr("data-category")));
 	$builder.find(".fk-spec-add-category-btn").on("click", () => add_line_dialog(frm, null));
+	$builder.find(".fk-spec-add-other").on("click", () => add_line_dialog(frm, OTHER_ITEMS));
+	$builder.find(".fk-spec-chip").on("click", (e) => {
+		const o = offered[+$(e.currentTarget).attr("data-index")];
+		add_line(frm, OTHER_ITEMS, {
+			line: o.line, kind: o.kind || "Material", item_group: o.item_group, attribute_type: o.attribute_type,
+			qty_label: o.qty_label, show_to_factory: o.show_to_factory,
+		});
+	});
 	if (editable) make_sortable(frm, $builder);
 	render_gallery(frm, $builder.find(".fk-spec-gallery"), editable);
 	field.$wrapper.empty().append($builder);
 	update_spec_counts(frm);
+}
+
+// a category's lines, with the door grid where its first grid line is
+function category_body_html(lines, editable) {
+	let body = "";
+	let run = [];
+	const flush = () => {
+		if (run.length) body += `<div class="fk-spec-lines">${run.map((l) => spec_row_html(l, editable)).join("")}</div>`;
+		run = [];
+	};
+	let grid_done = false;
+	for (const line of lines) {
+		if (!line.position) {
+			run.push(line);
+			continue;
+		}
+		if (grid_done) continue;
+		flush();
+		body += grid_html(lines.filter((l) => l.position));
+		grid_done = true;
+	}
+	flush();
+	// an empty list still takes lines dragged in
+	return body || `<div class="fk-spec-lines"></div>`;
+}
+
+// the door grid: a row per position (Wall units, Base units...), a column per line name (Door type,
+// Colour, Handle), each cell its own line
+function grid_html(grid_lines) {
+	const esc = frappe.utils.escape_html;
+	const columns = [...new Set(grid_lines.map((l) => l.line))];
+	const positions = GRID_POSITIONS.filter((p) => grid_lines.some((l) => l.position === p));
+	let html = `<div class="fk-spec-grid" style="--fk-grid-cols: ${columns.length}">
+		<div class="fk-spec-grid-row fk-spec-grid-head"><span>${__("Doors")}</span>${columns.map((c) => `<span>${esc(c)}</span>`).join("")}</div>`;
+	for (const position of positions) {
+		html += `<div class="fk-spec-grid-row"><div class="fk-spec-label">${esc(__(position))}</div>`;
+		for (const column of columns) {
+			const line = grid_lines.find((l) => l.position === position && l.line === column);
+			html += line
+				? `<div class="fk-spec-cell" data-cdn="${esc(line.name)}"><span class="fk-spec-cell-label">${esc(column)}</span>
+					<div class="fk-spec-pick"></div><div class="fk-spec-code"></div></div>`
+				: `<div class="fk-spec-cell-none"></div>`;
+		}
+		html += `</div>`;
+	}
+	return html + `</div>`;
 }
 
 function spec_row_html(line, editable) {
@@ -260,7 +352,7 @@ function spec_row_html(line, editable) {
 		? `<img src="${esc(line.image)}" alt="">`
 		: editable ? `<span class="fk-spec-photo-add">${__("+ Add photo")}</span>` : "";
 	return `
-		<div class="fk-spec-row${line.appliance_details ? " fk-spec-appliance" : ""}${line.notes ? " fk-has-note" : ""}" data-cdn="${esc(line.name)}">
+		<div class="fk-spec-row${line.notes ? " fk-has-note" : ""}" data-cdn="${esc(line.name)}">
 			<div class="fk-spec-label" title="${esc(line.item_group ? __("Picks from {0}", [line.item_group]) : "")}">${editable ? `<span class="fk-spec-drag" title="${__("Drag to move")}">⋮⋮</span>` : ""}${esc(line.line || "")}</div>
 			<div class="fk-spec-main">
 				<div class="fk-spec-pick"></div>
@@ -268,61 +360,78 @@ function spec_row_html(line, editable) {
 				<div class="fk-spec-code"></div>
 				${editable ? `<a class="fk-spec-add-note">${__("+ Note")}</a>
 					<button type="button" class="fk-spec-btn fk-spec-remove-btn" title="${__("Remove line")}">${frappe.utils.icon("close", "sm")}</button>` : ""}
+				${line.appliance_details ? `<div class="fk-spec-appl-fields">
+					<div class="fk-spec-appl-field fk-spec-fitting"><span class="fk-spec-appl-label">${__("Built-in or freestanding")}</span></div>
+					<div class="fk-spec-appl-field fk-spec-model"><span class="fk-spec-appl-label">${__("Model number")}</span></div>
+					<div class="fk-spec-appl-field fk-spec-rating"><span class="fk-spec-appl-label">${__("Energy rating")}</span></div>
+				</div>` : ""}
 				<div class="fk-spec-line-note">
 					<div class="fk-spec-note-text" title="${editable ? __("Click to edit") : ""}">${esc(line.notes || "")}</div>
 					<input class="form-control fk-spec-note-input" type="text" placeholder="${__("A note on this line")}">
 				</div>
 			</div>
-			${line.appliance_details
-				? `<div class="fk-spec-model"></div><div class="fk-spec-rating"></div>`
-				: `<div class="fk-spec-photo${line.image ? " has-image" : ""}" title="${line.image ? __("Click to view") : editable ? __("Click to add a photo") : ""}">${image}</div>`}
+			<div class="fk-spec-photo${line.image ? " has-image" : ""}" title="${line.image ? __("Click to view") : editable ? __("Click to add a photo") : ""}">${image}</div>
 			<div class="fk-spec-factory${line.show_to_factory ? " on" : ""}" title="${editable ? __("Click to change") : ""}">${line.show_to_factory ? "✓" : ""}</div>
 		</div>`;
 }
 
-function bind_spec_row(frm, $row, editable) {
-	const cdn = $row.attr("data-cdn");
-	const line = (frm.doc.lines || []).find((l) => l.name === cdn);
-	if (!line) return;
+// a desk control on the layout, read-only when the sheet can't be edited
+function spec_control(editable, $parent, df) {
+	const c = frappe.ui.form.make_control({
+		df: { ...df, read_only: editable ? 0 : 1 },
+		parent: $parent.get(0),
+		render_input: true,
+		only_input: true,
+		with_link_btn: df.fieldtype === "Link",
+	});
+	c.refresh();
+	return c;
+}
+
+// a value from the sheet, set without running the control's change handler
+function show_silent(c, value) {
+	c.__fk_silent = true;
+	return Promise.resolve(c.set_value(value ?? "")).finally(() => (c.__fk_silent = false));
+}
+
+// a line's pick (in a row or a grid cell): the Item from its group, Yes / No, or what the spec says;
+// beside it the Item's code and stock, or "not in the catalogue" when the line's answer was typed in
+function bind_pick(frm, $scope, line, editable, on_set) {
 	const cdt = line.doctype;
 	const set = (fieldname, value) => {
 		if ((line[fieldname] ?? "") === (value ?? "")) return;
-		frappe.model.set_value(cdt, cdn, fieldname, value);
+		frappe.model.set_value(cdt, line.name, fieldname, value);
 		update_spec_counts(frm);
 		show_pick_state();
+		on_set?.();
 	};
-	const control = ($parent, df) => {
-		const c = frappe.ui.form.make_control({
-			df: { ...df, read_only: editable ? 0 : 1 },
-			parent: $parent.get(0),
-			render_input: true,
-			only_input: true,
-			with_link_btn: df.fieldtype === "Link",
-		});
-		c.refresh();
-		return c;
-	};
-	// a value from the sheet, set without running the control's change handler
-	const show = (c, value) => {
-		c.__fk_silent = true;
-		return Promise.resolve(c.set_value(value ?? "")).finally(() => (c.__fk_silent = false));
-	};
-	const $code = $row.find(".fk-spec-code");
+	const $code = $scope.find(".fk-spec-code").first();
 	const show_code = () => {
-		const name = line.item && frappe.utils.get_link_title("Item", line.item);
-		$code.text(line.item && name && name !== line.item ? __("Code {0}", [line.item]) : "");
+		const esc = frappe.utils.escape_html;
+		if (line.item) {
+			const info = item_info(frm)[line.item];
+			const name = info?.item_name || frappe.utils.get_link_title("Item", line.item);
+			const code = name && name !== line.item ? __("Code {0}", [esc(line.item)]) : "";
+			const stock = info ? __("{0} in stock", [format_number(info.stock)]) : "";
+			$code.html([code, stock].filter(Boolean).join(" · "));
+		} else if (line.item_group && line.value && !NOTHING_NEEDED.test(line.value.trim())) {
+			$code.html(`<span class="fk-spec-warn" title="${esc(__("Not picked from {0}", [line.item_group]))}">${__("not in the catalogue")}</span>`);
+		} else {
+			$code.empty();
+		}
 	};
 	// an empty pick is highlighted until it's chosen
-	const show_pick_state = () => $row.toggleClass("fk-spec-empty-pick", !is_filled(line) && line.kind !== "Attribute");
+	const $holder = $scope.hasClass("fk-spec-cell") ? $scope : $scope.closest(".fk-spec-row");
+	const show_pick_state = () => $holder.toggleClass("fk-spec-empty-pick", !is_filled(line) && line.kind !== "Attribute");
 
-	const $pick = $row.find(".fk-spec-pick");
+	const $pick = $scope.find(".fk-spec-pick").first();
 	if (line.kind === "Attribute" && line.attribute_type === "Yes/No") {
-		const yes_no = control($pick, { fieldtype: "Select", fieldname: "value", options: ["", "Yes", "No"],
+		const yes_no = spec_control(editable, $pick, { fieldtype: "Select", fieldname: "value", options: ["", "Yes", "No"],
 			change: () => !yes_no.__fk_silent && set("value", yes_no.get_value()) });
-		show(yes_no, line.value);
+		show_silent(yes_no, line.value);
 	} else if (line.item_group) {
 		// the Item, from the line's group
-		const item = control($pick, {
+		const item = spec_control(editable, $pick, {
 			fieldtype: "Link",
 			fieldname: "item",
 			options: "Item",
@@ -335,24 +444,130 @@ function bind_spec_row(frm, $row, editable) {
 				// picking from the dropdown caches the code itself as the Item's title (Items have no
 				// title field), so the name is put back and the pick shown by it, as the others are
 				if (code) {
-					const name = (await frappe.db.get_value("Item", code, "item_name")).message?.item_name;
-					if (name) {
-						frappe.utils.add_link_title("Item", code, name);
-						item.set_formatted_input(code);
-					}
+					await load_item_info(frm, [code]);
+					if (frappe.utils.get_link_title("Item", code)) item.set_formatted_input(code);
 				}
 				show_code();
 			},
 		});
 		item.is_title_link = () => true;
-		show(item, line.item).then(show_code);
+		show_silent(item, line.item).then(show_code);
+		// search the group's Items, with their code and stock, in a dialog
+		if (editable) {
+			$pick.wrap(`<div class="fk-spec-pick-line"></div>`);
+			$(`<button type="button" class="btn btn-default btn-sm fk-spec-search-btn" title="${__("Search {0}", [frappe.utils.escape_html(line.item_group)])}">${frappe.utils.icon("search", "sm")}</button>`)
+				.insertAfter($pick)
+				.on("click", () =>
+					pick_dialog(frm, line, async (choice) => {
+						if (choice.item) {
+							item_info(frm)[choice.item] = { item_name: choice.item_name, stock: choice.stock };
+							frappe.utils.add_link_title("Item", choice.item, choice.item_name);
+							set("item", choice.item);
+							await show_silent(item, choice.item);
+						} else {
+							set("item", null);
+							set("value", choice.value || null);
+							item.$input.attr("placeholder", line.value || __("Pick one..."));
+							await show_silent(item, "");
+						}
+						show_code();
+					})
+				);
+		}
 	} else {
-		const text = control($pick, { fieldtype: "Data", fieldname: "value", placeholder: __("Pick one..."),
+		const text = spec_control(editable, $pick, { fieldtype: "Data", fieldname: "value", placeholder: __("Pick one..."),
 			change: () => !text.__fk_silent && set("value", text.get_value()) });
-		show(text, line.value);
+		show_silent(text, line.value);
 	}
+	show_code();
+	show_pick_state();
+}
+
+// Pick: the line's Item Group's Items with their code and stock, searchable
+function pick_dialog(frm, line, on_pick) {
+	const esc = frappe.utils.escape_html;
+	const dialog = new frappe.ui.Dialog({
+		title: __("Pick {0}", [line.line || __("an item")]),
+		fields: [
+			{ fieldname: "search", fieldtype: "Data", placeholder: __("Search {0}", [line.item_group]) },
+			{ fieldname: "list", fieldtype: "HTML" },
+		],
+	});
+	const $list = dialog.get_field("list").$wrapper;
+	const choose = (choice) => {
+		dialog.hide();
+		on_pick(choice);
+	};
+	let items = [];
+	let request = 0;
+	const load = async () => {
+		const id = ++request;
+		$list.html(`<div class="text-muted" style="padding: 12px 0;">${__("Loading...")}</div>`);
+		const found = await frappe.xcall(`${SPEC_SHEET_METHOD}.get_pick_options`, {
+			item_group: line.item_group,
+			txt: dialog.get_value("search") || null,
+		});
+		if (id !== request) return;
+		items = found || [];
+		$list.html(`
+			<style>
+				.fk-pick-list { max-height: 55vh; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--border-radius); }
+				.fk-pick-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; }
+				.fk-pick-row:last-child { border-bottom: none; }
+				.fk-pick-row:hover { background: var(--fg-hover-color); }
+				.fk-pick-row.current { background: var(--subtle-accent); }
+				.fk-pick-sub, .fk-pick-stock { font-size: var(--text-sm); color: var(--text-muted); white-space: nowrap; }
+				.fk-pick-actions { display: flex; gap: 8px; margin-top: 12px; }
+			</style>
+			<div class="fk-pick-list">${
+				items.length
+					? items.map((i, n) => `<div class="fk-pick-row${i.name === line.item ? " current" : ""}" data-index="${n}">
+						<div><div>${esc(i.item_name || i.name)}</div>
+							<div class="fk-pick-sub">${i.item_name && i.item_name !== i.name ? `${__("Code {0}", [esc(i.name)])} · ` : ""}${esc(i.item_group)}</div></div>
+						<div class="fk-pick-stock">${__("{0} in stock", [format_number(i.stock)])}</div></div>`).join("")
+					: `<div class="text-muted" style="padding: 12px;">${__("Nothing in {0} matches.", [esc(line.item_group)])}</div>`
+			}</div>
+			<div class="fk-pick-actions">
+				<button type="button" class="btn btn-xs btn-default fk-pick-not-required">${__("Not required")}</button>
+				${is_filled(line) ? `<button type="button" class="btn btn-xs btn-default fk-pick-clear">${__("Clear")}</button>` : ""}
+			</div>`);
+		$list.find(".fk-pick-row").on("click", (e) => {
+			const i = items[+$(e.currentTarget).attr("data-index")];
+			choose({ item: i.name, item_name: i.item_name, stock: i.stock });
+		});
+		$list.find(".fk-pick-not-required").on("click", () => choose({ value: __("Not required") }));
+		$list.find(".fk-pick-clear").on("click", () => choose({ value: null }));
+	};
+	dialog.get_field("search").$input.on("input", frappe.utils.debounce(load, 250));
+	dialog.show();
+	load();
+}
+
+function bind_cell(frm, $cell, editable) {
+	const line = (frm.doc.lines || []).find((l) => l.name === $cell.attr("data-cdn"));
+	if (line) bind_pick(frm, $cell, line, editable);
+}
+
+function bind_spec_row(frm, $row, editable) {
+	const cdn = $row.attr("data-cdn");
+	const line = (frm.doc.lines || []).find((l) => l.name === cdn);
+	if (!line) return;
+	const cdt = line.doctype;
+	const set = (fieldname, value) => {
+		if ((line[fieldname] ?? "") === (value ?? "")) return;
+		frappe.model.set_value(cdt, cdn, fieldname, value);
+		update_spec_counts(frm);
+	};
+	const control = ($parent, df) => spec_control(editable, $parent, df);
+	const show = show_silent;
+	bind_pick(frm, $row.find(".fk-spec-main"), line, editable);
 
 	if (line.appliance_details) {
+		const fitting = control($row.find(".fk-spec-fitting"), {
+			fieldtype: "Select", fieldname: "fitting", options: ["", "Built-in", "Freestanding"],
+			change: () => !fitting.__fk_silent && set("fitting", fitting.get_value() || null),
+		});
+		show(fitting, line.fitting);
 		for (const [fieldname, placeholder] of [["model_number", __("Model")], ["energy_rating", __("Rating")]]) {
 			const c = control($row.find(fieldname === "model_number" ? ".fk-spec-model" : ".fk-spec-rating"), {
 				fieldtype: "Data", fieldname, placeholder,
@@ -413,7 +628,6 @@ function bind_spec_row(frm, $row, editable) {
 		};
 		draw_qty();
 	}
-	show_pick_state();
 
 	if (!editable) {
 		$row.find(".fk-spec-photo.has-image").on("click", () => view_photo(line.line, line.image));
@@ -453,15 +667,18 @@ function make_sortable(frm, $builder) {
 	const reorder = () => {
 		const by_name = Object.fromEntries((frm.doc.lines || []).map((l) => [l.name, l]));
 		const ordered = [];
-		$builder.find(".fk-spec-cards .fk-spec-card").each((i, card) => {
+		$builder.find(".fk-spec-card[data-category]").each((i, card) => {
 			const category = $(card).attr("data-category");
-			$(card).find(".fk-spec-row").each((j, row) => {
-				const line = by_name[$(row).attr("data-cdn")];
+			$(card).find("[data-cdn]").each((j, el) => {
+				const line = by_name[$(el).attr("data-cdn")];
 				if (!line) return;
 				line.category = category;
 				ordered.push(line);
+				delete by_name[line.name];
 			});
 		});
+		// anything not on the layout keeps its place at the end
+		ordered.push(...(frm.doc.lines || []).filter((l) => by_name[l.name]));
 		ordered.forEach((l, i) => (l.idx = i + 1));
 		frm.doc.lines = ordered;
 		frm.refresh_field("lines");
@@ -554,23 +771,45 @@ function update_spec_counts(frm) {
 	const $wrapper = frm.get_field("specification_builder")?.$wrapper;
 	if (!$wrapper) return;
 	const lines = frm.doc.lines || [];
-	$wrapper.find(".fk-spec-card").each((i, el) => {
+	$wrapper.find(".fk-spec-card[data-category]").each((i, el) => {
 		const category = $(el).attr("data-category");
 		const in_category = lines.filter((l) => (l.category || __("Other")) === category);
-		$(el).find(".fk-spec-count").text(`${in_category.filter(is_filled).length} / ${in_category.length}`);
+		$(el).find(".fk-spec-count").text(in_category.length ? `${in_category.filter(is_filled).length} / ${in_category.length}` : "");
 	});
 	$wrapper.find(".fk-spec-progress").text(lines.length ? __("{0} of {1} lines filled", [lines.filter(is_filled).length, lines.length]) : "");
+}
+
+// a new line at the end of its category, then the layout redrawn
+function add_line(frm, category, values) {
+	const row = frappe.model.add_child(frm.doc, "Spec Sheet Line", "lines");
+	Object.assign(row, { show_to_factory: 1, applies_to: "All" }, values, { category });
+	const lines = frm.doc.lines;
+	lines.splice(lines.indexOf(row), 1);
+	let at = lines.length;
+	for (let i = lines.length - 1; i >= 0; i--) {
+		if (lines[i].category === row.category) {
+			at = i + 1;
+			break;
+		}
+	}
+	lines.splice(at, 0, row);
+	lines.forEach((l, i) => (l.idx = i + 1));
+	frm.refresh_field("lines");
+	frm.dirty();
+	render_spec_builder(frm);
 }
 
 // a new line in a category (or a new category, when none is given)
 function add_line_dialog(frm, category) {
 	const kind_options = frappe.meta.get_docfield("Spec Sheet Line", "kind").options;
+	const other = category === OTHER_ITEMS;
 	const dialog = new frappe.ui.Dialog({
-		title: category ? __("Add a line to {0}", [category]) : __("Add a category"),
+		title: other ? __("Add an item for this site") : category ? __("Add a line to {0}", [category]) : __("Add a category"),
 		fields: [
 			...(category ? [] : [{ fieldname: "category", fieldtype: "Data", label: __("Category"), reqd: 1 }]),
-			{ fieldname: "line", fieldtype: "Data", label: __("Line"), reqd: 1, description: __("e.g. Painted shelves") },
-			{ fieldname: "kind", fieldtype: "Select", label: __("Kind"), options: kind_options, default: "Material" },
+			{ fieldname: "line", fieldtype: "Data", label: other ? __("Item") : __("Line"), reqd: 1,
+				description: other ? __("e.g. Bench seat. Other sites' spec sheets offer it once it's here.") : __("e.g. Painted shelves") },
+			{ fieldname: "kind", fieldtype: "Select", label: __("Kind"), options: kind_options, default: other ? "Goods for Resale" : "Material" },
 			{ fieldname: "item_group", fieldtype: "Link", label: __("Picks From"), options: "Item Group", depends_on: "eval:doc.kind!='Attribute'",
 				description: __("Leave empty to type what the spec says instead") },
 			{ fieldname: "attribute_type", fieldtype: "Select", label: __("Attribute Type"), options: "\nText\nYes/No", depends_on: "eval:doc.kind=='Attribute'" },
@@ -579,24 +818,10 @@ function add_line_dialog(frm, category) {
 		primary_action_label: __("Add"),
 		primary_action(values) {
 			if (values.kind === "Attribute" && !values.attribute_type) values.attribute_type = "Text";
-			const row = frappe.model.add_child(frm.doc, "Spec Sheet Line", "lines");
-			Object.assign(row, { category: category || values.category.trim(), show_to_factory: 1, applies_to: "All" }, values);
-			// a new line goes after the last one of its category
-			const lines = frm.doc.lines;
-			lines.splice(lines.indexOf(row), 1);
-			let at = lines.length;
-			for (let i = lines.length - 1; i >= 0; i--) {
-				if (lines[i].category === row.category) {
-					at = i + 1;
-					break;
-				}
-			}
-			lines.splice(at, 0, row);
-			lines.forEach((l, i) => (l.idx = i + 1));
-			frm.refresh_field("lines");
-			frm.dirty();
+			const name = category || values.category.trim();
+			delete values.category;
 			dialog.hide();
-			render_spec_builder(frm);
+			add_line(frm, name, values);
 		},
 	});
 	dialog.show();
@@ -615,10 +840,31 @@ const SPEC_BUILDER_STYLE = `
 		.fk-spec-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px; background: var(--subtle-fg); border-bottom: 1px solid var(--border-color); font-weight: var(--weight-semibold); color: var(--heading-color); }
 		.fk-spec-count { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-muted); margin-left: 6px; }
 		.fk-spec-head-cols { display: flex; gap: 16px; font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-muted); }
-		.fk-spec-col-model { width: 150px; }
-		.fk-spec-col-rating { width: 80px; }
 		.fk-spec-head-factory { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-muted); }
-		.fk-spec-row.fk-spec-appliance { grid-template-columns: 180px minmax(0, 1fr) 150px 80px 110px; }
+		.fk-spec-warn { color: var(--orange-600, #c2410c); }
+		.fk-spec-pick-line { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; max-width: 480px; min-width: 180px; }
+		.fk-spec-pick-line .fk-spec-pick { flex: 1 1 auto; max-width: none; min-width: 0; }
+		.fk-spec-cell .fk-spec-pick-line { flex: none; max-width: none; min-width: 0; }
+		/* the cell stacks its pick over its code, so the pick's row sizing (flex 220px) would be its height */
+		.fk-spec-cell > .fk-spec-pick { flex: none; max-width: none; min-width: 0; }
+		.fk-spec-search-btn { flex: none; padding: 4px 8px; }
+		/* an appliance's fitting, model number and energy rating, under its pick */
+		.fk-spec-appl-fields { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 84px; gap: 4px 10px; max-width: 480px; padding: 2px 0 4px; }
+		.fk-spec-appl-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+		.fk-spec-appl-field .frappe-control.form-group { margin-bottom: 0; }
+		.fk-spec-appl-label { font-size: var(--text-xs); color: var(--text-muted); }
+		/* the door grid: a row per position, a column per line */
+		.fk-spec-grid-row { display: grid; grid-template-columns: 180px repeat(var(--fk-grid-cols), minmax(0, 1fr)); column-gap: 16px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--border-color); }
+		.fk-spec-grid-head { font-size: var(--text-sm); color: var(--text-muted); }
+		.fk-spec-grid-head > span:first-child { color: var(--text-color); font-weight: var(--weight-medium); }
+		.fk-spec-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+		.fk-spec-cell .frappe-control.form-group { margin-bottom: 0; }
+		.fk-spec-cell .fk-spec-code { white-space: normal; }
+		.fk-spec-cell .fk-spec-code:empty { display: none; }
+		.fk-spec-cell-label { display: none; }
+		.fk-spec-empty-pick.fk-spec-cell input, .fk-spec-empty-pick.fk-spec-cell select { background: var(--yellow-50, #fffbeb); box-shadow: inset 0 0 0 1px var(--yellow-400, #f5c451); }
+		.fk-spec-other-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+		.fk-spec-other-label { color: var(--text-muted); font-size: var(--text-sm); margin-left: 4px; }
 		.fk-spec-line-note { flex-basis: 100%; display: none; }
 		.fk-has-note .fk-spec-line-note, .fk-note-editing .fk-spec-line-note { display: block; }
 		.fk-spec-note-text { font-size: var(--text-sm); color: var(--text-muted); cursor: text; white-space: pre-wrap; }
@@ -663,8 +909,12 @@ const SPEC_BUILDER_STYLE = `
 		.fk-spec { container-type: inline-size; }
 		@container (max-width: 760px) {
 			.fk-spec-row { grid-template-columns: minmax(0, 1fr) 96px 36px; row-gap: 6px; column-gap: 10px; }
-			.fk-spec-row.fk-spec-appliance { grid-template-columns: minmax(0, 1fr) 110px 60px 36px; }
-			.fk-spec-col-model, .fk-spec-col-rating { display: none; }
+			.fk-spec-grid-row { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+			.fk-spec-grid-row > .fk-spec-label { font-weight: var(--weight-medium); }
+			.fk-spec-grid-head, .fk-spec-cell-none { display: none; }
+			.fk-spec-cell { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+			.fk-spec-cell .fk-spec-code { grid-column: 2; }
+			.fk-spec-cell-label { display: block; font-size: var(--text-sm); color: var(--text-muted); }
 			.fk-spec-row > .fk-spec-label { grid-column: 1 / -1; font-weight: var(--weight-medium); }
 			.fk-spec-photo { width: 96px; height: 48px; }
 			.fk-spec-pick { max-width: none; }
