@@ -1,8 +1,5 @@
 import frappe
 
-from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import update_tender_totals
-
-
 
 def execute():
 	"""Re-cost manifest rows whose cost source doesn't suit their item.
@@ -10,13 +7,11 @@ def execute():
 	Manufactured items (Default Material Request Type "Manufacture") are costed from a BOM and
 	bought-in items from a price or their last purchase rate. Rows saved before that, e.g. a
 	manufactured cabinet still on its Standard Selling price, move to the item's default source
-	(its default BOM, or not costed if it has none); the manifest's totals and its plan's totals are
-	worked out again. Only manifests with such a row are touched, so no other stored total changes.
+	(its default BOM, or not costed if it has none); the manifest's totals are worked out again. Only manifests with such a row are touched, so no other stored total changes.
 
 	Safe to run again, e.g. after items are switched to Manufacture in bulk:
 	bench --site <site> execute fitzgerald_kitchens.patches.v1_0.match_cost_sources_to_item_type.execute
 	"""
-	plans = set()
 	for name in frappe.get_all("Pre Production Manifest", pluck="name"):
 		doc = frappe.get_doc("Pre Production Manifest", name)
 		before = _sources(doc)
@@ -31,10 +26,7 @@ def execute():
 		doc.db_update()
 		for row in doc.rows:
 			row.db_update()
-		plans.add(doc.pre_production_plan)
 		print(f"{name}: cost sources updated, total per unit {old_total} -> {doc.total_cost_per_kitchen}")
-	for plan in plans - {None, ""}:
-		update_tender_totals(plan)
 
 
 def _sources(doc) -> list:

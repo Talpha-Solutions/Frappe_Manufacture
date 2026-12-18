@@ -13,7 +13,6 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, cstr, flt, fmt_money
 
-from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import update_tender_totals
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
 from fitzgerald_kitchens.setup.project_unit_fields import SITE_PROJECT_TYPE
 
@@ -75,12 +74,6 @@ class PreProductionManifest(Document):
 		_apply_tender_pricing(self)
 
 	def on_update(self):
-		# keep the tender's totals in step; if the manifest moved, the old tender loses it
-		previous = self.get_doc_before_save()
-		update_tender_totals(self.pre_production_plan)
-		if previous and previous.pre_production_plan and previous.pre_production_plan != self.pre_production_plan:
-			update_tender_totals(previous.pre_production_plan)
-
 		# a Cabinet Vision job without a plan takes this manifest's
 		if self.cabinet_vision_job and self.pre_production_plan:
 			if not frappe.db.get_value("Cabinet Vision Job", self.cabinet_vision_job, "pre_production_plan"):
@@ -93,9 +86,6 @@ class PreProductionManifest(Document):
 		frappe.db.set_value("Fitted Unit Type", {"manifest": self.name}, "manifest", None, update_modified=False)
 		# a unit's final manifest: its rows go back to their unit type's manifest
 		frappe.db.set_value("Unit Manifest", {"final_manifest": self.name}, "final_manifest", None, update_modified=False)
-
-	def after_delete(self):
-		update_tender_totals(self.pre_production_plan)
 
 	def get_print_summary(self) -> dict:
 		"""Pre-computed values for custom Print Format."""

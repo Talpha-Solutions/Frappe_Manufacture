@@ -23,13 +23,6 @@
   "cabinet_vision_html",
   "section_break_manifests",
   "manifests_html",
-  "section_break_totals",
-  "manifest_count",
-  "total_units",
-  "column_break_totals",
-  "total_cost_base",
-  "total_margin",
-  "total_tender_price",
   "section_break_notes",
   "notes",
   "units_tab",
@@ -150,49 +143,6 @@
    "label": "Manifests HTML"
   },
   {
-   "fieldname": "section_break_totals",
-   "fieldtype": "Section Break",
-   "label": "Totals",
-   "hidden": 1
-  },
-  {
-   "fieldname": "manifest_count",
-   "fieldtype": "Int",
-   "label": "Pre Production Manifests",
-   "read_only": 1
-  },
-  {
-   "description": "Units added up across all pre production manifests; a unit with a kitchen and a robe manifest counts twice",
-   "fieldname": "total_units",
-   "fieldtype": "Float",
-   "label": "Manifest Units",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_totals",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "total_cost_base",
-   "fieldtype": "Currency",
-   "label": "Total Cost Base",
-   "read_only": 1
-  },
-  {
-   "fieldname": "total_margin",
-   "fieldtype": "Currency",
-   "label": "Total Margin",
-   "read_only": 1
-  },
-  {
-   "bold": 1,
-   "fieldname": "total_tender_price",
-   "fieldtype": "Currency",
-   "in_list_view": 1,
-   "label": "Total Tender Price",
-   "read_only": 1
-  },
-  {
    "fieldname": "section_break_notes",
    "fieldtype": "Section Break",
    "label": "Notes"
@@ -308,7 +258,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-18 12:31:29.875157",
+ "modified": "2026-12-18 12:35:01.534304",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",
