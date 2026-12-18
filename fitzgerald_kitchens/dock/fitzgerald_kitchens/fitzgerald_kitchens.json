@@ -8,18 +8,18 @@
   {
    "added": 0,
    "hidden": 0,
-   "icon": "fk-pre-production-soft",
-   "link_to": "Pre Production",
+   "icon": "fk-overview-soft",
+   "link_to": "Overview",
    "link_type": "Sidebar",
-   "title": "Pre Production"
+   "title": "Overview"
   },
   {
    "added": 0,
    "hidden": 0,
-   "icon": "fk-procurement-soft",
-   "link_to": "Procurement",
+   "icon": "fk-pre-production-soft",
+   "link_to": "Pre Production",
    "link_type": "Sidebar",
-   "title": "Procurement"
+   "title": "Pre-Production"
   },
   {
    "added": 0,
@@ -32,13 +32,45 @@
   {
    "added": 0,
    "hidden": 0,
+   "icon": "fk-procurement-soft",
+   "link_to": "Procurement",
+   "link_type": "Sidebar",
+   "title": "Procurement"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-inventory-soft",
+   "link_to": "Inventory",
+   "link_type": "Sidebar",
+   "title": "Inventory"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-manufacturing-soft",
+   "link_to": "Fitzgerald Manufacturing",
+   "link_type": "Sidebar",
+   "title": "Manufacturing"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-delivery-soft",
+   "link_to": "Delivery & Fitting",
+   "link_type": "Sidebar",
+   "title": "Delivery & Fitting"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
    "icon": "fk-setup-soft",
    "link_to": "Fitzgerald Setup",
    "link_type": "Sidebar",
    "title": "Setup"
   }
  ],
- "modified": "2026-12-18 03:24:01.699257",
+ "modified": "2026-12-18 04:07:29.253055",
  "modified_by": "Administrator",
  "name": "fitzgerald_kitchens",
  "owner": "Administrator",

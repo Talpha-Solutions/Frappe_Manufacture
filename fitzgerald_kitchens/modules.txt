@@ -2,3 +2,7 @@ fitzgerald_kitchens
 Procurement
 Planning
 Fitzgerald Setup
+Overview
+Inventory
+Fitzgerald Manufacturing
+Delivery and Fitting
