@@ -25,6 +25,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit.unit import plan_units
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import resolve_unit_type, type_names
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.project_template_settings.project_template_settings import rule_project_template
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.delivery_manifest import build_from_final_manifest
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel import (
 	FONT,
@@ -986,7 +987,8 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		"customer": customer,
 		"fk_developer": customer,
 	}
-	start_date = _expected_start_date(doc.project_template, apt.get("delivery_date"))
+	template = _unit_template(doc, project_type, apt)
+	start_date = _expected_start_date(template, apt.get("delivery_date"))
 	if start_date:
 		values["expected_start_date"] = start_date
 	if unit.get("final"):
@@ -1001,18 +1003,24 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		else:
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", existing, values)
-		_apply_template_if_no_tasks(existing, doc.project_template)
+		_apply_template_if_no_tasks(existing, template)
 		schedule_unit_tasks(existing, apt.get("delivery_date"))
 		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
 		return existing
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
-	                         **({"project_template": doc.project_template} if doc.project_template else {})})
+	                         **({"project_template": template} if template else {})})
 	project.insert()
 	schedule_unit_tasks(project.name, apt.get("delivery_date"))
 	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
 	return project.name
+
+
+def _unit_template(doc, project_type: str, apt: dict) -> str | None:
+	"""The unit project's Project Template: the first Project Template Settings rule that matches its project
+	type, unit type and block, else the plan's own."""
+	return rule_project_template(project_type, apt.get("type"), apt.get("block")) or doc.project_template
 
 
 def _apply_template_if_no_tasks(project: str, template: str | None):

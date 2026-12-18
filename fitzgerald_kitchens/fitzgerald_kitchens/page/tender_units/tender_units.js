@@ -360,7 +360,8 @@ class TenderUnits {
 		const fields = [
 			{ fieldname: "site_name", fieldtype: "Data", label: __("Site Name"), read_only: 1 },
 			{ fieldname: "company", fieldtype: "Link", options: "Company", label: __("Company"), read_only: 1 },
-			{ fieldname: "project_template", fieldtype: "Link", options: "Project Template", label: __("Project Template"), read_only: t.can_write ? 0 : 1 },
+			{ fieldname: "project_template", fieldtype: "Link", options: "Project Template", label: __("Project Template"), read_only: t.can_write ? 0 : 1,
+			  description: __("For units no Project Template Settings rule matches") },
 		];
 		if (!this.settings.site_name) this.settings.site_name = t.site_name || "";
 		for (const df of fields) {
