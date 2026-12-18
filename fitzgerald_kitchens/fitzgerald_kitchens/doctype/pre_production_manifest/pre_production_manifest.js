@@ -50,7 +50,10 @@ frappe.ui.form.on("Pre Production Manifest", {
 		apply_ppm_layout(frm);
 		add_ppm_layout_toggle(frm);
 		add_rebuild_button(frm);
+		show_unmapped(frm);
 	},
+
+	after_save: show_unmapped,
 
 	template(frm) {
 		if (!frm.doc.template) return;
@@ -312,6 +315,41 @@ function add_rebuild_button(frm) {
 				})
 		);
 	});
+}
+
+// ---------------------------------------------------------------- lines not mapped to an Item
+// A material line with no Item (Cabinet Vision drew a material no rule or spec line maps): it can't be costed,
+// ordered or made, so the form says so at the top, with each line's reason (its remark) and where to map it.
+
+function unmapped_rows(frm) {
+	return (frm.doc.rows || []).filter((r) => r.tag === "MATERIAL" && !r.item_code);
+}
+
+function show_unmapped(frm) {
+	const rows = frm.is_new() ? [] : unmapped_rows(frm);
+	if (!rows.length) {
+		frm.dashboard.clear_headline();
+		return;
+	}
+	const esc = frappe.utils.escape_html;
+	const shown = rows.slice(0, 8).map((r) => {
+		const what = esc(r.label || r.subtitle || __("Row {0}", [r.idx]));
+		const why = (r.remark || "").replace(/\s*CV: .*$/, "").trim();
+		return `<li><b>${what}</b>${r.subtitle && r.subtitle !== r.label ? ` <span class="text-muted">(${esc(r.subtitle)})</span>` : ""}${why ? `: ${esc(why)}` : ""}</li>`;
+	});
+	if (rows.length > 8) shown.push(`<li>${__("…and {0} more.", [rows.length - 8])}</li>`);
+	const job = frm.doc.cabinet_vision_job;
+	const where = job
+		? __("Map them on Cabinet Vision Job {0} (its Requirements), then Rebuild here.", [
+				`<a href="/desk/cabinet-vision-job/${encodeURIComponent(job)}">${esc(job)}</a>`,
+		  ])
+		: __("Pick an Item on each of these rows.");
+	frm.dashboard.set_headline_alert(
+		`<b>${__("{0} material lines aren't mapped to an Item", [rows.length])}</b>, ${__("so they can't be costed, ordered or made.")} ${where}
+		<ul style="margin: 6px 0 0; padding-left: 18px;">${shown.join("")}</ul>`,
+		"orange",
+		true
+	);
 }
 
 function ppm_editable(frm) {

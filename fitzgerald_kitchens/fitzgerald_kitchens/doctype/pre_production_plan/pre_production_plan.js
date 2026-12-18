@@ -281,6 +281,9 @@ function manifests_html(manifests) {
 				<td>${esc(__(m.project_type || "Kitchen"))}</td>
 				<td class="text-muted">${esc(m.template || "")}</td>
 				<td class="col-num">${format_number(flt(m.kitchens_to_tender), null, 0)}</td>
+				<td class="col-num">${m.unmapped
+					? `<span class="indicator-pill orange" title="${__("Material lines with no Item: open the manifest to see them")}">${m.unmapped}</span>`
+					: `<span class="text-success" title="${__("Every material line has an Item")}">✓</span>`}</td>
 				<td class="col-num">${format_currency(flt(m.total_cost_per_kitchen))}</td>
 				<td class="col-num">${format_currency(flt(m.tender_price_total))}</td>
 			</tr>`
@@ -297,6 +300,7 @@ function manifests_html(manifests) {
 						<th>${__("Type")}</th>
 						<th>${__("Template")}</th>
 						<th class="col-num">${__("Units")}</th>
+						<th class="col-num">${__("Unmapped")}</th>
 						<th class="col-num">${__("Cost / Unit")}</th>
 						<th class="col-num">${__("Tender Price")}</th>
 					</tr>
@@ -306,6 +310,7 @@ function manifests_html(manifests) {
 					<tr>
 						<td colspan="4">${__("Total")}</td>
 						<td class="col-num">${format_number(total("kitchens_to_tender"), null, 0)}</td>
+						<td class="col-num">${total("unmapped") || ""}</td>
 						<td></td>
 						<td class="col-num">${format_currency(total("tender_price_total"))}</td>
 					</tr>

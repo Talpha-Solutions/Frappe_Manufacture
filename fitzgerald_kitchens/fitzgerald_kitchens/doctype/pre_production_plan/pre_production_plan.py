@@ -64,4 +64,11 @@ def get_tender_manifests(tender: str) -> dict:
 		],
 		order_by="creation asc",
 	)
+	# material lines without an Item (not mapped from the Cabinet Vision drawing)
+	unmapped = dict(frappe.db.sql(
+		"""select parent, count(*) from `tabPre Production Manifest Row`
+		where parenttype = 'Pre Production Manifest' and parent in %s and tag = 'MATERIAL' and ifnull(item_code, '') = ''
+		group by parent""", [tuple(m.name for m in manifests) or ("",)])) if manifests else {}
+	for m in manifests:
+		m.unmapped = unmapped.get(m.name, 0)
 	return {"manifests": manifests}
