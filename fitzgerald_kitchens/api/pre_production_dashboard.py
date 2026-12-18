@@ -58,8 +58,10 @@ def get() -> dict:
 			"specs": len(specs),
 			"types_undrawn": len(undrawn),
 			"types": len(types),
-			"open_lines": sum(m["lines"] for m in lines),
-			"open_manifests": len(lines),
+			# a unit's final manifest feeds production, so its open lines block it; a type's are a forecast
+			"blocking_lines": sum(m["lines"] for m in lines if m["blocking"]),
+			"blocking_manifests": sum(1 for m in lines if m["blocking"]),
+			"forecast_lines": sum(m["lines"] for m in lines if not m["blocking"]),
 			"awaiting_final": len(awaiting_final),
 			"final_due_soon": sum(1 for u in awaiting_final if u.delivery_date and getdate(u.delivery_date) <= soon),
 			"no_project": len(no_project),
@@ -71,7 +73,7 @@ def get() -> dict:
 		                   "since": s.modified} for s in sorted(unsigned, key=lambda s: s.modified)[:8]],
 		"types_to_draw": [{"name": t.name, "type": t.unit_type_name, "plan": t.pre_production_plan, "spec_sheet": t.spec_sheet}
 		                  for t in undrawn[:8]],
-		"lines": sorted(lines, key=lambda m: -m["lines"])[:8],
+		"lines": sorted(lines, key=lambda m: (not m["blocking"], -m["lines"]))[:8],
 		"final_due": [{"name": u.name, "number": u.number, "type": type_names.get(u.unit_type) or u.unit_type,
 		               "plan": u.pre_production_plan, "delivery_date": u.delivery_date,
 		               "days": (getdate(u.delivery_date) - day).days if u.delivery_date else None} for u in awaiting_final[:8]],
@@ -97,7 +99,7 @@ def _open_lines(active) -> list[dict]:
 	out = []
 	for name, labels in by.items():
 		m = manifests[name]
-		out.append({"manifest": name, "plan": m.pre_production_plan, "unit": m.unit, "job": m.cabinet_vision_job,
+		out.append({"manifest": name, "plan": m.pre_production_plan, "unit": m.unit, "blocking": bool(m.unit), "job": m.cabinet_vision_job,
 		            "project_type": m.project_type, "lines": len(labels), "examples": [l for l in labels if l][:3]})
 	return out
 
@@ -114,7 +116,8 @@ def _readiness(plan, units, types, specs, drawn_types, final_units, with_project
 		"specs": len(s),
 		"types_drawn": sum(1 for x in t if x.name in drawn_types),
 		"types": len(t),
-		"open_lines": sum(m["lines"] for m in lines if m["plan"] == plan.name),
+		"blocking_lines": sum(m["lines"] for m in lines if m["plan"] == plan.name and m["blocking"]),
+		"forecast_lines": sum(m["lines"] for m in lines if m["plan"] == plan.name and not m["blocking"]),
 		"final_drawings": sum(1 for x in u if x.name in final_units),
 		"projects": sum(1 for x in u if x.name in with_projects),
 	}

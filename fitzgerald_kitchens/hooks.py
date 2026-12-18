@@ -17,7 +17,7 @@ add_to_apps_screen = [
 		"name": "fitzgerald_kitchens",
 		"logo": "/assets/fitzgerald_kitchens/images/fitzgerald-kitchens-logo.svg",
 		"title": "Fitzgerald Kitchens",
-		"route": "/desk/pre-production-dashboard",
+		"route": "/desk/overview-dashboard",
 		"has_permission": "fitzgerald_kitchens.check_app_permission",
 		"sequence_id": 3,
 	}
@@ -306,7 +306,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role"]]],
 	},
 	{
 		"dt": "Property Setter",

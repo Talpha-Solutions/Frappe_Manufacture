@@ -232,8 +232,10 @@ onMounted(load);
 						<thead>
 							<tr class="text-left text-xs text-ink-gray-5">
 								<th class="px-4 py-2 font-normal">{{ __("Supplier") }}</th>
-								<th class="px-2 py-2 text-right font-normal">{{ __("Orders") }}</th>
+								<th class="px-2 py-2 text-right font-normal" :title="__('Orders fully received in the last 90 days')">{{ __("Received") }}</th>
 								<th class="px-2 py-2 text-right font-normal">{{ __("On time") }}</th>
+								<th class="px-2 py-2 text-right font-normal" :title="__('Fully received, but after the required date')">{{ __("Delivered late") }}</th>
+								<th class="px-2 py-2 text-right font-normal" :title="__('Still outstanding past the required date')">{{ __("Late now") }}</th>
 								<th class="px-4 py-2 text-right font-normal">{{ __("Rejected") }}</th>
 							</tr>
 						</thead>
@@ -241,7 +243,16 @@ onMounted(load);
 							<tr v-for="s in data.suppliers" :key="s.supplier" class="cursor-pointer hover:bg-surface-gray-1" @click="open.supplier(s.supplier)">
 								<td class="max-w-0 truncate px-4 py-2.5 text-ink-gray-8">{{ s.supplier_name }}</td>
 								<td class="px-2 py-2.5 text-right tabular-nums text-ink-gray-7">{{ s.orders }}</td>
-								<td class="px-2 py-2.5 text-right"><Badge :theme="onTimeTheme(s.on_time)" :label="s.on_time + '%'" /></td>
+								<td class="px-2 py-2.5 text-right">
+									<Badge v-if="s.on_time !== null" :theme="onTimeTheme(s.on_time)" :label="s.on_time + '%'" />
+									<span v-else class="text-ink-gray-5">–</span>
+								</td>
+								<td class="px-2 py-2.5 text-right tabular-nums" :class="s.delivered_late ? 'text-ink-amber-4' : 'text-ink-gray-5'">
+									{{ s.delivered_late || "–" }}
+								</td>
+								<td class="px-2 py-2.5 text-right tabular-nums" :class="s.late_now ? 'text-ink-red-4' : 'text-ink-gray-5'">
+									{{ s.late_now || "–" }}
+								</td>
 								<td class="px-4 py-2.5 text-right tabular-nums" :class="s.rejected ? 'text-ink-red-4' : 'text-ink-gray-5'">
 									{{ s.rejected ? s.rejected + "%" : "–" }}
 								</td>

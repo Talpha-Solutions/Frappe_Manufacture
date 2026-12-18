@@ -43,7 +43,7 @@ const cards = computed(() => {
 	const c = data.value?.cards;
 	if (!c) return [];
 	return [
-		{ title: __("Units in production"), value: c.in_production, caption: __("Open unit projects with a stage still to do") },
+		{ title: __("Fitted units in production"), value: c.in_production, caption: __("Kitchens, wardrobes, utilities… with a stage still to do") },
 		{
 			title: __("Behind schedule"),
 			value: c.behind,
@@ -52,7 +52,12 @@ const cards = computed(() => {
 		{ title: __("Kitchens assembled"), value: c.assembled, caption: __("Assembly completed in the week") },
 		{ title: __("Deliveries"), value: c.deliveries, caption: __("Delivery stages due in the week") },
 		{ title: __("Overdue tasks"), value: c.overdue, caption: c.overdue ? __("Across all units") : __("Nothing late") },
-		{ title: __("Hours booked"), value: c.hours, format: hours, caption: __("On timesheets in the week") },
+		{
+			title: __("Hours booked"),
+			value: c.hours,
+			format: hours,
+			caption: c.hours_live ? __("Submitted timesheets, plus {0} h live or draft", [hours(c.hours_live)]) : __("Submitted timesheets in the week"),
+		},
 	];
 });
 

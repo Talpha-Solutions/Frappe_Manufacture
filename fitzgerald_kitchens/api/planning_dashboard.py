@@ -61,7 +61,7 @@ def get(week_offset: int = 0) -> dict:
 			                                   "stage": stage[t.project], "days": 0, "late_stages": []})
 			b["days"] = max(b["days"], late_by(t))
 			b["late_stages"].append(t.type)
-	hours = _hours(start, end)
+	hours = week_hours(start, end)
 
 	return {
 		"week": {"from": start, "to": end, "offset": int(week_offset or 0)},
@@ -71,7 +71,8 @@ def get(week_offset: int = 0) -> dict:
 			"assembled": sum(1 for t in tasks if t.type == "Assembly" and t.status == "Completed" and in_week(t.completed_on)),
 			"deliveries": sum(1 for t in tasks if t.type == "Delivery" and in_week(t.exp_end_date)),
 			"overdue": len(overdue),
-			"hours": hours,
+			"hours": hours["booked"],
+			"hours_live": hours["live"],
 		},
 		"stages": [{"stage": s, "units": Counter(stage.values()).get(s, 0)} for s in STAGES],
 		"stage_hours": _hours_per_unit_by_stage(day),
@@ -108,25 +109,33 @@ def _stage_by_project(tasks, projects) -> dict:
 	return stage
 
 
-def _readable_timesheets(**filters) -> list[str]:
+def _readable_timesheets(submitted: bool = True) -> list[str]:
+	"""The timesheets the user can read: submitted ones (booked, what costing uses), or drafts (live: a
+	timer running or time not yet submitted)."""
 	if not frappe.has_permission("Timesheet", "read"):
 		return []
-	return [s.name for s in get_list("Timesheet", filters={"docstatus": ["<", 2], **filters}, fields=["name"])]
+	return [s.name for s in get_list("Timesheet", filters={"docstatus": 1 if submitted else 0}, fields=["name"])]
 
 
-def _hours(start, end) -> float:
-	"""Hours booked on timesheets in the week."""
-	sheets = _readable_timesheets()
-	if not sheets:
-		return 0
-	rows = frappe.get_all("Timesheet Detail", filters={"parent": ["in", sheets], "parenttype": "Timesheet",
-	                                                    "from_time": ["between", [start, f"{end} 23:59:59"]]}, fields=["hours"])
-	return round(sum(flt(r.hours) for r in rows), 2)
+def week_hours(start, end, stages=None) -> dict:
+	"""Hours in the week: booked (submitted timesheets) and live (drafts), optionally only on tasks of `stages`."""
+	out = {}
+	for key, submitted in (("booked", True), ("live", False)):
+		sheets = _readable_timesheets(submitted)
+		logs = frappe.get_all("Timesheet Detail", filters={"parent": ["in", sheets], "parenttype": "Timesheet",
+		                                                    "from_time": ["between", [start, f"{end} 23:59:59"]]},
+		                      fields=["task", "hours"]) if sheets else []
+		if stages is not None:
+			types = dict(frappe.get_all("Task", filters={"name": ["in", list({l.task for l in logs if l.task}) or [""]]},
+			                            fields=["name", "type"], as_list=True))
+			logs = [l for l in logs if types.get(l.task) in stages]
+		out[key] = round(sum(flt(l.hours) for l in logs), 2)
+	return out
 
 
 def _hours_per_unit_by_stage(day) -> list[dict]:
-	"""The average hours a unit takes at each stage: timesheet hours on its stage's task over the last
-	STAGE_HOURS_DAYS days, per unit that booked any time at that stage."""
+	"""The average hours a unit takes at each stage: submitted timesheet hours on its stage's task over the
+	last STAGE_HOURS_DAYS days, per unit that booked any time at that stage."""
 	sheets = _readable_timesheets()
 	if not sheets:
 		return []

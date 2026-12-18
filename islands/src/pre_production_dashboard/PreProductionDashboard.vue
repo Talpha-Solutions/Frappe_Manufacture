@@ -41,9 +41,13 @@ const cards = computed(() => {
 			caption: c.types ? __("{0} of {1} house or apartment types", [c.types_undrawn, c.types]) : __("No types yet"),
 		},
 		{
-			title: __("Lines to resolve"),
-			value: c.open_lines,
-			caption: c.open_lines ? __("Manifest lines without an Item, on {0} manifests", [c.open_manifests]) : __("Every line has an Item"),
+			title: __("Lines blocking production"),
+			value: c.blocking_lines,
+			caption: c.forecast_lines
+				? __("Plus {0} forecast lines on type manifests", [c.forecast_lines])
+				: c.blocking_lines
+				? __("On {0} units' final manifests", [c.blocking_manifests])
+				: __("Every final manifest line has an Item"),
 		},
 		{
 			title: __("Final drawings due"),
@@ -135,7 +139,7 @@ onMounted(load);
 									<th class="px-2 py-2 text-right font-normal">{{ __("Units") }}</th>
 									<th class="px-2 py-2 font-normal">{{ __("Specs signed") }}</th>
 									<th class="px-2 py-2 font-normal">{{ __("Types drawn") }}</th>
-									<th class="px-2 py-2 text-right font-normal">{{ __("Lines open") }}</th>
+									<th class="px-2 py-2 text-right font-normal" :title="__('Blocking production / forecast')">{{ __("Lines open") }}</th>
 									<th class="px-2 py-2 font-normal">{{ __("Final drawings") }}</th>
 									<th class="px-4 py-2 font-normal">{{ __("Projects") }}</th>
 								</tr>
@@ -149,8 +153,9 @@ onMounted(load);
 									<td class="px-2 py-2.5 text-right tabular-nums text-ink-gray-7">{{ p.units }}</td>
 									<td class="px-2 py-2.5"><Badge v-bind="progress(p.specs_signed, p.specs)" /></td>
 									<td class="px-2 py-2.5"><Badge v-bind="progress(p.types_drawn, p.types)" /></td>
-									<td class="px-2 py-2.5 text-right tabular-nums" :class="p.open_lines ? 'text-ink-red-4' : 'text-ink-gray-5'">
-										{{ p.open_lines || "–" }}
+									<td class="px-2 py-2.5 text-right tabular-nums text-ink-gray-5">
+										<span :class="p.blocking_lines ? 'text-ink-red-4' : ''">{{ p.blocking_lines || "–" }}</span> /
+										<span :class="p.forecast_lines ? 'text-ink-amber-4' : ''">{{ p.forecast_lines || "–" }}</span>
 									</td>
 									<td class="px-2 py-2.5"><Badge v-bind="progress(p.final_drawings, p.units)" /></td>
 									<td class="px-4 py-2.5"><Badge v-bind="progress(p.projects, p.units)" /></td>
@@ -260,11 +265,14 @@ onMounted(load);
 							>
 								<span class="min-w-0">
 									<span class="block truncate text-base-medium text-ink-gray-9"
-										>{{ l.manifest }} · {{ l.unit ? __("Unit's final") : __("Type") }} {{ __(l.project_type || "") }}</span
+										>{{ l.manifest }} · {{ l.blocking ? __("unit's final manifest") : __("type forecast") }} · {{ __(l.project_type || "") }}</span
 									>
 									<span class="block truncate text-sm text-ink-gray-5">{{ l.examples.join(", ") }}</span>
 								</span>
-								<Badge theme="orange" :label="l.lines === 1 ? __('1 line') : __('{0} lines', [l.lines])" />
+								<Badge
+									:theme="l.blocking ? 'red' : 'orange'"
+									:label="(l.blocking ? __('Blocking') : __('Forecast')) + ' · ' + (l.lines === 1 ? __('1 line') : __('{0} lines', [l.lines]))"
+								/>
 							</button>
 						</li>
 					</ul>

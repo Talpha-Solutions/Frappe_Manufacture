@@ -17,3 +17,6 @@ export function share(rows, key) {
 	const max = Math.max(...rows.map((r) => r[key] || 0), 0);
 	return (r) => (max ? Math.max(2, (100 * (r[key] || 0)) / max) : 0) + "%";
 }
+
+/** A number card for something that isn't measured yet: shows the reason, never a 0 that looks measured. */
+export const notMeasured = (text) => ({ value: 0, format: () => text });

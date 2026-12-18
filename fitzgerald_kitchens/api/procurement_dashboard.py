@@ -38,7 +38,7 @@ def get() -> dict:
 	requests = get_list("Material Request", filters={**f, "docstatus": ["<", 2], "material_request_type": "Purchase",
 	                                                  "status": ["in", ["Draft", *PENDING_MR]]},
 	                    fields=["name", "docstatus"])
-	suppliers = _supplier_performance(f, day)
+	suppliers = _supplier_performance(f, day, late)
 
 	return {
 		"currency": currency,
@@ -89,46 +89,56 @@ def _ordered_this_month(f, day) -> dict:
 	return {"current": total(start, day), "previous": total(prev_start, prev_end)}
 
 
-def _supplier_performance(f, day) -> dict:
-	"""For each supplier over the last SUPPLIER_DAYS days of receipts: the orders received in full by their
-	required date, and the share of what arrived that was rejected at receipt."""
+def _supplier_performance(f, day, late_open) -> dict:
+	"""Each supplier over the last SUPPLIER_DAYS days of receipts. An order counts once it's fully received:
+	on time when its last receipt came by its required date, delivered late otherwise. Orders still
+	outstanding past their date are counted apart (late now), and the share of what arrived that was
+	rejected at receipt is shown too."""
 	if not (frappe.has_permission("Purchase Receipt", "read") and frappe.has_permission("Purchase Order", "read")):
 		return {"on_time": None, "rows": []}
 	since = add_days(day, -SUPPLIER_DAYS)
 	receipts = {r.name: r.posting_date for r in get_list("Purchase Receipt", filters={**f, "docstatus": 1, "is_return": 0,
 	                                                                                   "posting_date": [">=", since]},
 	                                                     fields=["name", "posting_date"])}
-	if not receipts:
-		return {"on_time": None, "rows": []}
 	lines = frappe.get_all("Purchase Receipt Item", filters={"parent": ["in", list(receipts)], "purchase_order": ["is", "set"]},
-	                       fields=["parent", "purchase_order", "received_qty", "rejected_qty"])
+	                       fields=["parent", "purchase_order", "received_qty", "rejected_qty"]) if receipts else []
 	orders = {o.name: o for o in get_list("Purchase Order", filters={"name": ["in", list({l.purchase_order for l in lines}) or [""]]},
 	                                      fields=["name", "supplier", "supplier_name", "schedule_date", "per_received"])}
 
-	# an order is on time when it's fully received and its last receipt came by its required date
-	last_receipt, by = {}, {}
+	by = {}
+	def supplier(code, name):
+		return by.setdefault(code, {"supplier": code, "supplier_name": name or code, "received_orders": set(), "on_time": 0,
+		                            "delivered_late": 0, "late_now": 0, "received": 0.0, "rejected": 0.0})
+	last_receipt = {}
 	for l in lines:
 		o = orders.get(l.purchase_order)
 		if not o:
 			continue
 		when = getdate(receipts[l.parent])
 		last_receipt[o.name] = max(last_receipt.get(o.name, when), when)
-		s = by.setdefault(o.supplier, {"supplier": o.supplier, "supplier_name": o.supplier_name or o.supplier,
-		                               "orders": set(), "on_time": 0, "received": 0.0, "rejected": 0.0})
-		s["orders"].add(o.name)
+		s = supplier(o.supplier, o.supplier_name)
 		s["received"] += flt(l.received_qty)
 		s["rejected"] += flt(l.rejected_qty)
 	for po, when in last_receipt.items():
 		o = orders[po]
-		if flt(o.per_received) >= 100 and o.schedule_date and when <= getdate(o.schedule_date):
-			by[o.supplier]["on_time"] += 1
+		if flt(o.per_received) < 100 or not o.schedule_date:
+			continue  # still coming in: judged once it's all here
+		s = supplier(o.supplier, o.supplier_name)
+		s["received_orders"].add(po)
+		if when <= getdate(o.schedule_date):
+			s["on_time"] += 1
+		else:
+			s["delivered_late"] += 1
+	for o in late_open:
+		supplier(o.supplier, o.supplier_name)["late_now"] += 1
 
 	rows = []
 	for s in by.values():
-		n = len(s["orders"])
+		n = len(s["received_orders"])
 		rows.append({"supplier": s["supplier"], "supplier_name": s["supplier_name"], "orders": n,
-		             "on_time": round(100 * s["on_time"] / n),
-		             "rejected": round(100 * s["rejected"] / s["received"], 1) if s["received"] else 0})
-	rows.sort(key=lambda r: (r["on_time"], -r["rejected"], -r["orders"]))  # the ones to talk to first
-	total = sum(len(s["orders"]) for s in by.values())
+		             "on_time": round(100 * s["on_time"] / n) if n else None, "delivered_late": s["delivered_late"],
+		             "late_now": s["late_now"], "rejected": round(100 * s["rejected"] / s["received"], 1) if s["received"] else 0})
+	# the ones to talk to first: late now, then the worst on-time record
+	rows.sort(key=lambda r: (-r["late_now"], r["on_time"] if r["on_time"] is not None else 101, -r["rejected"]))
+	total = sum(len(s["received_orders"]) for s in by.values())
 	return {"on_time": round(100 * sum(s["on_time"] for s in by.values()) / total) if total else None, "rows": rows[:8]}
