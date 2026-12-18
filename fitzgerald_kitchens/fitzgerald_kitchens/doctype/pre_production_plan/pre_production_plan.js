@@ -231,14 +231,6 @@ function add_download_buttons(frm) {
 	frm.add_custom_button(__("Simplified Excel"), () => download(true), __("Download"));
 }
 
-// a manifest for this tender
-function new_manifest(frm) {
-	frappe.new_doc("Pre Production Manifest", {
-		pre_production_plan: frm.doc.name,
-		tender_name: frm.doc.tender_name,
-	});
-}
-
 function render_manifests(frm) {
 	const field = frm.fields_dict.manifests_html;
 	if (!field) return;
@@ -246,7 +238,7 @@ function render_manifests(frm) {
 
 	if (frm.is_new()) {
 		container.html(
-			`<div class="text-muted" style="padding: 12px 0;">${__("Save the tender to add tender manifests.")}</div>`
+			`<div class="text-muted" style="padding: 12px 0;">${__("Save the plan to see its manifests.")}</div>`
 		);
 		return;
 	}
@@ -261,7 +253,6 @@ function render_manifests(frm) {
 			const { manifests = [] } = r.message || {};
 			frm._manifest_count = manifests.length; // the downloads need a manifest
 			container.html(manifests_html(manifests));
-			container.find(".add-manifest-btn").on("click", () => new_manifest(frm));
 			container.find(".manifest-row").on("click", function () {
 				frappe.set_route("Form", "Pre Production Manifest", $(this).data("name"));
 			});
@@ -276,7 +267,7 @@ function manifests_html(manifests) {
 	if (!manifests.length) {
 		return `${style}
 			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
-				<p style="margin-bottom: 12px;">${__("No tender manifests yet. Add one for each unit type in this tender.")}</p>
+				<p style="margin-bottom: 12px;">${__("No manifests yet: each type's come from its Cabinet Vision drawing.")}</p>
 			</div>`;
 	}
 
@@ -320,8 +311,7 @@ function manifests_html(manifests) {
 					</tr>
 				</tfoot>
 			</table>
-		</div>
-		<div class="tender-manifests-footer">${add_btn}</div>`;
+		</div>`;
 }
 
 // the summary tables on the plan (spec sheets, manifests) share one look

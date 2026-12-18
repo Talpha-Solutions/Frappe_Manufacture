@@ -50,6 +50,9 @@ def after_install():
 	ensure_project_naming_series_options()
 	ensure_unit_series_counters()
 	ensure_project_types()
+	from fitzgerald_kitchens.setup.project_templates import ensure_project_templates
+
+	ensure_project_templates()
 	ensure_projects_settings_fields()
 	ensure_project_bom_fields()
 	ensure_production_plan_fields()

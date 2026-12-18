@@ -1,0 +1,62 @@
+# Copyright (c) 2026, talpha solutions and contributors
+# For license information, please see license.txt
+
+"""The unit projects' Project Templates, shipped with the app: the Standard Template, and the Painted Doors
+Template (the same tasks, with the doors painted alongside Cut, Edge and Assembly). Each Spec Sheet picks one.
+
+Not fixtures: a template points at template Tasks by name, and Task names are a series (TASK-2026-00001...)
+that a site's real project tasks already use. So on install and migrate each missing template is made here,
+reusing the site's template task of each type (with the same start and duration) or making one. A template
+that already exists is left as it is: it may have been changed on the site."""
+
+import frappe
+
+# (subject and task type, start day, duration in working days, description)
+STANDARD_TASKS = [
+	("Survey", 0, 1, None),
+	("Drawing", 1, 1, None),
+	("Programming", 2, 2, None),
+	("Cut", 4, 1, None),
+	("Edge", 5, 1, None),
+	("Assembly", 6, 1, None),
+	("Despatch", 7, 1, None),
+	("Delivery", 8, 1, None),
+	("Fitting", 9, 1, None),
+	("Sign-off", 10, 1, None),
+]
+PAINTED_DOORS_TASK = (
+	"Painted Doors", 4, 3,
+	"Doors painted (at Coolboy) while the carcasses are cut, edged and assembled; due back for Despatch.",
+)
+PAINTED_DOORS_TASKS = [t for task in STANDARD_TASKS for t in ([task, PAINTED_DOORS_TASK] if task[0] == "Cut" else [task])]
+
+PROJECT_TEMPLATES = {
+	"Standard Template": STANDARD_TASKS,
+	"Painted Doors Template": PAINTED_DOORS_TASKS,
+}
+
+
+def ensure_project_templates():
+	for name, tasks in PROJECT_TEMPLATES.items():
+		if frappe.db.exists("Project Template", name):
+			continue
+		template = frappe.new_doc("Project Template")
+		template.name = name
+		for subject, start, duration, description in tasks:
+			template.append("tasks", {"task": _template_task(subject, start, duration, description), "subject": subject})
+		template.insert(ignore_permissions=True)
+
+
+def _template_task(task_type: str, start: int, duration: int, description: str | None) -> str:
+	"""The site's template task of this type (one with the same start and duration if there are several),
+	else a new one."""
+	found = frappe.get_all("Task", filters={"is_template": 1, "type": task_type}, fields=["name", "start", "duration"], order_by="creation")
+	same = [t.name for t in found if t.start == start and t.duration == duration]
+	if same:
+		return same[0]
+	if not frappe.db.exists("Task Type", task_type):
+		frappe.get_doc({"doctype": "Task Type", "name": task_type}).insert(ignore_permissions=True)
+	return frappe.get_doc({
+		"doctype": "Task", "subject": task_type, "type": task_type, "is_template": 1,
+		"start": start, "duration": duration, "description": description,
+	}).insert(ignore_permissions=True).name
