@@ -64,7 +64,7 @@
    "fieldname": "tender_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Tender Name",
+   "label": "Plan Name",
    "reqd": 1
   },
   {
@@ -152,7 +152,8 @@
   {
    "fieldname": "section_break_totals",
    "fieldtype": "Section Break",
-   "label": "Totals"
+   "label": "Totals",
+   "hidden": 1
   },
   {
    "fieldname": "manifest_count",
@@ -213,7 +214,7 @@
    "label": "Unit Setup"
   },
   {
-   "description": "The Site project's name; defaults to the tender name",
+   "description": "The Site project's name; defaults to the plan name",
    "fieldname": "unit_site_name",
    "fieldtype": "Data",
    "hidden": 1,
@@ -307,7 +308,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-16 16:03:15.146876",
+ "modified": "2026-12-18 12:31:29.875157",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

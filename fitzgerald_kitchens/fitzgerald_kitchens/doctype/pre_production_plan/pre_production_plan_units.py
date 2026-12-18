@@ -105,7 +105,7 @@ def _write_tender_sheet(ws, doc, project_types):
 	ws["A1"].font = Font(name=FONT, size=16, bold=True)
 	rows = [
 		(_("Tender"), doc.name),
-		(_("Tender Name"), doc.tender_name),
+		(_("Plan Name"), doc.tender_name),
 		(_("Party"), f"{doc.party_type}: {doc.party_title or doc.party_name}" if doc.party_name else ""),
 		(_("Site Name"), _site_name(doc)),
 		(_("Number of Units"), cint(doc.number_of_units) or ""),
