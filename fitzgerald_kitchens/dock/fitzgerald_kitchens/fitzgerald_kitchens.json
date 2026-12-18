@@ -28,9 +28,17 @@
    "link_to": "Planning",
    "link_type": "Sidebar",
    "title": "Planning"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "fk-setup-soft",
+   "link_to": "Fitzgerald Setup",
+   "link_type": "Sidebar",
+   "title": "Setup"
   }
  ],
- "modified": "2026-12-17 18:15:53.500100",
+ "modified": "2026-12-18 03:24:01.699257",
  "modified_by": "Administrator",
  "name": "fitzgerald_kitchens",
  "owner": "Administrator",
