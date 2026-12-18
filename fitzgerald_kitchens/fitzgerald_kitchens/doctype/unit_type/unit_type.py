@@ -92,6 +92,9 @@ def refresh_unit_types(plan: str | None):
 		values = (t["units"], sheets.get(name))
 		if stored.get(name) != values:
 			frappe.db.set_value("Unit Type", name, {"units": values[0], "spec_sheet": values[1]}, update_modified=False)
+		# a Unit's Spec Sheet is fetched from its type; keep the stored copy in step when the type's changes
+		frappe.db.sql("""update `tabUnit` set spec_sheet = %s where unit_type = %s and not (spec_sheet <=> %s)""",
+		              (values[1], name, values[1]))
 	# the plan's Cabinet Vision jobs and fitted units take the spec sheet that covers their type now (a
 	# type added to a sheet after its drawing was uploaded, or moved to another sheet)
 	for doctype in ("Cabinet Vision Job", "Fitted Unit Type"):

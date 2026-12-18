@@ -158,9 +158,6 @@ function units_preview_html(p, frm) {
 
 	const card = (value, label) => `<div class="fk-units-card"><div class="value">${esc(String(value))}</div><div class="label">${esc(label)}</div></div>`;
 	const cards = [
-		card(p.site_name, p.site_exists ? __("Site (exists, updated)") : __("Site (new)")),
-		card(p.types.length, __("Apartment types")),
-		card((p.apartments || []).length, __("Apartments")),
 		...Object.entries(p.project_counts || {}).map(([pt, n]) => card(n, __("{0} projects", [__(pt)]))),
 		...(frm.doc.project ? [card((p.sync || {}).synced || 0, __("In sync")), card(((p.sync || {}).changed || 0) + ((p.sync || {}).new || 0), __("To sync"))] : []),
 	].join("");
@@ -274,16 +271,12 @@ function render_manifests(frm) {
 
 function manifests_html(manifests) {
 	const esc = frappe.utils.escape_html;
-	const add_btn = frappe.model.can_create("Pre Production Manifest")
-		? `<button class="btn btn-${manifests.length ? "xs" : "sm"} btn-default add-manifest-btn">${__("+ New Pre Production Manifest")}</button>`
-		: "";
 	const style = SUMMARY_TABLE_STYLE;
 
 	if (!manifests.length) {
 		return `${style}
 			<div style="text-align: center; padding: 40px 20px; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); margin-bottom: 14px;">
 				<p style="margin-bottom: 12px;">${__("No tender manifests yet. Add one for each unit type in this tender.")}</p>
-				${add_btn}
 			</div>`;
 	}
 

@@ -117,7 +117,7 @@ onMounted(load);
 				<ChartCard v-else class="h-80">
 					<BarChart
 						v-if="stageHours.length"
-						:title="__('Labour per kitchen, by stage')"
+						:title="__('Labour per unit, by stage')"
 						:subtitle="__('Average timesheet hours a unit takes at each stage, last 90 days')"
 						:data="stageHours"
 						x="stage"

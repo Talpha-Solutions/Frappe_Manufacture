@@ -49,7 +49,7 @@ const cards = computed(() => {
 			value: c.behind,
 			caption: c.behind ? __("Units with a stage past its expected end") : __("Every unit is on schedule"),
 		},
-		{ title: __("Kitchens assembled"), value: c.assembled, caption: __("Assembly completed in the week") },
+		{ title: __("Units assembled"), value: c.assembled, caption: __("Assembly completed in the week (kitchens, wardrobes…)") },
 		{ title: __("Deliveries"), value: c.deliveries, caption: __("Delivery stages due in the week") },
 		{ title: __("Overdue tasks"), value: c.overdue, caption: c.overdue ? __("Across all units") : __("Nothing late") },
 		{
@@ -134,7 +134,7 @@ onMounted(load);
 				<ChartCard v-else class="h-80">
 					<BarChart
 						v-if="stageHours.length"
-						:title="__('Hours per kitchen, by stage')"
+						:title="__('Hours per unit, by stage')"
 						:subtitle="__('Average timesheet hours a unit takes at each stage, last 90 days')"
 						:data="stageHours"
 						x="stage"

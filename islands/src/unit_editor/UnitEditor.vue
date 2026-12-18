@@ -47,11 +47,11 @@
 				</ul>
 			</div>
 
-			<div v-if="!data.manifests.length" class="fk-empty">
-				{{ __("This plan has no manifests yet.") }}
-			</div>
+			<p v-if="!data.manifests.length" class="fk-muted fk-small">
+				{{ __("No manifests yet: each type's come from its Cabinet Vision drawing, and the units get them when the projects are created.") }}
+			</p>
 
-			<template v-else>
+			<template v-if="true">
 				<div class="fk-gridbar">
 					<input
 						v-model="search"
@@ -223,13 +223,6 @@
 						</button>
 						<button class="fk-btn link" @click="ticked = new Set()">{{ __("Clear") }}</button>
 					</div>
-					<span v-else class="fk-muted fk-small">
-						{{
-							__(
-								"Tip: paste rows from Excel; in a cell, Ctrl+↓ copies it down (to the ticked rows below, or the next row); Shift-click ticks a range."
-							)
-						}}
-					</span>
 				</div>
 			</template>
 		</template>
@@ -321,9 +314,6 @@ function manifestsFor(slot) {
 	return (props.data?.manifests || []).filter((m) => (m.slot || m.project_type) === slot);
 }
 
-function slotIsKitchen(slot) {
-	return (props.data?.slot_types?.[slot] || slot) === "Kitchen";
-}
 
 // a unit of a type with fitted units gets their manifests, in the columns it has none in
 function fillFromType(apt) {
@@ -809,9 +799,6 @@ const checks = computed(() => {
 		else if (seen[a.number.toUpperCase()]) issues.push(__("Apt No {0} is used twice.", [a.number]));
 		if (a.number) seen[a.number.toUpperCase()] = true;
 		if (!a.type) issues.push(__("{0} has no Apt Type.", [label]));
-		if (!Object.entries(a.manifests || {}).some(([slot, m]) => m?.manifest && slotIsKitchen(slot))) {
-			issues.push(__("{0} has no Kitchen manifest.", [label]));
-		}
 	});
 	const counts = [];
 	if (target.value) {

@@ -10,11 +10,15 @@ KITCHEN_PROJECT_TYPE = "Kitchen"
 # Hide Unit tab when project_type is Site.
 UNIT_TAB_DEPENDS_ON = f"eval:doc.project_type != '{SITE_PROJECT_TYPE}'"
 
-# Kitchen is the primary unit — no Parent Unit. Robe, Utility, etc. link to a Kitchen unit.
+# A unit's main project (its kitchen, or its first room when it has no kitchen) has no Parent Unit; its other
+# rooms (Robe, Utility...) link to it.
 PARENT_UNIT_DEPENDS_ON = (
 	f"eval:doc.project_type && doc.project_type != '{SITE_PROJECT_TYPE}' "
 	f"&& doc.project_type != '{KITCHEN_PROJECT_TYPE}'"
 )
+
+# any unit project, not a site
+PARENT_UNIT_FILTER = f'[["Project","project_type","!=","{SITE_PROJECT_TYPE}"]]'
 
 # Main form: Developer on Details; Unit tab after Costing + Monitor sections.
 DEVELOPER_INSERT_AFTER = "department"
@@ -165,7 +169,7 @@ def get_project_unit_custom_fields() -> dict:
 				"fieldtype": "Link",
 				"label": "Parent Unit",
 				"options": "Project",
-				"link_filters": f'[["Project","project_type","=","{KITCHEN_PROJECT_TYPE}"]]',
+				"link_filters": PARENT_UNIT_FILTER,
 				"depends_on": PARENT_UNIT_DEPENDS_ON,
 				"insert_after": "fk_unit_qty",
 			},
@@ -328,7 +332,7 @@ def _update_unit_field_properties() -> None:
 			updates["depends_on"] = UNIT_TAB_DEPENDS_ON
 		elif fieldname == "fk_parent_unit_project":
 			updates["depends_on"] = PARENT_UNIT_DEPENDS_ON
-			updates["link_filters"] = f'[["Project","project_type","=","{KITCHEN_PROJECT_TYPE}"]]'
+			updates["link_filters"] = PARENT_UNIT_FILTER
 		elif fieldname not in ("fk_unit_tab", "fk_download_qr_tab"):
 			updates["depends_on"] = UNIT_TAB_DEPENDS_ON
 

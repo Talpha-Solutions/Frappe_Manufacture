@@ -43,7 +43,7 @@ const cards = computed(() => {
 	return [
 		{ title: __("Awaiting production"), value: c.awaiting, caption: __("At a factory stage nobody has started") },
 		{ title: __("In production"), value: c.in_production, caption: __("A factory stage being worked on now") },
-		{ title: __("Kitchens assembled"), value: c.assembled, caption: __("Assembly completed in the week") },
+		{ title: __("Units assembled"), value: c.assembled, caption: __("Assembly completed in the week (kitchens, wardrobes…)") },
 		{
 			title: __("Factory hours"),
 			value: c.factory_hours,
@@ -51,12 +51,12 @@ const cards = computed(() => {
 			caption: c.factory_hours_live ? __("Submitted, plus {0} h live or draft", [hours(c.factory_hours_live)]) : __("Submitted timesheets on factory stages"),
 		},
 		c.hours_per_kitchen === null
-			? { title: __("Factory hours per kitchen"), ...notMeasured(__("No data")), caption: __("Shows once a kitchen finishes Assembly") }
+			? { title: __("Factory hours per unit"), ...notMeasured(__("No data")), caption: __("Shows once a unit finishes Assembly") }
 			: {
-					title: __("Factory hours per kitchen"),
+					title: __("Factory hours per unit"),
 					value: c.hours_per_kitchen,
 					format: hours,
-					caption: __("Actual, average of {0} kitchens finished in 90 days", [c.kitchens_measured]),
+					caption: __("Actual, average of {0} units finished in 90 days", [c.kitchens_measured]),
 			  },
 		c.downtime === null
 			? { title: __("Machine downtime"), ...notMeasured(__("Not configured")), caption: __("Add workstations to record downtime") }
@@ -121,8 +121,8 @@ onMounted(load);
 				<ChartCard v-else class="h-80">
 					<BarChart
 						v-if="hasStages"
-						:title="__('Kitchens by factory stage')"
-						:subtitle="__('Where each kitchen on the floor is now')"
+						:title="__('Units by factory stage')"
+						:subtitle="__('Where each unit on the floor is now')"
 						:data="stages"
 						x="stage"
 						y="units"
@@ -130,8 +130,8 @@ onMounted(load);
 					/>
 					<div v-else class="flex h-full flex-col items-center justify-center gap-2 text-center">
 						<span class="lucide-factory size-8 text-ink-gray-4" aria-hidden="true" />
-						<p class="text-base-medium text-ink-gray-7">{{ __("No kitchens on the floor") }}</p>
-						<p class="text-sm text-ink-gray-5">{{ __("Kitchens show here from Programming to Assembly.") }}</p>
+						<p class="text-base-medium text-ink-gray-7">{{ __("No units on the floor") }}</p>
+						<p class="text-sm text-ink-gray-5">{{ __("Units show here from Programming to Assembly.") }}</p>
 					</div>
 				</ChartCard>
 
@@ -139,8 +139,8 @@ onMounted(load);
 				<ChartCard v-else class="h-80">
 					<BarChart
 						v-if="stageHours.length"
-						:title="__('Hours per kitchen, by factory stage')"
-						:subtitle="__('Average timesheet hours a kitchen takes at each stage, last 90 days')"
+						:title="__('Hours per unit, by factory stage')"
+						:subtitle="__('Average timesheet hours a unit takes at each stage, last 90 days')"
 						:data="stageHours"
 						x="stage"
 						y="hours"

@@ -33,8 +33,7 @@ class Unit(Document):
 
 	def _validate_manifests(self):
 		"""Each row's manifest is the plan's; its project type comes from it; a unit's rows of a project type
-		are numbered 1, 2... in row order (Robe 1, Robe 2); a unit with manifests has a Kitchen (the others
-		are created under it)."""
+		are numbered 1, 2... in row order (Robe 1, Robe 2). A unit needn't have a kitchen: wardrobes only is fine."""
 		counters: dict[str, int] = {}
 		for row in self.manifests:
 			plan, project_type = frappe.db.get_value("Pre Production Manifest", row.manifest, ["pre_production_plan", "project_type"]) or (None, None)
@@ -45,8 +44,6 @@ class Unit(Document):
 				frappe.throw(_("Row {0}: final manifest {1} isn't this unit's own.").format(row.idx, frappe.bold(row.final_manifest)))
 			counters[row.project_type] = counters.get(row.project_type, 0) + 1
 			row.unit_no = counters[row.project_type]
-		if self.manifests and KITCHEN_PROJECT_TYPE not in counters:
-			frappe.throw(_("Unit {0} needs a Kitchen manifest; its other manifests are created under the kitchen.").format(frappe.bold(self.number)))
 
 	def on_update(self):
 		# a new Delivery Date moves its projects' tasks (those still Open) to match

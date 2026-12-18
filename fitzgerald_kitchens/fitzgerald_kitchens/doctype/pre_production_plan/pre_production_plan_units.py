@@ -3,16 +3,20 @@
 
 """Units tab of a Tender: the units table, its workbook, a preview and project creation.
 
-The Units table has a row per unit: per apartment, per manifest, per one of its Qty (Apt Type, Block,
-Core, Level, Apt No, Address, Manifest, No.), and the project made for it. Rows sharing an Apt No are one
-apartment; an apartment with two robes has two Robe rows (No. 1 and 2) and gets two Robe projects. The workbook is the same table in Excel, for bulk
-editing: uploading it fills the table. Creating projects builds what the rest of the project module
-expects: a Site project, a Project Unit Configuration per apartment type with production Manifests,
-and per apartment a Kitchen project with its other manifests (Robe, Utility...) under it.
+The plan's units come from the developer's schedule of accommodation, reformatted into the unit
+workbook: one row per house or apartment (Apt Type, Block, Core, Level, Apt No, Address, Spec Sheet).
+Uploading it creates the Units and their house or apartment types, and puts each type on its spec
+sheet. No manifests are needed then: each type's manifests come later, from its Cabinet Vision drawing.
+
+Behind the page, the Units table has a row per unit of a manifest (an apartment with two robes has two
+Robe rows, No. 1 and 2, and gets two Robe projects); an apartment whose type has no manifests yet is a
+single row with none. Creating projects first gives such apartments their type's manifests, then builds
+what the rest of the project module expects: a Site project, a Project Unit Configuration per type with
+production Manifests, and per apartment a project per fitted unit: its main one (the kitchen, or its first
+room when it has no kitchen, e.g. wardrobes only) with the others (Robe, Utility...) under it.
 """
 
 import json
-import re
 from io import BytesIO
 
 import frappe
@@ -44,16 +48,18 @@ from fitzgerald_kitchens.workbook_import.naming import (
 TENDER_SHEET = "Tender"
 UNITS_SHEET = "Units"
 LISTS_SHEET = "Lists"
-# the Units sheet: these, then a "<Project Type> Manifest" + "<Project Type> Qty" pair per project type
-BASE_HEADERS = ["Apt Type", "Block", "Core", "Level", "Apt No", "Address", "Delivery Date"]
+# the Units sheet: the schedule of accommodation, one row per house or apartment
+BASE_HEADERS = ["Apt Type", "Block", "Core", "Level", "Apt No", "Address", "Spec Sheet"]
 # workbooks downloaded before Floor and Unit Name were renamed Level and Address still upload
 OLD_HEADERS = {"Floor": "Level", "Unit Name": "Address"}
-OPTIONAL_HEADERS = {"Block", "Core"}
+OPTIONAL_HEADERS = {"Block", "Core", "Spec Sheet"}
+# older workbooks also had a Delivery Date and a "<Project Type> Manifest" + "<Project Type> Qty" pair per
+# project type; they still upload (the rollout schedule sets delivery dates now)
+OLD_DELIVERY_HEADER = "Delivery Date"
 UNIT_FIELDS = ["unit_type", "block", "core", "floor", "number", "unit_name", "delivery_date", "manifest", "unit_no", "project"]
 # an apartment's details, the same on each of its rows: (Units table field, apartment key, label)
 APARTMENT_FIELDS = [("unit_type", "type", "Apt Type"), ("block", "block", "Block"), ("core", "core", "Core"),
                     ("floor", "floor", "Level"), ("unit_name", "name", "Address"), ("delivery_date", "delivery_date", "Delivery Date")]
-MANIFEST_HEADERS = ["Section", "Label", "Item Code", "Item Name", "Qty per Unit", "UOM", "BOM"]
 SITE_NAME_CELL = "B6"
 EDIT_FILL = PatternFill("solid", fgColor="FFF8E1")
 
@@ -72,21 +78,13 @@ CONFIGURATION_SLOT = {
 
 @frappe.whitelist()
 def download_unit_workbook(tender: str):
+	"""The unit workbook: the plan's details, and the Units sheet to fill in from the developer's schedule
+	of accommodation (the plan's units already in it). Needs no manifests: they come later, per type."""
 	doc = _get_tender(tender, "read")
-	manifests = _tender_manifests(doc.name)
-	if not manifests:
-		frappe.throw(_("This tender has no manifests."))
-	project_types = _slots(manifests)
-
 	wb = Workbook()
-	_write_tender_sheet(wb.active, doc, project_types)
+	_write_tender_sheet(wb.active, doc)
 	lists = wb.create_sheet(LISTS_SHEET)
-	_write_units_sheet(wb.create_sheet(UNITS_SHEET), doc, manifests, project_types, lists)
-	taken = [TENDER_SHEET, UNITS_SHEET, LISTS_SHEET]
-	for number, m in enumerate(manifests, start=1):
-		# the sheet shows what the manifest contains; its ID is at the top
-		taken.append(_sheet_name(number, f"{_(m.project_type or KITCHEN_PROJECT_TYPE)} - {m.tender_name or m.name}", taken))
-		_write_manifest_sheet(wb.create_sheet(taken[-1]), m)
+	_write_units_sheet(wb.create_sheet(UNITS_SHEET), doc, lists)
 	lists.sheet_state = "hidden"
 	wb.active = wb.sheetnames.index(UNITS_SHEET)
 
@@ -97,14 +95,14 @@ def download_unit_workbook(tender: str):
 	frappe.response["type"] = "binary"
 
 
-def _write_tender_sheet(ws, doc, project_types):
+def _write_tender_sheet(ws, doc):
 	ws.title = TENDER_SHEET
 	ws.column_dimensions["A"].width = 22
 	ws.column_dimensions["B"].width = 26
 	ws["A1"] = _("Unit Workbook")
 	ws["A1"].font = Font(name=FONT, size=16, bold=True)
 	rows = [
-		(_("Tender"), doc.name),
+		(_("Pre Production Plan"), doc.name),
 		(_("Plan Name"), doc.tender_name),
 		(_("Party"), f"{doc.party_type}: {doc.party_title or doc.party_name}" if doc.party_name else ""),
 		(_("Site Name"), _site_name(doc)),
@@ -115,19 +113,20 @@ def _write_tender_sheet(ws, doc, project_types):
 		ws.cell(row=i, column=1, value=label).font = Font(name=FONT, size=10, bold=True)
 		ws.cell(row=i, column=2, value=value).font = Font(name=FONT, size=10)
 	ws[SITE_NAME_CELL].fill = EDIT_FILL
-	_write_how_to(ws, 10, project_types)
+	_write_how_to(ws, 10)
 
 
-def _write_how_to(ws, start: int, project_types):
+def _write_how_to(ws, start: int):
 	"""How to fill in the Units sheet, with a worked example (here, so it's never read as data)."""
 	bold, plain = Font(name=FONT, size=10, bold=True), Font(name=FONT, size=10)
 	ws.cell(row=start, column=1, value=_("How to fill in the Units sheet")).font = Font(name=FONT, size=12, bold=True)
 	steps = [
-		_("1. One row per apartment. Apt Type: e.g. 1B2P. Block: e.g. A. Core: e.g. 1. Level: e.g. 1 or G. Apt No: e.g. 101, unique on the site. Address: optional."),
-		_("2. For each project type, pick the apartment's manifest from the list in its Manifest column, and enter how many in its Qty column (blank = 1). Leave both blank if the apartment doesn't have one."),
-		_("3. Every apartment needs a Kitchen manifest. Its other manifests (Robe, Utility, Vanity Unit, Pantry) become projects under the kitchen."),
-		_("4. The sheets after Units show what each manifest contains. Leave the Units sheet's header row as it is."),
-		_("5. Save, then attach the file on the tender's Units tab: it replaces the Units table, after the same checks as the table."),
+		_("1. Copy the developer's schedule of accommodation into the Units sheet: one row per house or apartment."),
+		_("2. Apt Type: the house or apartment type as the drawings name it (e.g. 1B2P, House Type A); a new one becomes one of the plan's types. Apt No: unique on the site."),
+		_("3. Block, Core, Level and Address as the developer gives them; Block and Core can be blank."),
+		_("4. Spec Sheet: pick the type's spec sheet (made in ERPNext first) from the list. Every row of a type names the same one, or is left blank."),
+		_("5. No manifests here: each type's come later, from its Cabinet Vision drawing. Leave the header row as it is."),
+		_("6. Save, then upload the file on the plan's Units tab: it replaces the plan's units, after the same checks as the page."),
 	]
 	row = start + 1
 	for step in steps:
@@ -138,110 +137,85 @@ def _write_how_to(ws, start: int, project_types):
 		row += 1
 
 	row += 1
-	ws.cell(row=row, column=1, value=_("Example: apartments 101 and 102, each with a kitchen and two robes; 201 with a kitchen only")).font = bold
-	example_types = project_types[:2] if len(project_types) > 1 else project_types
-	headers = BASE_HEADERS + [h for pt in example_types for h in _type_headers(pt)]
+	ws.cell(row=row, column=1, value=_("Example: apartments 101 and 102 of type 1B2P, 201 of type 2B4P")).font = bold
 	row += 1
-	for col, label in enumerate(headers, start=1):
+	for col, label in enumerate(BASE_HEADERS, start=1):
 		cell = ws.cell(row=row, column=col, value=label)
 		cell.font = bold
 		cell.fill = HEADER_FILL
-	_box_row(ws, row, 1, len(headers), top=THIN, bottom=THIN)
-	samples = [("1B2P", "A", "1", "1", "101", "101 Main Street", "2026-12-01", True), ("1B2P", "A", "1", "1", "102", "102 Main Street", "2026-12-01", True),
-	           ("2B4P", "A", "2", "2", "201", "", "", False)]
-	for apt_type, block, core, floor, number, name, delivery_date, other in samples:
+	_box_row(ws, row, 1, len(BASE_HEADERS), top=THIN, bottom=THIN)
+	samples = [("1B2P", "A", "1", "1", "101", "101 Main Street", "SPEC-2026-0001 · Standard spec"),
+	           ("1B2P", "A", "1", "1", "102", "102 Main Street", "SPEC-2026-0001 · Standard spec"),
+	           ("2B4P", "A", "2", "2", "201", "", "SPEC-2026-0002 · Premium spec")]
+	for values in samples:
 		row += 1
-		values = [apt_type, block, core, floor, number, name, delivery_date]
-		for i, pt in enumerate(example_types):
-			has = i == 0 or other
-			values += [f"<{_('a {0} manifest').format(_(pt))}>" if has else None, (1 if i == 0 else 2) if has else None]
 		for col, value in enumerate(values, start=1):
 			ws.cell(row=row, column=col, value=value or None).font = plain
-		_box_row(ws, row, 1, len(headers))
-	for col in range(2, len(headers) + 1):
+		_box_row(ws, row, 1, len(BASE_HEADERS))
+	for col in range(2, len(BASE_HEADERS) + 1):
 		ws.column_dimensions[get_column_letter(col)].width = max(ws.column_dimensions[get_column_letter(col)].width or 0, 14)
 
 
-def _write_units_sheet(ws, doc, manifests, project_types, lists):
-	headers = BASE_HEADERS + [h for pt in project_types for h in _type_headers(pt)]
-	widths = [12, 8, 8, 8, 10, 28, 14] + [w for _pt in project_types for w in (34, 8)]
-	for col, (label, width) in enumerate(zip(headers, widths), start=1):
+def _write_units_sheet(ws, doc, lists):
+	widths = [14, 8, 8, 8, 10, 28, 36]
+	for col, (label, width) in enumerate(zip(BASE_HEADERS, widths), start=1):
 		cell = ws.cell(row=1, column=col, value=label)
 		cell.font = Font(name=FONT, size=10, bold=True)
 		cell.fill = HEADER_FILL
 		cell.alignment = Alignment(vertical="center", wrap_text=True)
 		ws.column_dimensions[get_column_letter(col)].width = width
-	_box_row(ws, 1, 1, len(headers), top=THIN, bottom=THIN)
-	ws.freeze_panes = f"{get_column_letter(len(BASE_HEADERS) + 1)}2"
+	_box_row(ws, 1, 1, len(BASE_HEADERS), top=THIN, bottom=THIN)
+	ws.freeze_panes = "A2"
 
-	# the table's apartments, one row each, their manifests across (Qty: the apartment's units of that type)
-	labels = {m.name: _manifest_label(m) for m in manifests}
+	# the plan's units already in, one row each, with their type's spec sheet
+	sheets = _plan_spec_sheets(doc.name)
+	type_sheet = dict(frappe.get_all("Unit Type", filters={"pre_production_plan": doc.name, "spec_sheet": ["is", "set"]},
+	                                 fields=["unit_type_name", "spec_sheet"], as_list=True))
 	row = 2
 	for apt in _table_apartments(doc):
-		values = [apt["type"], apt["block"], apt["core"], apt["floor"], apt["number"], apt["name"],
-		          getdate(apt["delivery_date"]) if apt["delivery_date"] else None]
-		for pt in project_types:
-			m = apt["manifests"].get(pt)
-			values += [labels.get(m["manifest"], m["manifest"]), m["qty"]] if m else [None, None]
+		sheet = type_sheet.get(apt["type"])
+		values = [apt["type"], apt["block"], apt["core"], apt["floor"], apt["number"], apt["name"], sheets.get(sheet) if sheet else None]
 		for col, value in enumerate(values, start=1):
 			ws.cell(row=row, column=col, value=value or None).font = Font(name=FONT, size=10)
-		_box_row(ws, row, 1, len(headers))
+		_box_row(ws, row, 1, len(BASE_HEADERS))
 		row += 1
 	last = max(row, 2) + 500
 	for r in range(2, last):
-		for col in range(1, len(headers) + 1):
+		for col in range(1, len(BASE_HEADERS) + 1):
 			ws.cell(row=r, column=col).fill = EDIT_FILL
 
-	# the Apt Type column offers the plan's unit types; a new one can still be typed
-	unit_types = sorted(type_names(doc.name).values())
-	if unit_types:
-		type_col = get_column_letter(len(project_types) + 1)
-		lists.cell(row=1, column=len(project_types) + 1, value=_("House or Apartment Units"))
-		for n, name in enumerate(unit_types, start=2):
-			lists.cell(row=n, column=len(project_types) + 1, value=name)
-		dv = DataValidation(type="list", formula1=f"={LISTS_SHEET}!${type_col}$2:${type_col}${len(unit_types) + 1}", allow_blank=True,
-		                    showErrorMessage=False)
+	# lists: the plan's types (a new one can still be typed) and its spec sheets (pick one)
+	for col, (title, options, column, strict) in enumerate([
+		(_("House or Apartment Units"), sorted(type_names(doc.name).values()), "A", False),
+		(_("Spec Sheets"), list(sheets.values()), get_column_letter(BASE_HEADERS.index("Spec Sheet") + 1), True),
+	], start=1):
+		if not options:
+			continue
+		list_col = get_column_letter(col)
+		lists.cell(row=1, column=col, value=title)
+		for n, option in enumerate(options, start=2):
+			lists.cell(row=n, column=col, value=option)
+		dv = DataValidation(type="list", formula1=f"={LISTS_SHEET}!${list_col}$2:${list_col}${len(options) + 1}", allow_blank=True,
+		                    showErrorMessage=strict)
 		ws.add_data_validation(dv)
-		dv.add(f"A2:A{last}")
-
-	# each project type's Manifest column offers that type's manifests
-	for i, pt in enumerate(project_types):
-		options = [labels[m.name] for m in manifests if m.slot == pt]
-		list_col = get_column_letter(i + 1)
-		lists.cell(row=1, column=i + 1, value=pt)
-		for n, label in enumerate(options, start=2):
-			lists.cell(row=n, column=i + 1, value=label)
-		dv = DataValidation(type="list", formula1=f"={LISTS_SHEET}!${list_col}$2:${list_col}${len(options) + 1}", allow_blank=True)
-		ws.add_data_validation(dv)
-		manifest_col = get_column_letter(len(BASE_HEADERS) + 1 + i * 2)
-		dv.add(f"{manifest_col}2:{manifest_col}{last}")
+		dv.add(f"{column}2:{column}{last}")
 
 
-def _write_manifest_sheet(ws, m):
-	"""What a manifest contains, for reference while filling in the Units sheet."""
-	ws["A1"] = f"{m.name} · {m.tender_name or ''}"
-	ws["A1"].font = Font(name=FONT, size=14, bold=True)
-	ws["A2"] = _("{0} manifest. Reference only: pick it on the Units sheet; its items come from the tender manifest in the system.").format(_(m.project_type or KITCHEN_PROJECT_TYPE))
-	ws["A2"].font = Font(name=FONT, size=9, italic=True, color="808080")
-	for col, (label, width) in enumerate(zip(MANIFEST_HEADERS, [18, 26, 18, 34, 12, 8, 24]), start=1):
-		cell = ws.cell(row=4, column=col, value=label)
-		cell.font = Font(name=FONT, size=10, bold=True)
-		cell.fill = HEADER_FILL
-		ws.column_dimensions[get_column_letter(col)].width = width
-	doc = frappe.get_doc("Pre Production Manifest", m.name)
-	row = 5
-	for line in _manifest_rows(doc):
-		values = [line["section"], line["label"], line["item_code"], line["item_name"], line["qty"], line["uom"], line["bom"]]
-		for col, value in enumerate(values, start=1):
-			cell = ws.cell(row=row, column=col, value=value)
-			cell.font = Font(name=FONT, size=10)
-			cell.alignment = Alignment(vertical="top")
-		row += 1
-	if doc.other_costs:
-		ws.cell(row=row + 1, column=1, value=_("Other costs (priced in the tender, not in the manifest)")).font = Font(name=FONT, size=10, bold=True)
-		for i, charge in enumerate(doc.other_costs, start=row + 2):
-			ws.cell(row=i, column=1, value=charge.description or charge.item_code)
-			ws.cell(row=i, column=5, value=flt(charge.qty))
+def _plan_spec_sheets(plan: str) -> dict:
+	"""{Spec Sheet: "SPEC-... · its name"}: the plan's spec sheets as the workbook lists them."""
+	return {s.name: f"{s.name} · {s.spec_name}" if s.spec_name else s.name
+	        for s in frappe.get_all("Spec Sheet", filters={"pre_production_plan": plan}, fields=["name", "spec_name"], order_by="name")}
+
+
+def _resolve_spec_sheet(plan: str, value: str, sheets: dict) -> str | None:
+	"""The plan's spec sheet a cell names: its ID (the list's "SPEC-... · name" or the ID alone) or its name."""
+	text = cstr(value).split(" · ")[0].strip()
+	if not text:
+		return None
+	if text in sheets:
+		return text
+	by_name = {cstr(label.split(" · ", 1)[-1]).strip().upper(): name for name, label in sheets.items()}
+	return by_name.get(cstr(value).strip().upper()) or by_name.get(text.upper())
 
 
 # ---------------------------------------------------------------- workbook: upload
@@ -269,29 +243,50 @@ def upload_unit_workbook(tender: str, file_url: str | None = None) -> dict:
 	ws = wb[UNITS_SHEET]
 	headers = [OLD_HEADERS.get(h, h) for h in (cstr(c.value).strip() for c in next(ws.iter_rows(min_row=1, max_row=1)))]
 	missing = [h for h in BASE_HEADERS if h not in headers and h not in OPTIONAL_HEADERS]
-	project_types = [h[: -len(" Manifest")] for h in headers if h.endswith(" Manifest")]
-	if missing or not project_types:
+	if missing:
 		return {"errors": [_("The Units sheet's header row has been changed; download a fresh workbook.")], "warnings": []}
+	# an older workbook's manifest columns, if filled, still pick an apartment's manifests
+	old_types = [h[: -len(" Manifest")] for h in headers if h.endswith(" Manifest")]
+	has_delivery = OLD_DELIVERY_HEADER in headers
 
 	manifests = {m.name: m for m in _tender_manifests(doc.name)}
 	defaults = _type_defaults(doc.name)
-	errors, rows, seen = [], [], set()
-	wanted = BASE_HEADERS + [h for pt in project_types for h in _type_headers(pt)]
+	sheets = _plan_spec_sheets(doc.name)
+	# a unit keeps the delivery date it has (the workbook doesn't carry one any more)
+	kept_dates = {cstr(u.number).upper(): cstr(u.delivery_date or "") for u in plan_units(doc.name)}
+	errors, rows, seen, type_sheets = [], [], set(), {}
+	wanted = BASE_HEADERS + ([OLD_DELIVERY_HEADER] if has_delivery else []) + [h for pt in old_types for h in _type_headers(pt)]
 	for n, values in _rows(ws, wanted):
 		number = _text(values["Apt No"])
 		at = _("Units row {0}").format(n)
 		if number and number.upper() in seen:
-			errors.append(_("{0}: Apt No {1} is on more than one row; one row per apartment.").format(at, frappe.bold(number)))
+			errors.append(_("{0}: Apt No {1} is on more than one row; one row per house or apartment.").format(at, frappe.bold(number)))
 			continue
 		seen.add(number.upper())
-		delivery_date, delivery_ok = _date(values.get("Delivery Date"))
-		if not delivery_ok:
-			errors.append(_("{0}: Delivery Date {1} isn't a valid date.").format(at, frappe.bold(delivery_date)))
-			delivery_date = ""
-		base = {"unit_type": cstr(values["Apt Type"]).strip(), "block": _text(values["Block"]), "core": _text(values["Core"]),
+		delivery_date = kept_dates.get(number.upper(), "")
+		if has_delivery and _text(values.get(OLD_DELIVERY_HEADER)):
+			delivery_date, delivery_ok = _date(values.get(OLD_DELIVERY_HEADER))
+			if not delivery_ok:
+				errors.append(_("{0}: Delivery Date {1} isn't a valid date.").format(at, frappe.bold(delivery_date)))
+				delivery_date = ""
+		apt_type = " ".join(cstr(values["Apt Type"]).split())
+		base = {"unit_type": apt_type, "block": _text(values["Block"]), "core": _text(values["Core"]),
 		        "floor": _text(values["Level"]), "number": number, "unit_name": cstr(values["Address"]).strip(), "delivery_date": delivery_date}
+
+		# the type's spec sheet: one per type, one of the plan's
+		sheet_value = _text(values.get("Spec Sheet"))
+		if sheet_value:
+			sheet = _resolve_spec_sheet(doc.name, sheet_value, sheets)
+			if not sheet:
+				errors.append(_("{0}: Spec Sheet {1} isn't one of this plan's.").format(at, frappe.bold(sheet_value)))
+			elif apt_type:
+				first = type_sheets.setdefault(apt_type.upper(), (apt_type, sheet, at))
+				if first[1] != sheet:
+					errors.append(_("{0}: type {1} is on Spec Sheet {2} here but {3} on {4}; a type has one spec sheet.").format(
+						at, frappe.bold(apt_type), frappe.bold(sheet), frappe.bold(first[1]), first[2]))
+
 		picked = 0
-		for pt in project_types:
+		for pt in old_types:
 			manifest = cstr(values[f"{pt} Manifest"]).split(" · ")[0].strip()
 			if not manifest:
 				continue
@@ -301,18 +296,17 @@ def upload_unit_workbook(tender: str, file_url: str | None = None) -> dict:
 				errors.append(_("{0}: {1} is a {2} manifest, not {3}.").format(at, frappe.bold(manifest), _(m.slot), _(pt)))
 				continue
 			qty = _whole_number(values.get(f"{pt} Qty"), 1)
-			rows.append({**base, "manifest": manifest, "qty": qty if qty is not None else -1,
-			             "_where": _("{0} ({1})").format(at, _(pt))})
+			rows.append({**base, "manifest": manifest, "qty": qty if qty is not None else -1, "_where": _("{0} ({1})").format(at, _(pt))})
 		if not picked:
-			# none picked: the apartment type's fitted units
-			for slot, m in defaults.get(base["unit_type"].upper(), {}).items():
+			# the type's fitted units, once its drawing has made them; else none yet
+			for slot, m in defaults.get(apt_type.upper(), {}).items():
 				picked += 1
 				rows.append({**base, "manifest": m["manifest"], "qty": m["qty"], "_where": _("{0} ({1})").format(at, _(slot))})
 		if not picked:
-			errors.append(_("{0}: Apt {1} has no manifests.").format(at, frappe.bold(number or "-")))
+			rows.append({**base, "manifest": None, "qty": 1, "_where": at})
 	site_name = cstr(wb[TENDER_SHEET][SITE_NAME_CELL].value).strip() if TENDER_SHEET in wb.sheetnames else ""
 	if not rows and not errors:
-		errors.append(_("The Units sheet has no apartments. Fill it in, or clear the units on the Tender Units page instead."))
+		errors.append(_("The Units sheet has no houses or apartments. Fill it in, or clear the units on the plan's Units page instead."))
 
 	plan = _plan(doc, rows, site_name or _site_name(doc), where=lambda r: r["_where"])
 	plan["errors"] = errors + plan["errors"]
@@ -321,6 +315,7 @@ def upload_unit_workbook(tender: str, file_url: str | None = None) -> dict:
 		return plan
 
 	_save_units(doc, _child_rows(doc, plan["apartments"], _row_links(doc)))
+	plan["warnings"] += _put_types_on_spec_sheets(doc.name, {t: s for t, s, _at in type_sheets.values()})
 	if site_name:
 		doc.unit_site_name = site_name
 	if doc.unit_import_status != "Completed":
@@ -329,6 +324,35 @@ def upload_unit_workbook(tender: str, file_url: str | None = None) -> dict:
 	plan["status"] = "Ready"
 	plan["loaded"] = len(seen)
 	return plan
+
+
+def _put_types_on_spec_sheets(plan: str, type_sheets: dict) -> list[str]:
+	"""Put each type on the spec sheet the workbook names ({type name: Spec Sheet}), taking it off another
+	of the plan's sheets if it was there. Returns warnings for the moves."""
+	warnings = []
+	by_sheet: dict[str, set] = {}
+	for type_name, sheet in type_sheets.items():
+		unit_type = resolve_unit_type(plan, type_name)
+		if unit_type:
+			by_sheet.setdefault(sheet, set()).add(unit_type)
+	moving = {t: sheet for sheet, types in by_sheet.items() for t in types}
+	# first off their old sheets (a type is on one sheet only), then onto their new ones
+	for row in frappe.get_all("Spec Sheet Unit Type", filters={"parenttype": "Spec Sheet", "unit_type": ["in", list(moving) or [""]]},
+	                          fields=["parent", "unit_type"]):
+		if row.parent != moving[row.unit_type]:
+			old = frappe.get_doc("Spec Sheet", row.parent)
+			old.set("unit_types", [r for r in old.unit_types if r.unit_type != row.unit_type])
+			old.save()
+			warnings.append(_("{0} moved from Spec Sheet {1} to {2}.").format(
+				frappe.bold(frappe.db.get_value("Unit Type", row.unit_type, "unit_type_name")), row.parent, moving[row.unit_type]))
+	for sheet, types in by_sheet.items():
+		doc = frappe.get_doc("Spec Sheet", sheet)
+		have = {r.unit_type for r in doc.unit_types}
+		if types - have:
+			for unit_type in sorted(types - have):
+				doc.append("unit_types", {"unit_type": unit_type})
+			doc.save()
+	return warnings
 
 
 def _slots(manifests) -> list[str]:
@@ -404,9 +428,6 @@ def save_unit_editor(tender: str, apartments: str | list, settings: str | dict |
 		manifests = {pt: m for pt, m in (apt.get("manifests") or {}).items() if (m or {}).get("manifest")}
 		# none picked: the apartment type's fitted units
 		manifests = manifests or defaults.get(cstr(apt.get("type")).strip().upper(), {})
-		if not manifests:
-			errors.append(_("Apt {0} has no manifests.").format(frappe.bold(number)))
-			continue
 		delivery_date, delivery_ok = _date(apt.get("delivery_date"))
 		if not delivery_ok:
 			errors.append(_("Apt {0}: Delivery Date {1} isn't a valid date.").format(frappe.bold(number), frappe.bold(delivery_date)))
@@ -417,6 +438,8 @@ def save_unit_editor(tender: str, apartments: str | list, settings: str | dict |
 		for m in manifests.values():
 			qty = _whole_number(m.get("qty"), 1)
 			rows.append({**base, "manifest": m["manifest"], "qty": qty if qty is not None else -1})
+		if not manifests:
+			rows.append({**base, "manifest": None, "qty": 1})  # its type has none yet
 	plan = _plan(doc, rows, _site_name(doc), where=lambda r: r["_where"])
 	errors += plan["errors"]
 	if errors:
@@ -501,7 +524,7 @@ def _save_units(doc, rows: list[dict]):
 		name = name or (by_number.get(key) if by_number.get(key) not in kept else None)
 		values = {f: first.get(f) or None for f in ("unit_type", "block", "core", "floor", "number", "unit_name", "delivery_date")}
 		values["sort_order"] = order
-		manifests = [{"manifest": r["manifest"], "unit_no": cint(r["unit_no"]), "project": r.get("project") or None} for r in unit_rows]
+		manifests = [{"manifest": r["manifest"], "unit_no": cint(r["unit_no"]), "project": r.get("project") or None} for r in unit_rows if r.get("manifest")]
 		if name:
 			# a row keeps its final manifest (from the unit's own drawing) while it's the same manifest and No.
 			finals = {(m.manifest, cint(m.unit_no)): m.final_manifest for m in existing[name].rows if m.final_manifest}
@@ -546,6 +569,10 @@ def _child_rows(doc, apartments: list[dict], links: dict) -> list[dict]:
 	for apt in apartments:
 		if apt["type"] not in unit_types:
 			unit_types[apt["type"]] = resolve_unit_type(doc.name, apt["type"], create=True)
+		if not apt["rows"]:
+			rows.append({"unit_type": unit_types[apt["type"]], "block": apt["block"], "core": apt["core"], "floor": apt["floor"],
+			             "number": apt["number"], "unit_name": apt["name"], "delivery_date": apt["delivery_date"], "unit": apt.get("unit"),
+			             "manifest": None, "unit_no": 0, "project": None})
 		for row in apt["rows"]:
 			for unit in row["units"]:
 				rows.append({"unit_type": unit_types[apt["type"]], "block": apt["block"], "core": apt["core"], "floor": apt["floor"],
@@ -605,6 +632,15 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 			continue
 		if not cstr(r.get("unit_type")).strip():
 			errors.append(_("{0}: Apt Type is required.").format(at))
+		if not r.get("manifest"):
+			# no manifests yet: the apartment and its details, its type's manifests come later
+			apt = apartments.setdefault(number.upper(), {
+				"number": number, **{key: cstr(r.get(field)).strip() for field, key, _label in APARTMENT_FIELDS}, "unit": r.get("unit"), "rows": {},
+			})
+			for field, key, label in APARTMENT_FIELDS:
+				if cstr(r.get(field)).strip() != apt[key]:
+					errors.append(_("{0}: Apt {1} has a different {2} on another row.").format(at, frappe.bold(number), _(label)))
+			continue
 		m = manifests.get(r.get("manifest"))
 		if not m:
 			errors.append(_("{0}: {1} isn't one of this tender's manifests.").format(at, frappe.bold(r.get("manifest") or "-")))
@@ -646,16 +682,16 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 		for row in apt["rows"].values():
 			row["pt_total"] = counters[row["project_type"]]
 
-	for apt in apartments.values():
-		if apt["rows"] and not any(row["project_type"] == KITCHEN_PROJECT_TYPE for row in apt["rows"].values()):
-			errors.append(_("Apt {0} needs a Kitchen manifest; its other manifests are created under the kitchen.").format(frappe.bold(apt["number"])))
-
 	# counts against the tender: also warnings, and listed apart so the Tender Units page can show them its own way
 	count_warnings = []
 	if cint(doc.number_of_units) and len(apartments) != cint(doc.number_of_units):
 		count_warnings.append(_("There are {0} apartments; the tender's Number of Units is {1}.").format(len(apartments), cint(doc.number_of_units)))
 	allocation = _allocation(manifests.values(), apartments)
 	warnings += count_warnings
+	waiting = sorted({apt["type"] for apt in apartments.values() if not apt["rows"] and apt["type"]})
+	if waiting:
+		warnings.append(_("No manifests yet for {0}: import each type's Cabinet Vision drawing and make its manifests before creating projects.").format(
+			", ".join(frappe.bold(t) for t in waiting)))
 	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
 	if new_types:
 		warnings.append(_("Not among the plan's House or Apartment Units yet, so saving adds them: {0}").format(", ".join(frappe.bold(t) for t in new_types)))
@@ -749,8 +785,9 @@ def _sync_state(site: str | None, site_name: str, apartments: dict) -> dict:
 				for field, value in want.items():
 					if cstr(p.get(field) or "") != cstr(value or ""):
 						changes.append(f"{_(label)} {labels[field]}")
-		kitchen = next((row for row in apt["rows"].values() if row["project_type"] == KITCHEN_PROJECT_TYPE), None)
-		if kitchen and not by_name.get(kitchen["units"][0].get("match")):
+		# the apartment's main fitted unit (rows are kitchen first) decides whether it's new
+		main = next(iter(apt["rows"].values()), None)
+		if main and not by_name.get(main["units"][0].get("match")):
 			apt["sync"], apt["changes"] = "new", []
 		elif missing or changes:
 			apt["sync"], apt["changes"] = "changed", changes + [_("{0} to create").format(_(label)) for label in missing]
@@ -804,6 +841,10 @@ def create_unit_projects(tender: str):
 		frappe.throw(_("The projects are already being created."))
 	if not _stored_rows(doc):
 		frappe.throw(_("There are no units yet. Add them on the Tender Units page, or upload the workbook there."))
+	waiting = fill_type_manifests(doc)
+	if waiting:
+		frappe.throw(_("No manifests yet for {0}: import each type's Cabinet Vision drawing and make its manifests first.").format(
+			", ".join(frappe.bold(t) for t in waiting)), title=_("Manifests needed"))
 	if preview_units(doc.name)["errors"]:
 		frappe.throw(_("Fix the errors in the preview first."))
 
@@ -816,6 +857,29 @@ def create_unit_projects(tender: str):
 		tender=doc.name,
 		now=frappe.flags.in_test,
 	)
+
+
+def fill_type_manifests(doc) -> list[str]:
+	"""Give each unit with no manifests its type's (the fitted units its Cabinet Vision drawing made).
+	Returns the types still without any, whose units can't have projects yet."""
+	defaults = _type_defaults(doc.name)
+	rows, changed = [], False
+	for r in _table_rows(doc):
+		if r.get("manifest"):
+			rows.append(r)
+			continue
+		mine = defaults.get(cstr(r.get("unit_type")).strip().upper(), {})
+		for m in mine.values():
+			rows.append({**{k: v for k, v in r.items() if k not in ("_child", "_row")}, "manifest": m["manifest"], "qty": m["qty"], "unit_no": 0})
+			changed = True
+		if not mine:
+			rows.append(r)
+	if changed:
+		plan = _plan(doc, rows, _site_name(doc), where=_where_apartment)
+		if not plan["errors"]:
+			_save_units(doc, _child_rows(doc, plan["apartments"], _row_links(doc)))
+	waiting = {cstr(r.get("unit_type")) for r in _table_rows(doc) if not r.get("manifest")}
+	return sorted(t for t in waiting if t)
 
 
 def build_unit_projects(tender: str):
@@ -844,19 +908,21 @@ def build_unit_projects(tender: str):
 			# the type's configuration points at the manifests of its first apartment
 			first = {r["project_type"]: r["manifest"] for r in apartments[0]["rows"]}
 			slots = {CONFIGURATION_SLOT[pt]: production[m] for pt, m in first.items() if pt in CONFIGURATION_SLOT}
-			frappe.db.set_value("Project Unit Configuration", code, {"pre_production_manifest": first.get(KITCHEN_PROJECT_TYPE), **slots})
+			main_manifest = first.get(KITCHEN_PROJECT_TYPE) or next(iter(first.values()), None)
+			frappe.db.set_value("Project Unit Configuration", code, {"pre_production_manifest": main_manifest, **slots})
 			stats["configurations"] += 1
 
 			for apt in apartments:
-				# a project per unit, Kitchen first: the others go under the apartment's (first) kitchen
-				kitchen = None
+				# a project per unit; the main one is the apartment's first fitted unit (its kitchen, or e.g. its
+				# first wardrobe when it has no kitchen) and the other project types go under it
+				main, main_type = None, apt["rows"][0]["project_type"] if apt["rows"] else None
 				for row in apt["rows"]:
 					for unit in row["units"]:
-						parent = None if row["project_type"] == KITCHEN_PROJECT_TYPE else kitchen
+						parent = None if row["project_type"] == main_type else main
 						project = _upsert_unit(doc, site, site_name, customer, code, apt, row, unit, parent, production, stats,
 						                       spec_sheets.get(apt.get("unit")))
-						if row["project_type"] == KITCHEN_PROJECT_TYPE and not kitchen:
-							kitchen = project
+						if row["project_type"] == main_type and not main:
+							main = project
 						if unit["child"]:
 							frappe.db.set_value("Unit Manifest", unit["child"], "project", project, update_modified=False)
 				done += 1
@@ -1272,12 +1338,3 @@ def _whole_number(value, default):
 	if number < 0 or number != int(number):
 		return None
 	return int(number)
-
-
-def _sheet_name(number: int, title: str, taken: list[str]) -> str:
-	base = re.sub(r"[\[\]:*?/\\]", "-", f"{number}. {title}").strip()[:31].rstrip()
-	name, n = base, 2
-	while name in taken:
-		suffix = f" ({n})"
-		name, n = base[: 31 - len(suffix)] + suffix, n + 1
-	return name
