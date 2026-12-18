@@ -3,8 +3,8 @@
 
 """The Cabinet Vision Browser: the tree view of a job (/app/cabinet-vision-job/view/tree).
 
-Job → Room → Base / Wall / Tall (and Plinths, Fillers, Shelves, Worktops) → Cabinet →
-Parts by material / Doors & fronts / Drawers & roll-outs / Accessories → each row.
+Job → Room → Cabinet. A cabinet's panel shows all of it: its size, material take-off (where the
+Items are set), doors, drawers, accessories and parts.
 
 Everything comes from the job's own tables. A cabinet is known by its CV cabinet ID within the job,
 and its parts / doors / drawers / accessories are the job's rows carrying that ID.
@@ -22,18 +22,6 @@ from frappe.utils import cint, flt, sbool
 SEP = "::"
 NO_ROOM = "(No room)"
 NO_MATERIAL = "(No material)"
-# Cabinets group by type; everything else by category, in this order
-GROUPS = ["Base", "Wall", "Tall", "Other", "Toe Kick", "Filler", "Shelf", "Worktop"]
-GROUP_LABELS = {
-	"Base": "Base Cabinets",
-	"Wall": "Wall Cabinets",
-	"Tall": "Tall Cabinets",
-	"Other": "Other Cabinets",
-	"Toe Kick": "Plinths",
-	"Filler": "Fillers",
-	"Shelf": "Shelves",
-	"Worktop": "Worktops",
-}
 JOB = "Cabinet Vision Job"
 ROW_DOCTYPES = {
 	"part": "Cabinet Vision Part",
@@ -60,10 +48,6 @@ def _check_job(job: str):
 		return False
 	frappe.has_permission("Cabinet Vision Job", "read", doc=job, throw=True)
 	return True
-
-
-def _group_of(cabinet) -> str:
-	return cabinet.cabinet_type if cabinet.category == "Cabinet" else cabinet.category
 
 
 def _cabinets(job: str) -> list:
@@ -141,17 +125,7 @@ def get_children(doctype=None, parent=None, is_root=False, job=None, **kwargs):
 
 	kind, *keys = _split(parent)
 	if kind == "room":
-		return _group_nodes(job, keys[0])
-	if kind == "grp":
-		return _cabinet_nodes(job, keys[0], keys[1])
-	if kind == "cab":
-		return _cabinet_section_nodes(job, keys[0])
-	if kind == "parts":
-		return _part_material_nodes(job, keys[0])
-	if kind == "pmat":
-		return _part_nodes(job, keys[0], keys[1])
-	if kind in ("doors", "drawers", "accs"):
-		return _row_nodes(kind, job, keys[0])
+		return _cabinet_nodes(job, keys[0])
 	return []
 
 
@@ -172,22 +146,10 @@ def _room_nodes(job: str) -> list[dict]:
 	]
 
 
-def _group_nodes(job: str, room: str) -> list[dict]:
-	counts = defaultdict(int)
-	for c in _cabinets(job):
-		if (c.room or NO_ROOM) == room:
-			counts[_group_of(c)] += 1
-	return [
-		{"value": _value("grp", room, g), "title": _(GROUP_LABELS[g]), "badge": counts[g], "kind": "group", "expandable": 1}
-		for g in GROUPS
-		if counts.get(g)
-	]
-
-
-def _cabinet_nodes(job: str, room: str, group: str) -> list[dict]:
+def _cabinet_nodes(job: str, room: str) -> list[dict]:
 	out = []
 	for c in _cabinets(job):
-		if (c.room or NO_ROOM) != room or _group_of(c) != group:
+		if (c.room or NO_ROOM) != room:
 			continue
 		out.append(
 			{
@@ -197,33 +159,10 @@ def _cabinet_nodes(job: str, room: str, group: str) -> list[dict]:
 				"by_others": c.by_others,
 				"kind": "cabinet",
 				"cabinet": c.cv_cabinet_id,
-				"expandable": 1 if (c.part_count or c.door_count or c.drawer_count) else 0,
+				"expandable": 0,
 			}
 		)
 	return out
-
-
-def _cabinet_section_nodes(job: str, cabinet) -> list[dict]:
-	counts = {
-		table: frappe.db.count(doctype, {"parent": job, "parenttype": JOB, "cv_cabinet_id": cint(cabinet)})
-		for table, doctype in (
-			("parts", ROW_DOCTYPES["part"]),
-			("doors", ROW_DOCTYPES["door"]),
-			("drawers", ROW_DOCTYPES["drawer"]),
-			("accs", ROW_DOCTYPES["accessory"]),
-		)
-	}
-	labels = {
-		"parts": _("Parts by material"),
-		"doors": _("Doors & fronts"),
-		"drawers": _("Drawers & roll-outs"),
-		"accs": _("Accessories"),
-	}
-	return [
-		{"value": _value(kind, cabinet), "title": labels[kind], "badge": counts[kind], "kind": kind, "cabinet": cabinet, "expandable": 1}
-		for kind in ("parts", "doors", "drawers", "accs")
-		if counts[kind]
-	]
 
 
 def _cabinet_parts(job: str, cabinet) -> list:
@@ -236,69 +175,6 @@ def _cabinet_parts(job: str, cabinet) -> list:
 	)
 
 
-def _part_material_nodes(job: str, cabinet) -> list[dict]:
-	groups = defaultdict(list)
-	for p in _cabinet_parts(job, cabinet):
-		groups[p.material or ""].append(p)
-	out = []
-	for material, rows in groups.items():
-		out.append(
-			{
-				"value": _value("pmat", cabinet, material or "-"),
-				"title": material or _(NO_MATERIAL),
-				"badge": len(rows),
-				"kind": "part_material",
-				"cabinet": cabinet,
-				"material": material,
-				"expandable": 1,
-			}
-		)
-	out.sort(key=lambda n: -n["badge"])
-	return out
-
-
-def _part_nodes(job: str, cabinet, material: str) -> list[dict]:
-	material = "" if material == "-" else material
-	return [
-		{
-			"value": _value("part", p.name),
-			"title": p.description or _("Part"),
-			"badge": "" if p.is_hardware else f"{round(flt(p.width_mm)):g} × {round(flt(p.length_mm)):g}",
-			"kind": "part",
-			"cabinet": cabinet,
-			"expandable": 0,
-		}
-		for p in _cabinet_parts(job, cabinet)
-		if (p.material or "") == material
-	]
-
-
-def _row_nodes(kind: str, job: str, cabinet) -> list[dict]:
-	title_field, leaf = {
-		"doors": ("door_name", "door"),
-		"drawers": ("drawer_name", "drawer"),
-		"accs": ("accessory", "accessory"),
-	}[kind]
-	fields = ["name", title_field, "width_mm", "height_mm"] if kind != "accs" else ["name", title_field, "qty"]
-	if kind == "doors":
-		fields.append("hinge_side")
-	if kind == "drawers":
-		fields.append("kind")
-	out = []
-	for r in _rows(ROW_DOCTYPES[leaf], job, cabinet, fields):
-		if kind == "accs":
-			badge = f"× {flt(r.qty):g}"
-		else:
-			badge = f"{round(flt(r.width_mm)):g} × {round(flt(r.height_mm)):g}"
-		title = r.get(title_field) or _("Row")
-		if kind == "doors" and r.hinge_side in ("L", "R"):
-			title += f" ({r.hinge_side})"
-		if kind == "drawers":
-			title = f"{_(r.kind)}: {title}"
-		out.append({"value": _value(leaf, r.name), "title": title, "badge": badge, "kind": leaf, "cabinet": cabinet, "expandable": 0})
-	return out
-
-
 # ------------------------------------------------------------------------------------------- panel
 
 
@@ -308,25 +184,16 @@ def get_node_detail(job: str, value: str) -> dict:
 	if not _check_job(job):
 		return {}
 	kind, *keys = _split(value)
-	if value == job or kind not in ("room", "grp", "cab", "parts", "pmat", "doors", "drawers", "accs", "part", "door", "drawer", "accessory"):
-		return _job_detail(job)
 	if kind == "room":
 		return _room_detail(job, keys[0])
-	if kind == "grp":
-		return _group_detail(job, keys[0], keys[1])
-	if kind in ("cab", "parts", "doors", "drawers", "accs"):
+	if kind == "cab":
 		return _cabinet_detail(job, keys[0])
-	if kind == "pmat":
-		return _part_material_detail(job, keys[0], keys[1])
-	return _row_detail(job, kind, keys[0])
+	return _job_detail(job)
 
 
 def _job_detail(job: str) -> dict:
 	doc = frappe.get_doc(JOB, job)
 	cabinets = _cabinets(job)
-	groups = defaultdict(int)
-	for c in cabinets:
-		groups[_group_of(c)] += 1
 	return {
 		"kind": "job",
 		"name": doc.name,
@@ -338,7 +205,6 @@ def _job_detail(job: str) -> dict:
 			{"label": _("Parts"), "value": doc.part_count},
 			{"label": _("Materials"), "value": len(doc.materials)},
 		],
-		"groups": [{"label": _(GROUP_LABELS[g]), "value": groups[g]} for g in GROUPS if groups.get(g)],
 		"takeoff": [_takeoff_row(m) for m in doc.materials],
 		"moldings": [{"style": m.style, "length_m": m.lineal_m, "miters": m.miters} for m in doc.moldings],
 	}
@@ -369,16 +235,6 @@ def _room_detail(job: str, room: str) -> dict:
 		"specs": [{"label": k, "value": v} for k, v in specs if v and v != "None"],
 		"cabinets": [_cabinet_row(c) for c in cabinets],
 		"takeoff": [_takeoff_row(m) for m in _material_rows(job, room)],
-	}
-
-
-def _group_detail(job: str, room: str, group: str) -> dict:
-	cabinets = [c for c in _cabinets(job) if (c.room or NO_ROOM) == room and _group_of(c) == group]
-	return {
-		"kind": "group",
-		"title": _(GROUP_LABELS.get(group, group)),
-		"subtitle": room,
-		"cabinets": [_cabinet_row(c) for c in cabinets],
 	}
 
 
@@ -431,9 +287,9 @@ def _cabinet_detail(job: str, cabinet) -> dict:
 	if not cab:
 		return {}
 	parts = _cabinet_parts(job, cabinet)
+	doors = _rows(ROW_DOCTYPES["door"], job, cabinet, ["door_name", "width_mm", "height_mm", "hinge_side"])
 	drawers = _rows(ROW_DOCTYPES["drawer"], job, cabinet, ["kind", "drawer_name", "width_mm", "height_mm", "depth_mm"])
 	accessories = _rows(ROW_DOCTYPES["accessory"], job, cabinet, ["accessory", "qty"])
-	door_count = frappe.db.count(ROW_DOCTYPES["door"], {"parent": job, "parenttype": JOB, "cv_cabinet_id": cint(cabinet)})
 	return {
 		"kind": "cabinet",
 		"title": cab.cabinet_name,
@@ -453,67 +309,19 @@ def _cabinet_detail(job: str, cabinet) -> dict:
 		],
 		"cards": [
 			{"label": _("Parts"), "value": len(parts)},
-			{"label": _("Doors & fronts"), "value": door_count},
+			{"label": _("Doors & fronts"), "value": len(doors)},
 			{"label": _("Drawers & roll-outs"), "value": len(drawers)},
 			{"label": _("Accessories"), "value": len(accessories)},
 		],
+		"doors": [{"name": d.door_name, "size": _size(d), "hinge_side": d.hinge_side if d.hinge_side in ("L", "R") else ""} for d in doors],
 		"drawers": [{"kind": d.kind, "name": d.drawer_name, "size": _size(d)} for d in drawers],
 		"accessories": [{"name": a.accessory, "qty": a.qty} for a in accessories],
 		"takeoff": _takeoff(job, cab.room, parts),
-	}
-
-
-def _part_material_detail(job: str, cabinet, material: str) -> dict:
-	material = "" if material == "-" else material
-	parts = [p for p in _cabinet_parts(job, cabinet) if (p.material or "") == material]
-	cab = _cabinet(job, cabinet)
-	m = _job_materials(job, cab.room).get(material)
-	return {
-		"kind": "part_material",
-		"title": material or _(NO_MATERIAL),
-		"subtitle": " · ".join(x for x in (m.material_type if m else None, cab.cabinet_name, cab.room) if x),
-		"job": job,
-		"material": material,
-		"item": m.item if m else None,
-		"room": m.room if m else None,
-		"mappable": 1 if m else 0,
-		"takeoff": _takeoff(job, cab.room, parts),
 		"parts": [
-			{"description": p.description, "w": flt(p.width_mm), "l": flt(p.length_mm), "area_m2": flt(p.area_m2),
-			 "edge_band": p.edge_band, "is_hardware": p.is_hardware}
-			for p in parts
+			{"description": p.description, "material": p.material, "w": flt(p.width_mm), "l": flt(p.length_mm),
+			 "area_m2": flt(p.area_m2), "edge_band": p.edge_band, "is_hardware": p.is_hardware}
+			for p in sorted(parts, key=lambda p: (p.material or "", p.description or ""))
 		],
-	}
-
-
-def _row_detail(job: str, kind: str, rowname: str) -> dict:
-	doctype = ROW_DOCTYPES.get(kind)
-	if not doctype:
-		return {}
-	row = frappe.db.get_value(doctype, {"name": rowname, "parent": job, "parenttype": JOB}, "*", as_dict=True)
-	if not row:
-		return {}
-	meta = frappe.get_meta(doctype)
-	specs = []
-	for df in meta.fields:
-		if df.fieldtype in ("Section Break", "Column Break", "Tab Break") or df.fieldname in ("cabinet_name", "cv_cabinet_id"):
-			continue
-		value = row.get(df.fieldname)
-		if value in (None, "", 0) and df.fieldtype != "Check":
-			continue
-		if df.fieldtype == "Check":
-			if not value:
-				continue
-			value = _("Yes")
-		elif df.fieldtype == "Float":
-			value = f"{flt(value, cint(df.precision) or 3):g}"
-		specs.append({"label": _(df.label), "value": value})
-	title = row.get("description") or row.get("door_name") or row.get("drawer_name") or row.get("accessory")
-	return {
-		"kind": kind,
-		"title": title,
-		"subtitle": row.cabinet_name,
-		"specs": specs,
 	}
 
 

@@ -167,10 +167,8 @@ function cv_show_detail(view, value) {
 			const render = {
 				job: cv_render_job,
 				room: cv_render_room,
-				group: cv_render_group,
 				cabinet: cv_render_cabinet,
-				part_material: cv_render_part_material,
-			}[d.kind] || cv_render_row;
+			}[d.kind] || cv_render_job;
 			view.$panel.html(`<div class="cv-panel">${render(d)}</div>`);
 		});
 }
@@ -328,7 +326,6 @@ function cv_render_job(d) {
 	return (
 		cv_header(d, cv_open_button("Cabinet Vision Job", d.name, __("Open Job"))) +
 		cv_cards(d.cards) +
-		cv_section(__("Cabinets"), cv_cards(d.groups)) +
 		cv_takeoff_by_room(d.takeoff) +
 		cv_section(__("Moldings"), moldings)
 	);
@@ -356,14 +353,30 @@ function cv_render_room(d) {
 	);
 }
 
-function cv_render_group(d) {
-	return cv_header(d) + cv_cabinet_table(d.cabinets);
-}
-
 function cv_render_cabinet(d) {
 	const drawers = (d.drawers || []).length
 		? `<table class="table table-sm cv-table"><tbody>${d.drawers
 				.map((r) => `<tr><td>${cv_esc(__(r.kind))}</td><td>${cv_esc(r.name)}</td><td class="text-right">${cv_esc(r.size)} mm</td></tr>`)
+				.join("")}</tbody></table>`
+		: "";
+	const doors = (d.doors || []).length
+		? `<table class="table table-sm cv-table"><tbody>${d.doors
+				.map((r) => `<tr><td>${cv_esc(r.name)}${r.hinge_side ? ` <span class="text-muted">(${cv_esc(r.hinge_side)})</span>` : ""}</td><td class="text-right">${cv_esc(r.size)} mm</td></tr>`)
+				.join("")}</tbody></table>`
+		: "";
+	const parts = (d.parts || []).length
+		? `<table class="table table-sm cv-table">
+			<thead><tr><th>${__("Part")}</th><th>${__("Material")}</th><th class="text-right">${__("W × L (mm)")}</th><th class="text-right">${__("Area (m²)")}</th><th>${__("Edge Band")}</th></tr></thead>
+			<tbody>${d.parts
+				.map(
+					(p) => `<tr>
+						<td>${cv_esc(p.description)}</td>
+						<td>${cv_esc(p.material)}</td>
+						<td class="text-right">${p.is_hardware ? `<span class="text-muted">${__("hardware")}</span>` : `${cv_num(p.w, 1)} × ${cv_num(p.l, 1)}`}</td>
+						<td class="text-right">${p.is_hardware ? "" : cv_num(p.area_m2, 4)}</td>
+						<td>${cv_esc(p.edge_band)}</td>
+					</tr>`
+				)
 				.join("")}</tbody></table>`
 		: "";
 	const accessories = (d.accessories || []).length
@@ -376,33 +389,11 @@ function cv_render_cabinet(d) {
 		cv_cards(d.cards) +
 		cv_specs(d.specs) +
 		cv_section(__("Material take-off"), cv_takeoff(d.takeoff)) +
+		cv_section(__("Doors & fronts"), doors) +
 		cv_section(__("Drawers & roll-outs"), drawers) +
-		cv_section(__("Accessories"), accessories)
+		cv_section(__("Accessories"), accessories) +
+		cv_section(__("Parts"), parts)
 	);
-}
-
-function cv_render_part_material(d) {
-	const parts = `<table class="table table-sm cv-table">
-		<thead><tr><th>${__("Part")}</th><th class="text-right">${__("W × L (mm)")}</th><th class="text-right">${__("Area (m²)")}</th><th>${__("Edge Band")}</th></tr></thead>
-		<tbody>${(d.parts || [])
-			.map(
-				(p) => `<tr>
-					<td>${cv_esc(p.description)}</td>
-					<td class="text-right">${p.is_hardware ? `<span class="text-muted">${__("hardware")}</span>` : `${cv_num(p.w, 1)} × ${cv_num(p.l, 1)}`}</td>
-					<td class="text-right">${p.is_hardware ? "" : cv_num(p.area_m2, 4)}</td>
-					<td>${cv_esc(p.edge_band)}</td>
-				</tr>`
-			)
-			.join("")}</tbody></table>`;
-	const links = d.job ? cv_open_button("Cabinet Vision Job", d.job, __("Open Job")) : "";
-	const item = d.material
-		? `<div class="small text-muted cv-item">${__("ERPNext Item")}: ${cv_item_cell({ ...d, material_name: d.material })}</div>`
-		: "";
-	return cv_header(d, links) + item + cv_takeoff(d.takeoff) + parts;
-}
-
-function cv_render_row(d) {
-	return cv_header(d) + cv_specs(d.specs);
 }
 
 // ------------------------------------------------------------------------------------- styles
