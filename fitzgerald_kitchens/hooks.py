@@ -354,6 +354,7 @@ fixtures = [
 					"Delivery",
 					"Fitting",
 					"Sign-off",
+					"Painted Doors",
 				],
 			]
 		],

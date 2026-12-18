@@ -381,7 +381,7 @@ def get_unit_editor(tender: str) -> dict:
 			"name": doc.name, "tender_name": doc.tender_name, "party": doc.party_title or doc.party_name,
 			"party_type": doc.party_type, "project": doc.project, "status": doc.unit_import_status,
 			"site_name": _site_name(doc), "number_of_units": cint(doc.number_of_units),
-			"unit_site_name": doc.unit_site_name, "company": doc.company, "project_template": doc.project_template,
+			"unit_site_name": doc.unit_site_name, "company": doc.company,
 			"summary": doc.unit_import_summary,
 			"can_write": doc.has_permission("write"), "can_create_projects": frappe.has_permission("Project", "create"),
 		},
@@ -404,13 +404,13 @@ def get_unit_editor(tender: str) -> dict:
 @frappe.whitelist()
 def save_unit_editor(tender: str, apartments: str | list, settings: str | dict | None = None) -> dict:
 	"""Save the page's apartments into the Units table (a row per apartment per manifest), and its
-	Site Name, Company and Project Template, if they pass the checks."""
+	Site Name and Company, if they pass the checks. (Each spec sheet sets its units' project template.)"""
 	doc = _get_tender(tender, "write")
 	if isinstance(apartments, str):
 		apartments = json.loads(apartments)
 	if isinstance(settings, str):
 		settings = json.loads(settings)
-	for key, field in (("site_name", "unit_site_name"), ("company", "company"), ("project_template", "project_template")):
+	for key, field in (("site_name", "unit_site_name"), ("company", "company")):
 		if settings and key in settings:
 			doc.set(field, cstr(settings[key]).strip() or None)
 	rows, errors, seen = [], [], set()
@@ -1052,7 +1052,8 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		"customer": customer,
 		"fk_developer": customer,
 	}
-	start_date = _expected_start_date(doc.project_template, apt.get("delivery_date"))
+	template = _project_template(doc, spec_sheet)
+	start_date = _expected_start_date(template, apt.get("delivery_date"))
 	if start_date:
 		values["expected_start_date"] = start_date
 	if unit.get("final"):
@@ -1067,18 +1068,30 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		else:
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", existing, values)
-		_apply_template_if_no_tasks(existing, doc.project_template)
+		_apply_template_if_no_tasks(existing, template)
 		schedule_unit_tasks(existing, apt.get("delivery_date"))
 		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
 		return existing
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
-	                         **({"project_template": doc.project_template} if doc.project_template else {})})
+	                         **({"project_template": template} if template else {})})
 	project.insert()
 	schedule_unit_tasks(project.name, apt.get("delivery_date"))
 	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
 	return project.name
+
+
+def _project_template(doc, spec_sheet: str | None) -> str | None:
+	"""The tasks a unit's projects get: its spec sheet's Project Template (e.g. one with Painted Doors), else
+	the plan's old plan-wide one, else the Standard Template."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import DEFAULT_PROJECT_TEMPLATE
+
+	template = spec_sheet and frappe.get_cached_value("Spec Sheet", spec_sheet, "project_template")
+	template = template or doc.project_template
+	if not template and frappe.db.exists("Project Template", DEFAULT_PROJECT_TEMPLATE):
+		template = DEFAULT_PROJECT_TEMPLATE
+	return template
 
 
 def _apply_template_if_no_tasks(project: str, template: str | None):

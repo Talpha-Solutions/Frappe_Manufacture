@@ -26,6 +26,8 @@ from fitzgerald_kitchens.api.planning_dashboard import (
 )
 
 FACTORY = ["Programming", "Cut", "Edge", "Assembly"]
+# factory work: the stages, and what runs alongside them (Painted Doors), which is never a unit's stage
+FACTORY_WORK = FACTORY + ["Painted Doors"]
 KITCHEN_HOURS_DAYS = 90  # kitchens whose Assembly finished in this many days give the hours per kitchen
 
 
@@ -46,10 +48,10 @@ def get(week_offset: int = 0) -> dict:
 	# on the floor: the current stage is a factory one; in production once someone is working on it
 	floor = {p: s for p, s in stage.items() if s in FACTORY}
 	working = {p for p in floor if stage_task.get(p) and stage_task[p].status == "Working"}
-	queue = [t for t in tasks if t.type in FACTORY and t.status not in CLOSED]
+	queue = [t for t in tasks if t.type in FACTORY_WORK and t.status not in CLOSED]
 	names = _people({a for t in queue for a in _assignees(t)})
 	late = lambda t: (day - getdate(t.exp_end_date)).days if t.exp_end_date and getdate(t.exp_end_date) < day else 0
-	hours = week_hours(start, end, FACTORY)
+	hours = week_hours(start, end, FACTORY_WORK)
 	stations = _workstations(start, end)
 
 	return {
@@ -66,7 +68,7 @@ def get(week_offset: int = 0) -> dict:
 			"downtime": round(sum(w["downtime"] for w in stations), 2) if stations else None,
 		},
 		"stages": [{"stage": s, "units": Counter(floor.values()).get(s, 0)} for s in FACTORY],
-		"stage_hours": [s for s in _hours_per_unit_by_stage(day) if s["stage"] in FACTORY],
+		"stage_hours": [s for s in _hours_per_unit_by_stage(day) if s["stage"] in FACTORY_WORK],
 		"queue": [{"name": t.name, "type": t.type, "status": t.status, "project": t.project,
 		           "project_name": (projects.get(t.project) or {}).get("project_name") or t.project,
 		           "start": t.exp_start_date, "end": t.exp_end_date, "days_late": late(t),
@@ -80,7 +82,7 @@ def _kitchen_hours(tasks, day) -> dict:
 	KITCHEN_HOURS_DAYS days, the submitted timesheet hours on its factory tasks; their average."""
 	since = add_days(day, -KITCHEN_HOURS_DAYS)
 	finished = {t.project for t in tasks if t.type == "Assembly" and t.status == "Completed" and t.completed_on and getdate(t.completed_on) >= since}
-	factory_tasks = {t.name: t.project for t in tasks if t.project in finished and t.type in FACTORY}
+	factory_tasks = {t.name: t.project for t in tasks if t.project in finished and t.type in FACTORY_WORK}
 	sheets = _readable_timesheets(submitted=True)
 	if not factory_tasks or not sheets:
 		return {"hours_per_kitchen": None, "kitchens_measured": 0}

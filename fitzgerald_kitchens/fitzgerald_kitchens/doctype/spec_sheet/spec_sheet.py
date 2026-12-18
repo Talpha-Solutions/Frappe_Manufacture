@@ -13,6 +13,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import DEFAULT_PROJECT_TEMPLATE
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_template.spec_template import clean_line, get_template_lines
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import plan_unit_types, refresh_unit_types
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
@@ -28,6 +29,8 @@ class SpecSheet(Document):
 			for line in get_template_lines(self.spec_template):
 				self.append("lines", line)
 		self.spec_name = (self.spec_name or "").strip()
+		if not self.project_template and frappe.db.exists("Project Template", DEFAULT_PROJECT_TEMPLATE):
+			self.project_template = DEFAULT_PROJECT_TEMPLATE
 		self._validate_lines()
 		self._validate_unit_types()
 		# one note per category, and none left blank

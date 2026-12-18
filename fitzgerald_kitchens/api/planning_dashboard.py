@@ -17,6 +17,9 @@ from fitzgerald_kitchens.api.common import get_list
 
 # a fitted unit's life, in order (the Standard Template's task types)
 STAGES = ["Survey", "Drawing", "Programming", "Cut", "Edge", "Assembly", "Despatch", "Delivery", "Fitting", "Sign-off"]
+# work that runs alongside the stages (doors painted at Coolboy while the rest is cut, edged and assembled):
+# never a unit's current stage, but its hours count
+PARALLEL = ["Painted Doors"]
 CLOSED = ["Completed", "Cancelled", "Template"]
 TASK_FIELDS = ["name", "subject", "type", "project", "status", "exp_start_date", "exp_end_date", "completed_on", "_assign"]
 STAGE_HOURS_DAYS = 90  # hours per stage look back this far
@@ -146,9 +149,11 @@ def _hours_per_unit_by_stage(day) -> list[dict]:
 	                            fields=["name", "type"], as_list=True))
 	projects = dict(frappe.get_all("Task", filters={"name": ["in", list(types)] or [""]}, fields=["name", "project"], as_list=True))
 	total, units = defaultdict(float), defaultdict(set)
+	stages = STAGES + PARALLEL
 	for l in logs:
 		stage = types.get(l.task)
-		if stage in STAGES:
+		if stage in stages:
 			total[stage] += flt(l.hours)
 			units[stage].add(projects.get(l.task))
-	return [{"stage": s, "hours": round(total[s] / len(units[s]), 2) if units[s] else 0, "units": len(units[s])} for s in STAGES]
+	return [{"stage": s, "hours": round(total[s] / len(units[s]), 2) if units[s] else 0, "units": len(units[s])}
+	        for s in stages if s in STAGES or units[s]]

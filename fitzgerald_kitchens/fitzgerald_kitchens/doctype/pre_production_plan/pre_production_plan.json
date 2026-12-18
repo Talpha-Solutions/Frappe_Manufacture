@@ -182,7 +182,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Tasks added to each unit project",
+   "description": "Set on each Spec Sheet now; this old plan-wide value is only used for units whose spec sheet has none.",
    "fieldname": "project_template",
    "fieldtype": "Link",
    "hidden": 1,
@@ -258,7 +258,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-18 12:35:01.534304",
+ "modified": "2026-12-18 13:15:48.996712",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

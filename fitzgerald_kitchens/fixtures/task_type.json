@@ -78,5 +78,13 @@
   "modified": "2026-12-16 14:19:47.090457",
   "name": "Sign-off",
   "weight": 0.0
+ },
+ {
+  "description": null,
+  "docstatus": 0,
+  "doctype": "Task Type",
+  "modified": "2026-12-18 13:15:48.996712",
+  "name": "Painted Doors",
+  "weight": 0.0
  }
 ]

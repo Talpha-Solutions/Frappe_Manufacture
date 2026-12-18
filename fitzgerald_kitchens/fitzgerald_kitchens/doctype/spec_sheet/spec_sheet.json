@@ -13,6 +13,7 @@
   "tender_name",
   "column_break_details",
   "spec_template",
+  "project_template",
   "revision",
   "section_unit_types",
   "unit_types",
@@ -69,6 +70,13 @@
    "fieldtype": "Link",
    "label": "Spec Template",
    "options": "Spec Template"
+  },
+  {
+   "fieldname": "project_template",
+   "fieldtype": "Link",
+   "label": "Project Template",
+   "options": "Project Template",
+   "description": "The tasks the projects of this sheet's units get (e.g. with Painted Doors); Standard Template when blank."
   },
   {
    "default": "1",
@@ -159,7 +167,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-10 15:31:41.390366",
+ "modified": "2026-12-18 13:15:48.996712",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Spec Sheet",

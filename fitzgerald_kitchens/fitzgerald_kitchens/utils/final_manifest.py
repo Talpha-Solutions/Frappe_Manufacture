@@ -11,7 +11,7 @@ from frappe import _
 
 # the tasks that make, label or move the unit's materials (both stage templates' names); Materials
 # (ordering) isn't held: ordering ahead from the estimate is normal
-FACTORY_TASK_TYPES = {"Manufacturing", "Programming", "Cut", "Edge", "Assembly", "Despatch", "Dispatch", "Delivery"}
+FACTORY_TASK_TYPES = {"Manufacturing", "Programming", "Cut", "Edge", "Painted Doors", "Assembly", "Despatch", "Dispatch", "Delivery"}
 
 
 def final_manifest_pending(project: str | dict | None) -> bool:
