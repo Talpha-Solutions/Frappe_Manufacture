@@ -53,6 +53,9 @@ def after_install():
 	from fitzgerald_kitchens.setup.project_templates import ensure_project_templates
 
 	ensure_project_templates()
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_group.spec_group import ensure_root as ensure_spec_group_root
+
+	ensure_spec_group_root()
 	ensure_projects_settings_fields()
 	ensure_project_bom_fields()
 	ensure_production_plan_fields()

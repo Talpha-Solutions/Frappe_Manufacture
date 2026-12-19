@@ -11,7 +11,7 @@ from frappe.model.document import Document
 
 # what a spec line carries from the template to a sheet
 LINE_FIELDS = (
-	"category", "line", "kind", "item_group", "attribute_type", "qty_label", "applies_to", "cv_role", "show_to_factory",
+	"category", "line", "kind", "picks_from_type", "picks_from", "attribute_type", "qty_label", "applies_to", "cv_role", "show_to_factory",
 	"appliance_details", "position",
 )
 
@@ -35,12 +35,14 @@ def clean_line(row):
 	row.line = (row.line or "").strip()
 	row.position = row.position or None
 	if row.kind == "Attribute":
-		for field in ("item_group", "qty_label", "default_qty", "item", "item_name", "qty", "cv_role", "appliance_details", "model_number", "energy_rating", "fitting"):
+		for field in ("picks_from_type", "picks_from", "qty_label", "default_qty", "item", "item_name", "qty", "cv_role", "appliance_details", "model_number", "energy_rating", "fitting"):
 			if row.meta.has_field(field):
 				row.set(field, None)
 		row.applies_to = "All"
 	else:
 		row.attribute_type = None
+		if not row.picks_from_type:
+			row.picks_from = None
 		if row.kind != "Material":
 			row.applies_to = "All"
 			row.cv_role = None

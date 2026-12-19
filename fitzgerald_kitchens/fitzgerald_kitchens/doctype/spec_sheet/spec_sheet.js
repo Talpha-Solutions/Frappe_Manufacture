@@ -7,13 +7,8 @@ const SPEC_TEMPLATE_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.sp
 frappe.ui.form.on("Spec Sheet", {
 	setup(frm) {
 		frm.set_query("spec_template", () => ({ filters: { disabled: 0 } }));
-		// a line's Item comes from its Item Group (or a group under it)
-		frm.set_query("item", "lines", (doc, cdt, cdn) => {
-			const row = locals[cdt][cdn];
-			const filters = { disabled: 0 };
-			if (row.item_group) filters.item_group = ["descendants of (inclusive)", row.item_group];
-			return { filters };
-		});
+		// a line's Item comes from its Item Group or its Spec Group
+		frm.set_query("item", "lines", (doc, cdt, cdn) => pick_query(locals[cdt][cdn]));
 		// the plan's own unit types
 		frm.set_query("unit_type", "unit_types", () => ({ filters: { pre_production_plan: frm.doc.pre_production_plan || "" } }));
 		frm.get_docfield("unit_types", "unit_type").get_route_options_for_new_doc = (field) => ({ pre_production_plan: frm.doc.pre_production_plan, unit_type_name: field.get_label_value() });
@@ -65,7 +60,11 @@ function copy_template_lines(frm) {
 }
 
 frappe.ui.form.on("Spec Sheet Line", {
-	item_group(frm, cdt, cdn) {
+	// a different group: the Item picked from the old one goes
+	picks_from_type(frm, cdt, cdn) {
+		frappe.model.set_value(cdt, cdn, "picks_from", null);
+	},
+	picks_from(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		if (row.item) frappe.model.set_value(cdt, cdn, "item", null);
 	},
@@ -290,7 +289,7 @@ async function render_spec_builder(frm) {
 	$builder.find(".fk-spec-chip").on("click", (e) => {
 		const o = offered[+$(e.currentTarget).attr("data-index")];
 		add_line(frm, OTHER_ITEMS, {
-			line: o.line, kind: o.kind || "Material", item_group: o.item_group, attribute_type: o.attribute_type,
+			line: o.line, kind: o.kind || "Material", picks_from_type: o.picks_from_type, picks_from: o.picks_from, attribute_type: o.attribute_type,
 			qty_label: o.qty_label, show_to_factory: o.show_to_factory,
 		});
 	});
@@ -353,7 +352,7 @@ function spec_row_html(line, editable) {
 		: editable ? `<span class="fk-spec-photo-add">${__("+ Add photo")}</span>` : "";
 	return `
 		<div class="fk-spec-row${line.notes ? " fk-has-note" : ""}" data-cdn="${esc(line.name)}">
-			<div class="fk-spec-label" title="${esc(line.item_group ? __("Picks from {0}", [line.item_group]) : "")}">${editable ? `<span class="fk-spec-drag" title="${__("Drag to move")}">⋮⋮</span>` : ""}${esc(line.line || "")}</div>
+			<div class="fk-spec-label" title="${esc(picks_from(line) ? __("Picks from {0}", [picks_from(line)]) : "")}">${editable ? `<span class="fk-spec-drag" title="${__("Drag to move")}">⋮⋮</span>` : ""}${esc(line.line || "")}</div>
 			<div class="fk-spec-main">
 				<div class="fk-spec-pick"></div>
 				<div class="fk-spec-qty-wrap"></div>
@@ -414,8 +413,8 @@ function bind_pick(frm, $scope, line, editable, on_set) {
 			const code = name && name !== line.item ? __("Code {0}", [esc(line.item)]) : "";
 			const stock = info ? __("{0} in stock", [format_number(info.stock)]) : "";
 			$code.html([code, stock].filter(Boolean).join(" · "));
-		} else if (line.item_group && line.value && !NOTHING_NEEDED.test(line.value.trim())) {
-			$code.html(`<span class="fk-spec-warn" title="${esc(__("Not picked from {0}", [line.item_group]))}">${__("not in the catalogue")}</span>`);
+		} else if (picks_from(line) && line.value && !NOTHING_NEEDED.test(line.value.trim())) {
+			$code.html(`<span class="fk-spec-warn" title="${esc(__("Not picked from {0}", [picks_from(line)]))}">${__("not in the catalogue")}</span>`);
 		} else {
 			$code.empty();
 		}
@@ -429,14 +428,14 @@ function bind_pick(frm, $scope, line, editable, on_set) {
 		const yes_no = spec_control(editable, $pick, { fieldtype: "Select", fieldname: "value", options: ["", "Yes", "No"],
 			change: () => !yes_no.__fk_silent && set("value", yes_no.get_value()) });
 		show_silent(yes_no, line.value);
-	} else if (line.item_group) {
-		// the Item, from the line's group
+	} else if (picks_from(line)) {
+		// the Item, from the line's Item Group and/or Spec Group
 		const item = spec_control(editable, $pick, {
 			fieldtype: "Link",
 			fieldname: "item",
 			options: "Item",
 			placeholder: line.value ? line.value : __("Pick one..."),
-			get_query: () => ({ filters: { disabled: 0, item_group: ["descendants of (inclusive)", line.item_group] } }),
+			get_query: () => pick_query(line),
 			change: async () => {
 				if (item.__fk_silent) return;
 				const code = item.get_value() || null;
@@ -455,7 +454,7 @@ function bind_pick(frm, $scope, line, editable, on_set) {
 		// search the group's Items, with their code and stock, in a dialog
 		if (editable) {
 			$pick.wrap(`<div class="fk-spec-pick-line"></div>`);
-			$(`<button type="button" class="btn btn-default btn-sm fk-spec-search-btn" title="${__("Search {0}", [frappe.utils.escape_html(line.item_group)])}">${frappe.utils.icon("search", "sm")}</button>`)
+			$(`<button type="button" class="btn btn-default btn-sm fk-spec-search-btn" title="${__("Search {0}", [frappe.utils.escape_html(picks_from(line))])}">${frappe.utils.icon("search", "sm")}</button>`)
 				.insertAfter($pick)
 				.on("click", () =>
 					pick_dialog(frm, line, async (choice) => {
@@ -483,13 +482,30 @@ function bind_pick(frm, $scope, line, editable, on_set) {
 	show_pick_state();
 }
 
-// Pick: the line's Item Group's Items with their code and stock, searchable
+// what a line picks from: an Item Group, or a Spec Group (the Items tagged with it)
+function picks_from(line) {
+	return line.picks_from_type && line.picks_from ? line.picks_from : "";
+}
+
+function pick_query(line) {
+	const filters = [["Item", "disabled", "=", 0]];
+	if (picks_from(line)) {
+		filters.push(
+			line.picks_from_type === "Spec Group"
+				? ["Item Spec Group", "spec_group", "descendants of (inclusive)", line.picks_from]
+				: ["Item", "item_group", "descendants of (inclusive)", line.picks_from]
+		);
+	}
+	return { filters };
+}
+
+// Pick: the line's group's Items with their code and stock, searchable
 function pick_dialog(frm, line, on_pick) {
 	const esc = frappe.utils.escape_html;
 	const dialog = new frappe.ui.Dialog({
 		title: __("Pick {0}", [line.line || __("an item")]),
 		fields: [
-			{ fieldname: "search", fieldtype: "Data", placeholder: __("Search {0}", [line.item_group]) },
+			{ fieldname: "search", fieldtype: "Data", placeholder: __("Search {0}", [picks_from(line)]) },
 			{ fieldname: "list", fieldtype: "HTML" },
 		],
 	});
@@ -504,7 +520,8 @@ function pick_dialog(frm, line, on_pick) {
 		const id = ++request;
 		$list.html(`<div class="text-muted" style="padding: 12px 0;">${__("Loading...")}</div>`);
 		const found = await frappe.xcall(`${SPEC_SHEET_METHOD}.get_pick_options`, {
-			item_group: line.item_group,
+			picks_from_type: line.picks_from_type || null,
+			picks_from: line.picks_from || null,
 			txt: dialog.get_value("search") || null,
 		});
 		if (id !== request) return;
@@ -525,7 +542,7 @@ function pick_dialog(frm, line, on_pick) {
 						<div><div>${esc(i.item_name || i.name)}</div>
 							<div class="fk-pick-sub">${i.item_name && i.item_name !== i.name ? `${__("Code {0}", [esc(i.name)])} · ` : ""}${esc(i.item_group)}</div></div>
 						<div class="fk-pick-stock">${__("{0} in stock", [format_number(i.stock)])}</div></div>`).join("")
-					: `<div class="text-muted" style="padding: 12px;">${__("Nothing in {0} matches.", [esc(line.item_group)])}</div>`
+					: `<div class="text-muted" style="padding: 12px;">${__("Nothing in {0} matches.", [esc(picks_from(line))])}</div>`
 			}</div>
 			<div class="fk-pick-actions">
 				<button type="button" class="btn btn-xs btn-default fk-pick-not-required">${__("Not required")}</button>
@@ -810,7 +827,10 @@ function add_line_dialog(frm, category) {
 			{ fieldname: "line", fieldtype: "Data", label: other ? __("Item") : __("Line"), reqd: 1,
 				description: other ? __("e.g. Bench seat. Other sites' spec sheets offer it once it's here.") : __("e.g. Painted shelves") },
 			{ fieldname: "kind", fieldtype: "Select", label: __("Kind"), options: kind_options, default: other ? "Goods for Resale" : "Material" },
-			{ fieldname: "item_group", fieldtype: "Link", label: __("Picks From"), options: "Item Group", depends_on: "eval:doc.kind!='Attribute'",
+			{ fieldname: "picks_from_type", fieldtype: "Select", label: __("Picks From Type"), options: "\nItem Group\nSpec Group",
+				depends_on: "eval:doc.kind!='Attribute'" },
+			{ fieldname: "picks_from", fieldtype: "Dynamic Link", label: __("Picks From"), options: "picks_from_type",
+				depends_on: "eval:doc.kind!='Attribute' && doc.picks_from_type",
 				description: __("Leave empty to type what the spec says instead") },
 			{ fieldname: "attribute_type", fieldtype: "Select", label: __("Attribute Type"), options: "\nText\nYes/No", depends_on: "eval:doc.kind=='Attribute'" },
 			{ fieldname: "qty_label", fieldtype: "Data", label: __("Quantity Label"), depends_on: "eval:doc.kind!='Attribute'", description: __("e.g. per kitchen") },

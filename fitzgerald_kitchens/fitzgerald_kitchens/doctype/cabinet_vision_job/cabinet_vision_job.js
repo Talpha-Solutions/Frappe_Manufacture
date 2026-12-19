@@ -287,7 +287,16 @@ function bind_requirement_items(frm, data, $body, reload) {
 				fieldname: "item",
 				options: "Item",
 				placeholder: __("Pick an Item"),
-				get_query: () => ({ filters: { disabled: 0, ...(row.item_group ? { item_group: ["descendants of (inclusive)", row.item_group] } : {}) } }),
+				// the spec line's Item Group or Spec Group
+				get_query: () => {
+					const filters = [["Item", "disabled", "=", 0]];
+					if (row.picks_from && row.picks_from_type === "Spec Group") {
+						filters.push(["Item Spec Group", "spec_group", "descendants of (inclusive)", row.picks_from]);
+					} else if (row.picks_from) {
+						filters.push(["Item", "item_group", "descendants of (inclusive)", row.picks_from]);
+					}
+					return { filters };
+				},
 				change: () => {
 					if (control.__fk_silent) return;
 					const item = control.get_value() || null;

@@ -119,7 +119,7 @@ def create_standard_template(template_name: str = STANDARD_SPEC_TEMPLATE) -> str
 	doc.template_name = template_name
 	doc.description = (
 		"The client's spec sheet with the door grid (Wall, Base, Tall, Drawer fronts, Island, Peninsula × Door type, "
-		"Colour, Handle) and Other rooms. Picks From points at the Item Group each line's Item is chosen from."
+		"Colour, Handle) and Other rooms. Picks From points at the Item Group (or Spec Group) each line's Item is chosen from."
 	)
 	for line in STANDARD_LINES:
 		doc.append("lines", standard_row(*line))
@@ -134,7 +134,7 @@ def standard_row(category, line, kind, item_group, cv_role, applies_to, attribut
 		"line": line,
 		"kind": kind,
 		# a group this site doesn't have is left blank, for the client to pick
-		"item_group": item_group if item_group and frappe.db.exists("Item Group", item_group) else None,
+		**({"picks_from_type": "Item Group", "picks_from": item_group} if item_group and frappe.db.exists("Item Group", item_group) else {}),
 		"attribute_type": attribute_type,
 		"applies_to": applies_to,
 		"cv_role": cv_role,

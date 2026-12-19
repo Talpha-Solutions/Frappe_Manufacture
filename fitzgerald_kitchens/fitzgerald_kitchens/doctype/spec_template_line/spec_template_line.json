@@ -10,7 +10,8 @@
   "category",
   "line",
   "kind",
-  "item_group",
+  "picks_from_type",
+  "picks_from",
   "attribute_type",
   "column_break_line",
   "qty_label",
@@ -50,14 +51,24 @@
    "reqd": 1
   },
   {
-   "columns": 2,
+   "fieldname": "picks_from_type",
+   "fieldtype": "Select",
+   "label": "Picks From Type",
+   "options": "\nItem Group\nSpec Group",
    "depends_on": "eval:doc.kind!='Attribute'",
-   "description": "The Item Group the Item is chosen from",
-   "fieldname": "item_group",
-   "fieldtype": "Link",
    "in_list_view": 1,
+   "columns": 1,
+   "description": "Where the line's Item comes from: an Item Group, or a Spec Group (the Items tagged with it)."
+  },
+  {
+   "fieldname": "picks_from",
+   "fieldtype": "Dynamic Link",
    "label": "Picks From",
-   "options": "Item Group"
+   "options": "picks_from_type",
+   "depends_on": "eval:doc.kind!='Attribute' && doc.picks_from_type",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "The group (or one under it) the Item is picked from. Leave empty to type what the spec says instead."
   },
   {
    "depends_on": "eval:doc.kind=='Attribute'",
@@ -133,7 +144,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-10 14:00:17.516297",
+ "modified": "2026-12-19 04:38:42.796836",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Spec Template Line",

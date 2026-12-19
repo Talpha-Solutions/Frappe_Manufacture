@@ -145,7 +145,8 @@ class Requirements:
 			"label": label,
 			"source": source,
 			"spec_line": spec_line.line if spec_line else None,
-			"item_group": spec_line.item_group if spec_line else None,
+			"picks_from_type": spec_line.picks_from_type if spec_line else None,
+			"picks_from": spec_line.picks_from if spec_line else None,
 			"sources": [[m.room, m.material_name]],
 			"material_type": m.material_type,
 			"note": note,
@@ -227,7 +228,7 @@ class Requirements:
 			if line.kind == "Attribute" or line.name in self.used_spec_lines or not (line.item or line.value):
 				continue
 			# a description with nothing to pick (e.g. Worktop type: "solid surface") isn't ordered
-			if not line.item and not line.item_group:
+			if not line.item and not line.picks_from:
 				continue
 			goods = line.kind == "Goods for Resale"
 			if not (goods or line.category not in drawn or (line.item and flt(line.qty))):
@@ -244,7 +245,7 @@ class Requirements:
 				"category": line.category, "room": None, "cv_material": None, "cv_unit": None,
 				"qty": qty, "item": line.item, "label": line.line, "source": _("Spec"),
 				"spec_line": line.line, "note": " ".join(notes), "flagged": not line.item or not qty,
-				"item_group": line.item_group, "sources": [], "material_type": None,
+				"picks_from_type": line.picks_from_type, "picks_from": line.picks_from, "sources": [], "material_type": None,
 			})
 
 	def result(self) -> dict:
@@ -312,7 +313,7 @@ class Requirements:
 			           "fitted_unit_type": r.fitted_unit_type}
 			          for r in self.job.rooms],
 			"fitted_units": [{"name": f.name, "title": f.fitted_unit_name, "project_type": f.project_type} for f in fitted_units.values()],
-			"spec_lines": [{"category": l.category, "line": l.line, "item_group": l.item_group} for l in self.spec_lines if l.kind != "Attribute"],
+			"spec_lines": [{"category": l.category, "line": l.line, "picks_from_type": l.picks_from_type, "picks_from": l.picks_from} for l in self.spec_lines if l.kind != "Attribute"],
 			"categories": sorted({l.category for l in self.spec_lines if l.category} | {r.category.strip() for r in self.settings.room_rules if r.category}),
 			"job": self.job.name, "job_name": self.job.job_name, "plan": self.job.pre_production_plan,
 			"unit_type": self.job.unit_type, "unit_type_name": type_name(self.job.unit_type), "spec_sheet": self.job.spec_sheet,

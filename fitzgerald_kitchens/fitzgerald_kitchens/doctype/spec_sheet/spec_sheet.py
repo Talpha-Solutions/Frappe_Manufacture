@@ -16,7 +16,7 @@ from frappe.utils import cint, flt
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan import DEFAULT_PROJECT_TEMPLATE
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_template.spec_template import clean_line, get_template_lines
 from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import plan_unit_types, refresh_unit_types
-from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_in_group
+from fitzgerald_kitchens.fitzgerald_kitchens.utils.item_groups import item_can_be_picked, pick_filters
 
 
 # the sheet's own extras (bench seat, coffee machine...); other sheets offer them as "Used on other sites"
@@ -54,9 +54,10 @@ class SpecSheet(Document):
 						frappe.throw(_("Row {0} ({1}): answer Yes or No.").format(row.idx, frappe.bold(row.line)))
 					row.value = value.title()
 				continue
-			if row.item and row.item_group and not item_in_group(row.item, row.item_group):
-				frappe.throw(_("Row {0} ({1}): {2} isn't in Item Group {3}.").format(
-					row.idx, frappe.bold(row.line), frappe.bold(row.item), frappe.bold(row.item_group)))
+			if row.item and not item_can_be_picked(row.item, row.picks_from_type, row.picks_from):
+				frappe.throw(_("Row {0} ({1}): {2} isn't in {3} {4}{5}.").format(
+					row.idx, frappe.bold(row.line), frappe.bold(row.item), _(row.picks_from_type), frappe.bold(row.picks_from),
+					_(" (tag it on the Item's Spec Groups)") if row.picks_from_type == "Spec Group" else ""))
 
 	def _validate_unit_types(self):
 		types = plan_unit_types(self.pre_production_plan)
@@ -151,17 +152,15 @@ def get_item_stock(items: str | list) -> dict:
 
 
 @frappe.whitelist()
-def get_pick_options(item_group: str, txt: str | None = None) -> list[dict]:
-	"""The Items a line can pick: its Item Group's and the groups' under it, with their stock."""
-	bounds = frappe.db.get_value("Item Group", item_group, ["lft", "rgt"], as_dict=True)
-	if not bounds:
+def get_pick_options(picks_from_type: str | None = None, picks_from: str | None = None, txt: str | None = None) -> list[dict]:
+	"""The Items a line can pick (its Item Group's or its Spec Group's; see pick_filters), with their stock."""
+	if not picks_from or picks_from_type not in ("Item Group", "Spec Group"):
 		return []
-	groups = frappe.get_all("Item Group", filters={"lft": [">=", bounds.lft], "rgt": ["<=", bounds.rgt]}, pluck="name")
 	or_filters = None
 	if txt and txt.strip():
 		like = f"%{txt.strip()}%"
-		or_filters = {"name": ["like", like], "item_name": ["like", like]}
-	items = frappe.get_list("Item", filters={"disabled": 0, "item_group": ["in", groups]}, or_filters=or_filters,
+		or_filters = [["Item", "name", "like", like], ["Item", "item_name", "like", like]]
+	items = frappe.get_list("Item", filters=pick_filters(picks_from_type, picks_from), or_filters=or_filters, distinct=True,
 	                        fields=["name", "item_name", "item_group"], order_by="item_name asc", limit_page_length=200)
 	stock = _stock([i.name for i in items])
 	for i in items:
@@ -172,11 +171,11 @@ def get_pick_options(item_group: str, txt: str | None = None) -> list[dict]:
 @frappe.whitelist()
 def get_other_site_items(sheet: str | None = None) -> list[dict]:
 	"""The extras other spec sheets list under Other items for this site, most used first, each with
-	how its last use was set up (kind, Item Group, quantity label)."""
+	how its last use was set up (kind, what it picks from, quantity label)."""
 	if not frappe.has_permission("Spec Sheet", "read"):
 		return []
 	rows = frappe.db.sql(
-		"""select l.line, l.kind, l.item_group, l.attribute_type, l.qty_label, l.show_to_factory
+		"""select l.line, l.kind, l.picks_from_type, l.picks_from, l.attribute_type, l.qty_label, l.show_to_factory
 		from `tabSpec Sheet Line` l
 		where l.parenttype = 'Spec Sheet' and l.category = %s and l.parent != %s and ifnull(l.line, '') != ''
 		order by l.modified desc""",
