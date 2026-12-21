@@ -1,12 +1,13 @@
 <script setup>
-// Pre Production dashboard: what stops each plan being ready for production. Spec sheets to sign off, house
+// Pre Production dashboard: what stops each plan being ready for production. Theo's pre-production KPIs
+// (production readiness of the units delivering soon, pre-production lead time), spec sheets to sign off, house
 // or apartment types to draw, manifest lines still without an Item, final drawings due (soonest delivery
 // first) and units not yet set up as projects. Reads fitzgerald_kitchens.api.pre_production_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { BarChart, ChartCard, NumberCard } from "frappe-ui/charts";
 
-import { __, call, route } from "../desk.js";
+import { __, call, notMeasured, route } from "../desk.js";
 
 const m = window.moment;
 const data = ref(null);
@@ -28,8 +29,32 @@ const ago = (d) => m(d).fromNow();
 
 const cards = computed(() => {
 	const c = data.value?.cards;
-	if (!c) return [];
+	const k = data.value?.kpis;
+	if (!c || !k) return [];
+	const r = k.readiness;
+	// the why behind a readiness short of 100%: units missing a signed spec, their final drawing, or with lines to map
+	const short = [
+		r.unsigned && __("{0} spec unsigned", [r.unsigned]),
+		r.no_drawing && __("{0} no final drawing", [r.no_drawing]),
+		r.blocked && __("{0} with lines to map", [r.blocked]),
+	].filter(Boolean);
 	return [
+		r.pct === null
+			? { title: __("Production readiness"), ...notMeasured(__("No data")), caption: __("Shows once units go on site within {0} weeks", [r.weeks]) }
+			: {
+					title: __("Production readiness"),
+					value: r.pct,
+					format: (v) => `${v}%`,
+					caption: __("{0} of {1} units on site within {2} weeks are ready", [r.ready, r.units, r.weeks]) + (short.length ? ` · ${short.join(", ")}` : ""),
+			  },
+		k.lead_time.days === null
+			? { title: __("Pre-production lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from survey to programmed") }
+			: {
+					title: __("Pre-production lead time"),
+					value: k.lead_time.days,
+					format: (v) => __("{0} days", [window.format_number(v, null, 1)]),
+					caption: __("Survey to programmed, average of {0} units, last {1} days", [k.lead_time.units, k.days]),
+			  },
 		{
 			title: __("Specs awaiting sign-off"),
 			value: c.specs_unsigned,
@@ -109,9 +134,9 @@ onMounted(load);
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
 			<!-- number cards -->
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>

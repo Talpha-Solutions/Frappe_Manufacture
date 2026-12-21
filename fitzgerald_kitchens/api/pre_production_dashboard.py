@@ -2,9 +2,11 @@
 # For license information, please see license.txt
 
 """Pre Production dashboard page, for the people setting plans up: what stops each plan being ready for
-production. Spec sheets the client hasn't signed off, house or apartment types without a Cabinet Vision
-drawing, manifest lines still without an Item (the yellow lines), units still to get their final drawing
-(soonest delivery first), and units not yet set up as projects.
+production. The pre-production KPIs Fitzgerald ranked Very Important (production readiness of the units
+delivering soon, and the pre-production lead time; see api/kpis.py), spec sheets the client hasn't signed
+off, house or apartment types without a Cabinet Vision drawing, manifest lines still without an Item (the
+yellow lines), units still to get their final drawing (soonest delivery first), and units not yet set up as
+projects.
 
 Everything is read through frappe.get_list (api/common.py), so each user sees only what they may read."""
 
@@ -13,7 +15,9 @@ from collections import Counter, defaultdict
 import frappe
 from frappe.utils import add_days, getdate, today
 
+from fitzgerald_kitchens.api import kpis
 from fitzgerald_kitchens.api.common import get_list
+from fitzgerald_kitchens.api.planning_dashboard import TASK_FIELDS
 
 UNIT_STATUSES = ["Planned", "Surveyed", "In Production", "Delivered"]
 FINAL_DRAWING_WEEKS = 8  # a unit delivering within this many weeks needs its final drawing now
@@ -50,9 +54,15 @@ def get() -> dict:
 	awaiting_final = sorted((u for u in units if u.name not in final_units and u.status != "Delivered"),
 	                        key=lambda u: getdate(u.delivery_date) if u.delivery_date else getdate("2999-12-31"))
 	no_project = [u for u in units if u.name not in with_projects]
+	tasks = get_list("Task", filters={"is_template": 0, "project": ["is", "set"], "type": ["in", ["Survey", "Programming"]]}, fields=TASK_FIELDS)
 
 	return {
 		"today": day,
+		"kpis": {
+			"readiness": _production_readiness(units, types, specs, final_units, lines, day, soon),
+			"lead_time": kpis.lead_time(tasks, "Survey", "Programming", day),
+			"days": kpis.KPI_DAYS,
+		},
 		"cards": {
 			"specs_unsigned": len(unsigned),
 			"specs": len(specs),
@@ -79,6 +89,26 @@ def get() -> dict:
 		               "days": (getdate(u.delivery_date) - day).days if u.delivery_date else None} for u in awaiting_final[:8]],
 		"final_weeks": FINAL_DRAWING_WEEKS,
 	}
+
+
+def _production_readiness(units, types, specs, final_units, lines, day, soon) -> dict:
+	"""Production readiness: of the units going on site by `soon` (their delivery date, else their rough-cut
+	planned one), how many are ready for the factory: their type's spec sheet signed off, their own final
+	drawing imported, and no material line on their final manifests still without an Item."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.rough_cut import planned_delivery_dates
+
+	planned = planned_delivery_dates(list({u.pre_production_plan for u in units}))
+	signed = {s.name for s in specs if s.sign_off_date}
+	type_signed = {t.name for t in types if t.spec_sheet in signed}
+	blocked = {m["unit"] for m in lines if m["blocking"]}
+	due = [u for u in units if u.status in ("Planned", "Surveyed")
+	       and (d := getdate(u.delivery_date) if u.delivery_date else planned.get(u.name)) and day <= d <= getdate(soon)]
+	if not due:
+		return {"pct": None, "ready": 0, "units": 0, "weeks": FINAL_DRAWING_WEEKS}
+	ready = [u for u in due if u.unit_type in type_signed and u.name in final_units and u.name not in blocked]
+	return {"pct": round(100 * len(ready) / len(due)), "ready": len(ready), "units": len(due), "weeks": FINAL_DRAWING_WEEKS,
+	        "unsigned": sum(1 for u in due if u.unit_type not in type_signed), "no_drawing": sum(1 for u in due if u.name not in final_units),
+	        "blocked": sum(1 for u in due if u.name in blocked)}
 
 
 def _open_lines(active) -> list[dict]:
