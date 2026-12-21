@@ -149,20 +149,42 @@ def get_demand(filters) -> list[dict]:
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)])
 	plans = _plans(filters)
 	planned = planned_delivery_dates(plans)
+	lines_of: dict[str, list] = {}
+
+	def manifest_lines(manifest):
+		if manifest not in lines_of:
+			lines_of[manifest] = _tender_manifest_lines(manifest)
+		return lines_of[manifest]
+
 	for plan in plans:
-		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "delivery_date"])
+		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "unit_type", "delivery_date"])
 		if plan_units:
-			# the plan's units: each of a unit's manifest rows brings its manifest (its final one, from the unit's
-			# own drawing, once it has one), needed by the unit's delivery date (its planned one, from the plan's
-			# rough-cut schedule, until the job is scheduled)
+			# the plan's units, each needed by its delivery date (its planned one, from the plan's rough-cut
+			# schedule, until the job is scheduled): each of a unit's manifest rows brings its manifest (its final
+			# one, from the unit's own drawing, once it has one); a unit with no rows yet brings its type's
+			# (the manifests its type's Cabinet Vision drawing made, one per fitted unit, x its qty)
 			dates = {u.name: (u.number, u.delivery_date or planned.get(u.name)) for u in plan_units}
+			with_rows = set()
 			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
 			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
+				with_rows.add(r.parent)
 				number, delivery_date = dates[r.parent]
 				manifest = r.final_manifest or r.manifest
 				if manifest:
 					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
-					              _tender_manifest_lines(manifest)))
+					              manifest_lines(manifest)))
+			type_manifests: dict[str, list] = {}
+			for f in frappe.get_all("Fitted Unit Type", filters={"pre_production_plan": plan, "manifest": ["is", "set"]},
+			                        fields=["unit_type", "fitted_unit_name", "project_type", "manifest", "qty"]):
+				type_manifests.setdefault(f.unit_type, []).append(f)
+			for u in plan_units:
+				if u.name in with_rows:
+					continue
+				number, delivery_date = dates[u.name]
+				for f in type_manifests.get(u.unit_type, []):
+					count = cint(f.qty) or 1
+					lines = [(code, qty * count, uom, bom) for code, qty, uom, bom in manifest_lines(f.manifest)]
+					units.append((f"{plan}:{number}:{f.project_type}:{f.fitted_unit_name}", count, plan, delivery_date or fallback, lines))
 		else:
 			# no Units yet: each manifest x its units to tender
 			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan, "unit": ["is", "not set"]},
