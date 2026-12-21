@@ -57,6 +57,10 @@ frappe.query_reports["Order Calendar"] = {
 	],
 
 	formatter(value, row, column, data, default_formatter) {
+		// a manifest material line not mapped to an Item yet: no Item to order, map it by its period
+		if (column.fieldname === "item_code" && data?.unmapped) {
+			return `<span class="indicator-pill red fk-unmapped" title="${__("Not mapped to an Item: map it on the manifests shown, by the period it's in")}">${__("Unmapped")}</span>`;
+		}
 		value = default_formatter(value, row, column, data);
 		const key = column.fieldname;
 		const numeric = key === "overdue" || key === "later" || key === "total" || /^p\d+$/.test(key);
@@ -65,3 +69,9 @@ frappe.query_reports["Order Calendar"] = {
 		return value;
 	},
 };
+
+// unmapped rows (manifest material with no Item) tinted red across the row: the pill marks the row, and the
+// rule follows it as the table redraws rows on scroll
+frappe.dom.set_style(`
+	.dt-row:has(.fk-unmapped) > .dt-cell { background-color: var(--surface-red-1, #fff1f0); }
+`, "fk-unmapped-rows");

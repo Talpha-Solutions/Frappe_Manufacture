@@ -7,7 +7,9 @@ Uses the Material Order Plan's demand and stock, so the two always agree: each i
 earliest-first by stock, open purchase orders and open material requests, and every need that isn't
 covered has to be ordered by (date needed - the Item's Lead Time in Days). That order date decides
 the column: Overdue (before this week / month), one column per period, then Later. Placeholders and
-non-stock items can't be ordered, so they're left out; see the Material Order Plan for them.
+non-stock items can't be ordered, so they're left out; see the Material Order Plan for them. Manifest
+material lines not mapped to an Item are shown first, as Unmapped, in the period they're first needed in
+(map them to an Item by then), with the manifests to map them on.
 """
 
 import math
@@ -55,7 +57,9 @@ def _periods(filters) -> list[tuple]:
 
 
 def get_rows(filters, periods) -> list[dict]:
-	demand = get_demand(filters)
+	demand = get_demand(frappe._dict({**filters, "with_unmapped": 1}))
+	unmapped = [d for d in demand if not d["item_code"]]
+	demand = [d for d in demand if d["item_code"]]
 	items = _item_details({d["item_code"] for d in demand})
 	stock = _stock(set(items), filters.get("warehouse"), filters.get("company"))
 	value = filters.get("show") == "Value"
@@ -125,6 +129,43 @@ def get_rows(filters, periods) -> list[dict]:
 		rows.append(row)
 
 	rows.sort(key=lambda r: (-flt(r["overdue"]), [-flt(r[k]) for k, *_x in periods], r["item_code"]))
+	if not filters.get("item_group"):
+		rows = _unmapped_rows(unmapped, periods, value) + rows
+	return rows
+
+
+def _bucket(day, periods) -> str:
+	first_start, last_end = periods[0][2], periods[-1][3]
+	if day < first_start:
+		return "overdue"
+	if day > last_end:
+		return "later"
+	return next(k for k, _label, start, end in periods if start <= day <= end)
+
+
+def _unmapped_rows(lines: list[dict], periods, value: bool) -> list[dict]:
+	"""One row per unmapped material (its manifest line's name): what's needed in the period it's first
+	needed in, so it's mapped to an Item by then. No Item, so no stock, lead time or price: in Value mode
+	the amounts are left blank."""
+	groups = defaultdict(list)
+	for l in lines:
+		groups[l["unmapped"]].append(l)
+	rows = []
+	for label, members in groups.items():
+		buckets = defaultdict(float)
+		for l in members:
+			buckets[_bucket(getdate(l["need_date"]), periods) if l["need_date"] else "later"] += l["qty"]
+		total = sum(l["qty"] for l in members)
+		row = {
+			"item_code": None, "unmapped": 1, "item_name": label, "item_group": None, "uom": None, "lead_time_days": None,
+			"rate": None, "rate_source": None, "manifests": ", ".join(sorted({l["manifest"] for l in members})),
+			"overdue": None if value else buckets["overdue"], "later": None if value else buckets["later"],
+			"total": None if value else total,
+		}
+		for key, *_rest in periods:
+			row[key] = None if value else buckets[key]
+		rows.append(row)
+	rows.sort(key=lambda r: r["item_name"] or "")
 	return rows
 
 
@@ -177,4 +218,5 @@ def get_columns(filters, periods) -> list[dict]:
 	columns += [{"fieldname": key, "label": label, "width": 95, **amount} for key, label, _s, _e in periods]
 	columns.append({"fieldname": "later", "label": _("Later"), "width": 90, **amount})
 	columns.append({"fieldname": "total", "label": _("Total"), "width": 100, **amount})
+	columns.append({"fieldname": "manifests", "label": _("Manifests to Map"), "fieldtype": "Data", "width": 170})
 	return columns

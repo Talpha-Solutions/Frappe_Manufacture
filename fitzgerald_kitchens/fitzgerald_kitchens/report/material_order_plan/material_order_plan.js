@@ -92,7 +92,8 @@ frappe.query_reports["Material Order Plan"] = {
 		value = default_formatter(value, row, column, data);
 		if (column.fieldname === "status" && data?.status) {
 			const colour = MOP_STATUS_COLOURS[data.status] || "gray";
-			return `<span class="indicator-pill ${colour}" title="${frappe.utils.escape_html(MOP_STATUS_HELP[data.status] || "")}">${frappe.utils.escape_html(__(data.status))}</span>`;
+			const marker = data.status === "Unmapped" ? " fk-unmapped" : "";
+			return `<span class="indicator-pill ${colour}${marker}" title="${frappe.utils.escape_html(MOP_STATUS_HELP[data.status] || "")}">${frappe.utils.escape_html(__(data.status))}</span>`;
 		}
 		if (column.fieldname === "to_order" && data && flt(data.to_order) > 0) {
 			return `<b>${value}</b>`;
@@ -175,3 +176,9 @@ function enable_shift_select(datatable) {
 		last = current;
 	});
 }
+
+// unmapped rows (manifest material with no Item) tinted red across the row: the pill marks the row, and the
+// rule follows it as the table redraws rows on scroll
+frappe.dom.set_style(`
+	.dt-row:has(.fk-unmapped) > .dt-cell { background-color: var(--surface-red-1, #fff1f0); }
+`, "fk-unmapped-rows");
