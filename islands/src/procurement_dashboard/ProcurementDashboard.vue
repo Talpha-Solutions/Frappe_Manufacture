@@ -1,12 +1,13 @@
 <script setup>
 // Procurement dashboard, for the purchase manager's morning: what to order now, requests to action, what's
-// arriving this week, what's late, and which suppliers deliver on time. Reads
-// fitzgerald_kitchens.api.procurement_dashboard.get.
+// arriving this week, what's late, materials still unmapped, the procurement KPIs Fitzgerald ranked
+// Important (supplier on time in full, supplier quality, cost variance), and which suppliers deliver on
+// time. Reads fitzgerald_kitchens.api.procurement_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { NumberCard } from "frappe-ui/charts";
 
-import { __, call, formatMoney, route } from "../desk.js";
+import { __, call, formatMoney, notMeasured, route } from "../desk.js";
 
 const m = window.moment;
 const data = ref(null);
@@ -27,15 +28,22 @@ const money = (v) => formatMoney(v || 0, data.value?.currency);
 const day = (d) => m(d).format("ddd D MMM");
 const qty = (n) => window.format_number(n || 0, null, Number.isInteger(n || 0) ? 0 : 2);
 
+const pct = (v) => `${v}%`;
+
+// the purchaser's day first, then Theo's procurement KPIs (18 Dec); one with no data says so rather than 0
 const cards = computed(() => {
 	const d = data.value;
 	if (!d) return [];
-	const o = d.ordered;
 	return [
 		{
 			title: __("To order now"),
 			value: d.order_now.count,
 			caption: d.order_now.soon ? __("{0} more due soon", [d.order_now.soon]) : __("From the Material Order Plan"),
+		},
+		{
+			title: __("Unmapped materials"),
+			value: d.order_now.unmapped,
+			caption: d.order_now.unmapped ? __("Manifest materials with no Item: they can't be ordered until mapped") : __("Every manifest material has an Item"),
 		},
 		{
 			title: __("Requests to action"),
@@ -48,21 +56,30 @@ const cards = computed(() => {
 			value: d.late_count,
 			caption: d.late_count ? __("{0} still to come in", [money(d.late_value)]) : __("Nothing late"),
 		},
-		{
-			title: __("On-time delivery"),
-			value: d.on_time ?? 0,
-			suffix: d.on_time === null ? "" : "%",
-			format: d.on_time === null ? () => "–" : undefined,
-			caption: d.on_time === null ? __("No receipts in the last 90 days") : __("Orders received in full by their date, last 90 days"),
-		},
-		{
-			title: __("Ordered this month"),
-			value: o.current,
-			format: money,
-			delta: o.previous ? (100 * (o.current - o.previous)) / Math.abs(o.previous) : null,
-			deltaSuffix: "%",
-			deltaCaption: o.previous ? __("vs the same days last month") : __("nothing ordered by now last month"),
-		},
+		d.otif.pct === null
+			? { title: __("Supplier on time in full"), ...notMeasured(__("No data")), caption: __("Shows once orders are received in full") }
+			: {
+					title: __("Supplier on time in full"),
+					value: d.otif.pct,
+					format: pct,
+					caption: __("{0} of {1} orders by their date with nothing rejected, last {2} days", [d.otif.otif, d.otif.orders, d.days]),
+			  },
+		d.quality.pct === null
+			? { title: __("Supplier quality"), ...notMeasured(__("No data")), caption: __("Shows once goods are received") }
+			: {
+					title: __("Supplier quality"),
+					value: d.quality.pct,
+					format: pct,
+					caption: __("Rejected at receipt, of everything received, last {0} days", [d.days]),
+			  },
+		d.variance.pct === null
+			? { title: __("Cost variance"), ...notMeasured(__("No data")), caption: __("Needs Standard Buying prices on the items ordered") }
+			: {
+					title: __("Cost variance"),
+					value: d.variance.pct,
+					format: (v) => `${v > 0 ? "+" : ""}${v}%`,
+					caption: __("Paid vs Standard Buying, {0} order lines, last {1} days", [d.variance.lines, d.days]),
+			  },
 	];
 });
 
@@ -100,9 +117,9 @@ onMounted(load);
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
 			<!-- number cards -->
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>
