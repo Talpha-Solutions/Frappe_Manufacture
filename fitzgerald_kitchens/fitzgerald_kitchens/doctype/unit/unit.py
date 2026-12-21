@@ -49,6 +49,8 @@ class Unit(Document):
 		# a new Delivery Date moves its projects' tasks (those still Open) to match
 		if self.has_value_changed("delivery_date") and not self.is_new():
 			reschedule_unit_projects(self)
+			# and its row on the plan's rough-cut schedule shows it as the actual date (it takes over from the planned one)
+			frappe.db.set_value("Pre Production Plan Schedule", {"unit": self.name}, "delivery_date", self.delivery_date, update_modified=False)
 		# the type's Units count; the Tender Units page saves many at once and refreshes once itself
 		if not self.flags.from_unit_editor:
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
