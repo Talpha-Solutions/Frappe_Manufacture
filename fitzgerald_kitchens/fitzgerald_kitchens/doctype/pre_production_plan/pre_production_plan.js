@@ -2,7 +2,6 @@
 // For license information, please see license.txt
 
 const TENDER_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan";
-const EXCEL_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.utils.tender_excel.download_tender_excel";
 const SPEC_SHEET_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.spec_sheet.spec_sheet";
 const CV_JOB_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job";
 const UNITS_METHOD = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units";
@@ -17,8 +16,9 @@ frappe.ui.form.on("Pre Production Plan", {
 		frm.set_value("party_name", "");
 	},
 	refresh(frm) {
-		add_download_buttons(frm);
+		add_workbook_buttons(frm);
 		add_material_order_plan_button(frm);
+		setup_rough_cut(frm);
 		render_unit_types(frm);
 		render_spec_sheets(frm);
 		render_cabinet_vision(frm);
@@ -36,6 +36,38 @@ function add_material_order_plan_button(frm) {
 		frappe.set_route("query-report", "Material Order Plan");
 	});
 }
+
+// ---------------------------------------------------------------- Rough Cut Schedule
+
+// the rates' rows are the plan's unit types and the schedule's its units: both come from the plan, not added by hand
+function setup_rough_cut(frm) {
+	for (const table of ["rough_cut_rates", "rough_cut_schedule"]) {
+		frm.set_df_property(table, "cannot_add_rows", true);
+		frm.set_df_property(table, "cannot_delete_rows", true);
+	}
+	if (frm.is_new()) return;
+	frm.add_custom_button(__("Rough Cut Schedule"), () => {
+		frappe.route_options = { pre_production_plan: [frm.doc.name] };
+		frappe.set_route("query-report", "Rough Cut Schedule");
+	});
+}
+
+frappe.ui.form.on("Pre Production Plan", {
+	generate_schedule(frm) {
+		// works it out again from scratch, so dates changed by hand go
+		const go = async () => {
+			if (frm.is_dirty()) await frm.save();
+			await frappe.call({ method: `${TENDER_METHOD}.generate_schedule`, args: { plan: frm.doc.name }, freeze: true });
+			frm.reload_doc();
+		};
+		const edited = (frm.doc.rough_cut_schedule || []).length;
+		if (edited) {
+			frappe.confirm(__("Generate the schedule again? Any planned dates changed by hand are replaced."), go);
+		} else {
+			go();
+		}
+	},
+});
 
 // ---------------------------------------------------------------- Units tab
 // The tab only shows the units and their projects; they're set up on the Tender Units page.
@@ -212,23 +244,48 @@ function listen_for_unit_projects(frm) {
 	});
 }
 
-// detailed: our costing across all tender manifests; simplified: the client's copy, at tender price
-function add_download_buttons(frm) {
+// the unit workbook, as on the Units Editor: download it, fill it in, upload it back (it replaces the plan's units)
+function add_workbook_buttons(frm) {
 	if (frm.is_new()) return;
-	const download = (simplified) => {
+	frm.add_custom_button(__("Download"), () => {
 		if (frm.is_dirty()) {
-			frappe.msgprint(__("Save the tender first so the Excel matches what you see."));
+			frappe.msgprint(__("Save first, so the workbook has your latest changes."));
 			return;
 		}
-		if (frm._manifest_count === 0) {
-			frappe.msgprint(__("Add a tender manifest to this tender before downloading it."));
+		window.open(`/api/method/${UNITS_METHOD}.download_unit_workbook?tender=${encodeURIComponent(frm.doc.name)}`);
+	}, __("Workbook"));
+	if (!frm.perm[0]?.write) return;
+	frm.add_custom_button(__("Upload"), () => {
+		if (frm.is_dirty()) {
+			frappe.msgprint(__("Save first: uploading reloads the plan."));
 			return;
 		}
-		const args = `name=${encodeURIComponent(frm.doc.name)}&simplified=${simplified ? 1 : 0}`;
-		window.open(`/api/method/${EXCEL_METHOD}?${args}`);
-	};
-	frm.add_custom_button(__("Detailed Excel"), () => download(false), __("Download"));
-	frm.add_custom_button(__("Simplified Excel"), () => download(true), __("Download"));
+		new frappe.ui.FileUploader({
+			doctype: frm.doctype,
+			docname: frm.doc.name,
+			restrictions: { allowed_file_types: [".xlsx"] },
+			on_success: (file) => frappe.call({
+				method: `${UNITS_METHOD}.upload_unit_workbook`,
+				args: { tender: frm.doc.name, file_url: file.file_url },
+				freeze: true,
+				freeze_message: __("Reading the workbook..."),
+				callback: (r) => {
+					const res = r.message || {};
+					if ((res.errors || []).length) {
+						frappe.msgprint({
+							title: __("The workbook wasn't loaded"),
+							indicator: "red",
+							message: `<p>${__("The units are unchanged. Fix these in the workbook and upload it again:")}</p>
+								<ul>${res.errors.slice(0, 30).map((e) => `<li>${e}</li>`).join("")}</ul>`,
+						});
+						return;
+					}
+					frappe.show_alert({ message: __("Loaded {0} units from the workbook.", [res.loaded]), indicator: "green" });
+					frm.reload_doc();
+				},
+			}),
+		});
+	}, __("Workbook"));
 }
 
 function render_manifests(frm) {
@@ -251,7 +308,6 @@ function render_manifests(frm) {
 		callback(r) {
 			if (requested !== frm.doc.name) return;
 			const { manifests = [] } = r.message || {};
-			frm._manifest_count = manifests.length; // the downloads need a manifest
 			container.html(manifests_html(manifests));
 			container.find(".manifest-row").on("click", function () {
 				frappe.set_route("Form", "Pre Production Manifest", $(this).data("name"));

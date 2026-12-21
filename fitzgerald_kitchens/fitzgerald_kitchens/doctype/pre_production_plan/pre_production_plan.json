@@ -10,6 +10,7 @@
   "naming_series",
   "tender_name",
   "number_of_units",
+  "development_end_date",
   "column_break_details",
   "party_type",
   "party_name",
@@ -40,6 +41,16 @@
   "project",
   "column_break_unit_projects",
   "unit_import_summary",
+  "rough_cut_tab",
+  "section_break_rough_cut",
+  "first_delivery_date",
+  "column_break_rough_cut",
+  "schedule_weeks",
+  "generate_schedule",
+  "section_break_rates",
+  "rough_cut_rates",
+  "section_break_schedule_table",
+  "rough_cut_schedule",
   "connections_tab"
  ],
  "fields": [
@@ -67,6 +78,11 @@
    "in_list_view": 1,
    "label": "Number of Units",
    "non_negative": 1
+  },
+  {
+   "fieldname": "development_end_date",
+   "fieldtype": "Date",
+   "label": "Development End Date"
   },
   {
    "fieldname": "column_break_details",
@@ -249,6 +265,59 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "rough_cut_tab",
+   "fieldtype": "Tab Break",
+   "label": "Rough Cut Schedule"
+  },
+  {
+   "collapsible": 0,
+   "fieldname": "section_break_rough_cut",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "first_delivery_date",
+   "fieldtype": "Date",
+   "label": "First Delivery Date"
+  },
+  {
+   "fieldname": "column_break_rough_cut",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "schedule_weeks",
+   "fieldtype": "Int",
+   "label": "Weeks",
+   "read_only": 1
+  },
+  {
+   "fieldname": "generate_schedule",
+   "fieldtype": "Button",
+   "label": "Generate Schedule"
+  },
+  {
+   "fieldname": "section_break_rates",
+   "fieldtype": "Section Break",
+   "label": "Units per Week"
+  },
+  {
+   "fieldname": "rough_cut_rates",
+   "fieldtype": "Table",
+   "label": "Unit Types",
+   "options": "Pre Production Plan Rate"
+  },
+  {
+   "fieldname": "section_break_schedule_table",
+   "fieldtype": "Section Break",
+   "label": "Schedule"
+  },
+  {
+   "fieldname": "rough_cut_schedule",
+   "fieldtype": "Table",
+   "options": "Pre Production Plan Schedule",
+   "label": "Units"
+  },
+  {
    "fieldname": "connections_tab",
    "fieldtype": "Tab Break",
    "label": "Connections",
@@ -258,7 +327,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-18 13:15:48.996712",
+ "modified": "2026-12-21 15:54:01.000000",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Pre Production Plan",

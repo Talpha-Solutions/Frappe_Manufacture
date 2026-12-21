@@ -2,8 +2,9 @@
 # For license information, please see license.txt
 
 """Rough Cut Schedule: when each unit (a house / apartment) is ordered for, made and on site, week by week,
-across the chosen Pre Production Plans. A unit's job starts on its Delivery Date (it goes on site); the
-rest is worked back from it, as the Material Order Plan does:
+across the chosen Pre Production Plans. A unit's job starts on its Delivery Date (it goes on site), or,
+until the job is scheduled, its planned one from the plan's rough-cut schedule (ticked Planned); the rest
+is worked back from it, as the Material Order Plan does:
 
 - made from: Delivery Date - the manufacturing days;
 - materials in by: when its first material is needed (manufactured items: the manufacturing days before
@@ -20,6 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, getdate, nowdate
 
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.rough_cut import planned_delivery_dates
 from fitzgerald_kitchens.fitzgerald_kitchens.report.material_order_plan.material_order_plan import (
 	PLACEHOLDER_GROUP,
 	_item_details,
@@ -72,11 +74,13 @@ def _schedule(filters, as_on) -> list[dict]:
 			n["order_by"] = min(filter(None, [n["order_by"], order_by]))
 
 	window = add_days(as_on, 7 * cint(filters.get("window_weeks") or 4))
+	planned = planned_delivery_dates(plans)
 	out = []
 	for u in units:
 		if filters.get("block") and (u.block or "") != filters.block:
 			continue
-		delivery = getdate(u.delivery_date) if u.delivery_date else None
+		# its own Delivery Date once the job is scheduled, else its planned one from the plan's rough-cut schedule
+		delivery = getdate(u.delivery_date) if u.delivery_date else planned.get(u.name)
 		n = needs.get((u.pre_production_plan, (u.number or "").upper()), {})
 		order_by = getdate(n["order_by"]) if n.get("order_by") else None
 		if not delivery:
@@ -100,7 +104,7 @@ def _schedule(filters, as_on) -> list[dict]:
 			"floor": u.floor or "", "pre_production_plan": u.pre_production_plan, "unit_status": u.status,
 			"order_by": order_by, "materials_in": getdate(n["need"]) if n.get("need") else None,
 			"make_from": add_days(delivery, -manufacturing_days) if delivery else None, "delivery_date": delivery,
-			"status": status,
+			"planned": 0 if u.delivery_date or not delivery else 1, "status": status,
 		})
 	order = {OVERDUE: 0, ORDER_NOW: 1, ORDER_SOON: 2, LATER: 3, NO_DATE: 4}
 	out.sort(key=lambda u: (order.get(u["status"], 5), u["order_by"] or u["delivery_date"] or getdate("2999-12-31"), u["number"] or ""))
@@ -191,6 +195,8 @@ def _columns(group, weeks) -> list[dict]:
 		{"fieldname": "make_from", "label": _("Make From"), "fieldtype": "Date", "width": 100},
 		{"fieldname": "delivery_date", "label": _("On Site") if group == "Unit" else _("First On Site"), "fieldtype": "Date", "width": 100},
 	]
+	if group == "Unit":
+		cols.append({"fieldname": "planned", "label": _("Planned"), "fieldtype": "Check", "width": 75})
 	if group != "Unit":
 		cols.append({"fieldname": "last_delivery", "label": _("Last On Site"), "fieldtype": "Date", "width": 100})
 	cols += [{"fieldname": _week_key(w), "label": w.strftime("%d %b"), "fieldtype": "Data", "width": 62 if group == "Unit" else 90} for w in weeks]

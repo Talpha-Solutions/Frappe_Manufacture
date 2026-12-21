@@ -1,0 +1,72 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 14:44:57.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "week",
+  "scheduled_date",
+  "unit",
+  "unit_type",
+  "delivery_date"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "week",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Week",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Planned Delivery",
+   "reqd": 1
+  },
+  {
+   "columns": 3,
+   "fieldname": "unit",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Unit",
+   "options": "Unit",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fetch_from": "unit.unit_type",
+   "fieldname": "unit_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Unit Type",
+   "options": "Unit Type",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fetch_from": "unit.delivery_date",
+   "fieldname": "delivery_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Actual Delivery",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-21 15:54:01.000000",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Pre Production Plan Schedule",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

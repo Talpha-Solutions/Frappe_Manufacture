@@ -21,6 +21,8 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
+from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.rough_cut import planned_delivery_dates
+
 from fitzgerald_kitchens.manufacturing.project_manifest import get_active_bom_no
 
 MANUFACTURE = "Manufacture"
@@ -145,12 +147,15 @@ def get_demand(filters) -> list[dict]:
 	fallback = getdate(filters.get("default_delivery_date")) if filters.get("default_delivery_date") else None
 
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)])
-	for plan in _plans(filters):
+	plans = _plans(filters)
+	planned = planned_delivery_dates(plans)
+	for plan in plans:
 		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "delivery_date"])
 		if plan_units:
 			# the plan's units: each of a unit's manifest rows brings its manifest (its final one, from the unit's
-			# own drawing, once it has one), needed by the unit's delivery date
-			dates = {u.name: (u.number, u.delivery_date) for u in plan_units}
+			# own drawing, once it has one), needed by the unit's delivery date (its planned one, from the plan's
+			# rough-cut schedule, until the job is scheduled)
+			dates = {u.name: (u.number, u.delivery_date or planned.get(u.name)) for u in plan_units}
 			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
 			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
 				number, delivery_date = dates[r.parent]

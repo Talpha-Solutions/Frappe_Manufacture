@@ -1,0 +1,95 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 15:49:20.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "unit_type",
+  "units",
+  "first_delivery_date",
+  "units_per_week",
+  "weeks",
+  "last_delivery_date",
+  "rate_worked_out",
+  "start_worked_out"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "fieldname": "unit_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Unit Type",
+   "options": "Unit Type",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "units",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Units",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "first_delivery_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "First Delivery"
+  },
+  {
+   "columns": 1,
+   "fieldname": "units_per_week",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Per Week",
+   "non_negative": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "weeks",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Weeks",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "last_delivery_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Last Delivery",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "rate_worked_out",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Per Week Worked Out",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "start_worked_out",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "First Delivery Worked Out",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-21 15:54:01.000000",
+ "modified_by": "Administrator",
+ "module": "fitzgerald_kitchens",
+ "name": "Pre Production Plan Rate",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
