@@ -1,7 +1,8 @@
 <script setup>
-// Manufacturing dashboard, for the factory manager: the kitchens on the floor and their stage, the factory
-// queue, hours booked and how long each factory stage takes per kitchen, kitchens assembled, and the
-// workstations with any downtime. Reads fitzgerald_kitchens.api.manufacturing_dashboard.get.
+// Manufacturing dashboard, for the factory manager: the factory KPIs Fitzgerald ranked Very Important
+// (output, labour and assembly productivity, manufacturing lead time, waste and right first time), hours
+// and downtime in the week, the units on the floor and the labour per stage, the factory queue and the
+// workstations. Reads fitzgerald_kitchens.api.manufacturing_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { BarChart, ChartCard, NumberCard } from "frappe-ui/charts";
@@ -37,30 +38,53 @@ const weekLabel = computed(() => {
 	return `${when} · ${short(w.from)} – ${short(w.to)}`;
 });
 
+// Theo's Very Important factory KPIs (18 Dec); one that isn't recorded yet says so rather than showing 0
 const cards = computed(() => {
 	const c = data.value?.cards;
-	if (!c) return [];
+	const k = data.value?.kpis;
+	if (!c || !k) return [];
+	const rate = (v) => window.format_number(v, null, 2);
 	return [
-		{ title: __("Awaiting production"), value: c.awaiting, caption: __("At a factory stage nobody has started") },
-		{ title: __("In production"), value: c.in_production, caption: __("A factory stage being worked on now") },
-		{ title: __("Units assembled"), value: c.assembled, caption: __("Assembly completed in the week (kitchens, wardrobes…)") },
+		{
+			title: __("Output"),
+			value: k.output.total,
+			caption: __("{0} kitchens, {1} wardrobes assembled in the week", [k.output.kitchens, k.output.wardrobes]),
+		},
+		k.labour.value === null
+			? { title: __("Labour productivity"), ...notMeasured(__("No data")), caption: __("Cabinets per factory hour: needs assembled units with a Delivery Manifest and timesheets") }
+			: {
+					title: __("Labour productivity"),
+					value: k.labour.value,
+					format: rate,
+					caption: __("Cabinets per factory hour: {0} cabinets in {1} h, last {2} days", [k.labour.cabinets, hours(k.labour.hours), k.days]),
+			  },
+		k.assembly.value === null
+			? { title: __("Assembly productivity"), ...notMeasured(__("No data")), caption: __("Cabinets per person per day: needs assembled units with a Delivery Manifest and timesheets") }
+			: {
+					title: __("Assembly productivity"),
+					value: k.assembly.value,
+					format: hours,
+					caption: __("Cabinets per person per day: {0} cabinets in {1} person-days, last {2} days", [k.assembly.cabinets, k.assembly.person_days, k.days]),
+			  },
+		k.lead_time.days === null
+			? { title: __("Manufacturing lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from programmed to assembled") }
+			: {
+					title: __("Manufacturing lead time"),
+					value: k.lead_time.days,
+					format: (v) => __("{0} days", [hours(v)]),
+					caption: __("Programmed to assembled, average of {0} units, last {1} days", [k.lead_time.units, k.days]),
+			  },
 		{
 			title: __("Factory hours"),
 			value: c.factory_hours,
 			format: hours,
 			caption: c.factory_hours_live ? __("Submitted, plus {0} h live or draft", [hours(c.factory_hours_live)]) : __("Submitted timesheets on factory stages"),
 		},
-		c.hours_per_kitchen === null
-			? { title: __("Factory hours per unit"), ...notMeasured(__("No data")), caption: __("Shows once a unit finishes Assembly") }
-			: {
-					title: __("Factory hours per unit"),
-					value: c.hours_per_kitchen,
-					format: hours,
-					caption: __("Actual, average of {0} units finished in 90 days", [c.kitchens_measured]),
-			  },
 		c.downtime === null
 			? { title: __("Machine downtime"), ...notMeasured(__("Not configured")), caption: __("Add workstations to record downtime") }
 			: { title: __("Machine downtime"), value: c.downtime, format: hours, caption: __("Hours recorded in the week") },
+		{ title: __("Material waste"), ...notMeasured(__("Not recorded yet")), caption: __("Board waste, recorded in machining, isn't in the system yet") },
+		{ title: __("Right first time"), ...notMeasured(__("Not recorded yet")), caption: __("Defects and missing items aren't recorded yet") },
 	];
 });
 const stages = computed(() => (data.value?.stages || []).map((s) => ({ stage: __(s.stage), units: s.units })));
@@ -109,9 +133,9 @@ onMounted(load);
 		</div>
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>

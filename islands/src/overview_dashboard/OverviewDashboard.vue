@@ -1,12 +1,13 @@
 <script setup>
-// Overview, the management view: developments in progress and where their units are, what's late,
-// deliveries coming up, what purchasing must do, and the labour each stage takes per kitchen.
+// Overview, the management view: the KPIs Fitzgerald ranked Very Important (output, schedule adherence,
+// on-time delivery, cost against budget, lead times, order book), output week by week against plan,
+// developments in progress, what's late and deliveries coming up.
 // Reads fitzgerald_kitchens.api.overview_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { BarChart, ChartCard, NumberCard } from "frappe-ui/charts";
 
-import { __, call, route } from "../desk.js";
+import { __, call, notMeasured, route } from "../desk.js";
 
 const m = window.moment;
 const data = ref(null);
@@ -23,19 +24,53 @@ async function load() {
 	}
 }
 
-const hours = (v) => window.format_number(v || 0, null, 1);
 const short = (d) => m(d).format("ddd D MMM");
 
+const pct = (v) => `${v}%`;
+const days = (v) => (v === 1 ? __("1 day") : __("{0} days", [window.format_number(v, null, 1)]));
+
+// a lead time card: the average, or not measured until a unit has gone through both stages
+function leadCard(title, k, what) {
+	return k.days === null
+		? { title, ...notMeasured(__("No data")), caption: __("Shows once a unit has gone {0}", [what]) }
+		: { title, value: k.days, format: days, caption: __("{0}, average of {1} units, last {2} days", [what, k.units, data.value.kpis.days]) };
+}
+
+// Theo's Very Important KPIs (18 Dec); one that isn't recorded yet says so rather than showing 0
 const cards = computed(() => {
-	const c = data.value?.cards;
-	if (!c) return [];
+	const k = data.value?.kpis;
+	if (!k) return [];
 	return [
-		{ title: __("Active developments"), value: c.developments, caption: __("Pre-production plans still in progress") },
-		{ title: __("Fitted units in progress"), value: c.units, caption: __("Kitchens, wardrobes, utilities… with a stage still to do") },
-		{ title: __("Deliveries"), value: c.deliveries, caption: __("Due in the next {0} days", [data.value.upcoming_days]) },
-		{ title: __("Behind schedule"), value: c.behind, caption: c.behind ? __("Units with a stage past its date") : __("Every unit is on schedule") },
-		{ title: __("Overdue tasks"), value: c.overdue, caption: __("Across every stage") },
-		{ title: __("Materials to order"), value: c.to_order, caption: __("Overdue or due now on the Material Order Plan") },
+		{
+			title: __("Output this week"),
+			value: k.output.total,
+			caption: __("{0} kitchens, {1} wardrobes assembled", [k.output.kitchens, k.output.wardrobes]),
+		},
+		k.adherence.pct === null
+			? { title: __("Schedule adherence"), ...notMeasured(__("No data")), caption: __("Shows once assemblies are planned") }
+			: {
+					title: __("Schedule adherence"),
+					value: k.adherence.pct,
+					format: pct,
+					caption: __("{0} of {1} planned assemblies done, last {2} weeks", [k.adherence.actual, k.adherence.planned, k.adherence.weeks]),
+			  },
+		k.on_time.pct === null
+			? { title: __("On-time delivery"), ...notMeasured(__("No data")), caption: __("Shows once units are delivered") }
+			: {
+					title: __("On-time delivery"),
+					value: k.on_time.pct,
+					format: pct,
+					caption: __("{0} of {1} on the agreed date, last {2} days", [k.on_time.on_time, k.on_time.total, k.days]),
+			  },
+		{ title: __("Cost per kitchen vs budget"), ...notMeasured(__("Not set up")), caption: __("Needs a budget per kitchen type and materials issued to each kitchen") },
+		leadCard(__("Pre-production lead time"), k.pre_production, __("from survey to programmed")),
+		leadCard(__("Manufacturing lead time"), k.manufacturing, __("from programmed to assembled")),
+		leadCard(__("Installation lead time"), k.installation, __("from despatch to sign-off")),
+		{
+			title: __("Order book"),
+			value: k.order_book.units,
+			caption: __("Houses and apartments still to deliver, in {0} developments", [k.order_book.developments]),
+		},
 	];
 });
 
@@ -44,7 +79,8 @@ const SHADES = ["bg-surface-gray-3", "bg-surface-gray-5", "bg-surface-gray-7", "
 const phases = computed(() => (data.value?.phases || []).map((p, i) => ({ key: p, label: __(p), shade: SHADES[i] })));
 const width = (row, phase) => (row.units ? (100 * row[phase]) / row.units : 0) + "%";
 
-const stageHours = computed(() => (data.value?.stage_hours || []).map((s) => ({ stage: __(s.stage), hours: s.hours })));
+const weekly = computed(() => (data.value?.weekly_output || []).map((w) => ({ week: w.week, Planned: w.planned, Actual: w.actual })));
+const hasWeekly = computed(() => weekly.value.some((w) => w.Planned || w.Actual));
 
 function alertRow(a) {
 	if (a.kind === "late_stage") return { icon: "lucide-clock-alert", text: a.title, badge: { theme: "red", label: __("{0} days late", [a.days]) } };
@@ -75,9 +111,9 @@ onMounted(load);
 		</div>
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>
@@ -116,18 +152,18 @@ onMounted(load);
 				<Skeleton v-if="loading" class="h-80 rounded-7" />
 				<ChartCard v-else class="h-80">
 					<BarChart
-						v-if="stageHours.length"
-						:title="__('Labour per unit, by stage')"
-						:subtitle="__('Average timesheet hours a unit takes at each stage, last 90 days')"
-						:data="stageHours"
-						x="stage"
-						y="hours"
+						v-if="hasWeekly"
+						:title="__('Output per week, planned vs actual')"
+						:subtitle="__('Assemblies due in the week, and assemblies done')"
+						:data="weekly"
+						x="week"
+						:y="['Planned', 'Actual']"
 						:x-axis="{ type: 'category' }"
-						:y-axis="{ format: hours }"
+						:y-axis="{ integer: true }"
 					/>
 					<div v-else class="flex h-full flex-col items-center justify-center gap-2 text-center">
-						<span class="lucide-timer size-8 text-ink-gray-4" aria-hidden="true" />
-						<p class="text-sm text-ink-gray-5">{{ __("Labour per stage shows here as timesheets are booked.") }}</p>
+						<span class="lucide-chart-column size-8 text-ink-gray-4" aria-hidden="true" />
+						<p class="text-sm text-ink-gray-5">{{ __("Output shows here once unit projects have their assembly planned.") }}</p>
 					</div>
 				</ChartCard>
 			</div>
