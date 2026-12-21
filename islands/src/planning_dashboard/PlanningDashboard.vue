@@ -1,12 +1,13 @@
 <script setup>
-// Planning dashboard, for the production manager: where every kitchen is, which units are behind, what the
-// factory got through this week, the week's tasks, who has what, and the hours each stage takes per kitchen.
-// Reads fitzgerald_kitchens.api.planning_dashboard.get.
+// Planning dashboard, for the production manager: the planning KPIs Fitzgerald ranked Very Important
+// (schedule adherence, material availability, production readiness, capacity utilisation, pre-production
+// lead time), the rough-cut plan against actual deliveries, where every kitchen is, which units are behind,
+// the week's tasks and who has what. Reads fitzgerald_kitchens.api.planning_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { BarChart, ChartCard, NumberCard } from "frappe-ui/charts";
 
-import { __, call, route, share } from "../desk.js";
+import { __, call, notMeasured, route, share } from "../desk.js";
 
 const m = window.moment;
 const offset = ref(0);
@@ -39,19 +40,61 @@ const weekLabel = computed(() => {
 	return `${when} · ${short(w.from)} – ${short(w.to)}`;
 });
 
+const pct = (v) => `${v}%`;
+
+// Theo's Very Important planning KPIs (18 Dec); one that isn't measured yet says so rather than showing 0
 const cards = computed(() => {
 	const c = data.value?.cards;
-	if (!c) return [];
+	const k = data.value?.kpis;
+	if (!c || !k) return [];
 	return [
-		{ title: __("Fitted units in production"), value: c.in_production, caption: __("Kitchens, wardrobes, utilities… with a stage still to do") },
+		k.adherence.pct === null
+			? { title: __("Schedule adherence"), ...notMeasured(__("No data")), caption: __("Shows once assemblies are planned") }
+			: {
+					title: __("Schedule adherence"),
+					value: k.adherence.pct,
+					format: pct,
+					caption: __("{0} of {1} planned assemblies done, last {2} weeks", [k.adherence.actual, k.adherence.planned, k.adherence.weeks]),
+			  },
+		!k.rough_cut || (!k.rough_cut.planned && !k.rough_cut.delivered)
+			? { title: __("Rough-cut plan"), ...notMeasured(__("None this week")), caption: __("No units planned on site in the week") }
+			: k.rough_cut.delivered === null
+			? { title: __("Rough-cut plan"), value: k.rough_cut.planned, caption: __("Units planned on site in the week") }
+			: {
+					title: __("Rough-cut plan"),
+					value: k.rough_cut.delivered,
+					caption: __("Units delivered, of {0} planned on site in the week", [k.rough_cut.planned]),
+			  },
+		k.availability.pct === null
+			? { title: __("Material availability"), ...notMeasured(__("No data")), caption: __("Shows once units are needed in the next {0} weeks", [k.availability.weeks]) }
+			: {
+					title: __("Material availability"),
+					value: k.availability.pct,
+					format: pct,
+					caption: __("{0} of {1} units needed in the next {2} weeks have all materials", [k.availability.ready, k.availability.units, k.availability.weeks]),
+			  },
+		{ title: __("Production ready"), value: k.ready, caption: __("Fitted units programmed in the week, ready for the factory") },
+		k.pre_production.days === null
+			? { title: __("Pre-production lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from survey to programmed") }
+			: {
+					title: __("Pre-production lead time"),
+					value: k.pre_production.days,
+					format: (v) => __("{0} days", [hours(v)]),
+					caption: __("Survey to programmed, average of {0} units, last {1} days", [k.pre_production.units, k.days]),
+			  },
+		k.capacity.pct === null
+			? { title: __("Capacity utilisation"), ...notMeasured(__("Not set up")), caption: __("Needs the workstations and their working hours") }
+			: {
+					title: __("Capacity utilisation"),
+					value: k.capacity.pct,
+					format: pct,
+					caption: __("{0} h booked of {1} h open in the week", [hours(k.capacity.booked), hours(k.capacity.available)]),
+			  },
 		{
 			title: __("Behind schedule"),
 			value: c.behind,
 			caption: c.behind ? __("Units with a stage past its expected end") : __("Every unit is on schedule"),
 		},
-		{ title: __("Units assembled"), value: c.assembled, caption: __("Assembly completed in the week (kitchens, wardrobes…)") },
-		{ title: __("Deliveries"), value: c.deliveries, caption: __("Delivery stages due in the week") },
-		{ title: __("Overdue tasks"), value: c.overdue, caption: c.overdue ? __("Across all units") : __("Nothing late") },
 		{
 			title: __("Hours booked"),
 			value: c.hours,
@@ -63,7 +106,9 @@ const cards = computed(() => {
 
 const stages = computed(() => (data.value?.stages || []).map((s) => ({ stage: __(s.stage), units: s.units })));
 const hasStages = computed(() => stages.value.some((s) => s.units));
-const stageHours = computed(() => (data.value?.stage_hours || []).filter((s) => s.units).map((s) => ({ stage: __(s.stage), hours: s.hours })));
+// planned units on site per week (rough cut) and units delivered; weeks ahead have nothing delivered yet
+const roughCut = computed(() => (data.value?.rough_cut || []).map((w) => ({ week: w.week, Planned: w.planned, Delivered: w.delivered ?? 0 })));
+const hasRoughCut = computed(() => roughCut.value.some((w) => w.Planned || w.Delivered));
 const workBar = computed(() => share(data.value?.workload || [], "tasks"));
 
 function tag(t) {
@@ -103,9 +148,9 @@ onMounted(load);
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
 			<!-- number cards -->
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>
@@ -133,19 +178,19 @@ onMounted(load);
 				<Skeleton v-if="loading" class="h-80 rounded-7" />
 				<ChartCard v-else class="h-80">
 					<BarChart
-						v-if="stageHours.length"
-						:title="__('Hours per unit, by stage')"
-						:subtitle="__('Average timesheet hours a unit takes at each stage, last 90 days')"
-						:data="stageHours"
-						x="stage"
-						y="hours"
+						v-if="hasRoughCut"
+						:title="__('Rough-cut plan vs delivered')"
+						:subtitle="__('Units planned on site each week, and units delivered')"
+						:data="roughCut"
+						x="week"
+						:y="['Planned', 'Delivered']"
 						:x-axis="{ type: 'category' }"
-						:y-axis="{ format: hours }"
+						:y-axis="{ integer: true }"
 					/>
 					<div v-else class="flex h-full flex-col items-center justify-center gap-2 text-center">
-						<span class="lucide-timer size-8 text-ink-gray-4" aria-hidden="true" />
-						<p class="text-base-medium text-ink-gray-7">{{ __("No stage hours yet") }}</p>
-						<p class="text-sm text-ink-gray-5">{{ __("Timers started in My Tasks book time against each stage.") }}</p>
+						<span class="lucide-calendar-range size-8 text-ink-gray-4" aria-hidden="true" />
+						<p class="text-base-medium text-ink-gray-7">{{ __("No rough-cut plan yet") }}</p>
+						<p class="text-sm text-ink-gray-5">{{ __("Give a plan its first delivery and units per week on its Rough Cut Schedule tab.") }}</p>
 					</div>
 				</ChartCard>
 			</div>

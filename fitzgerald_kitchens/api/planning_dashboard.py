@@ -1,9 +1,10 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
-"""Planning dashboard page, for the production manager: where every kitchen is (its stage), which units
-are behind, what the factory got through this week (kitchens assembled, deliveries), the week's tasks, who
-has what, and how long each stage takes per kitchen (from timesheets, the labour-time-per-stage KPI).
+"""Planning dashboard page, for the production manager: the planning KPIs Fitzgerald ranked Very Important
+(schedule adherence, material availability, production readiness, capacity utilisation, pre-production lead
+time; see api/kpis.py), the rough-cut plan against actual deliveries week by week, where every kitchen is
+(its stage), which units are behind, the week's tasks and who has what.
 
 Tasks and projects are read through frappe.get_list (api/common.py), so each user sees only what they may
 read. Hours come from timesheets, for a user who can read Timesheet."""
@@ -65,20 +66,31 @@ def get(week_offset: int = 0) -> dict:
 			b["days"] = max(b["days"], late_by(t))
 			b["late_stages"].append(t.type)
 	hours = week_hours(start, end)
+	# kpis reads this module's helpers, so it's imported here rather than at the top
+	from fitzgerald_kitchens.api import kpis
+
+	all_projects = {p.name: p for p in get_list("Project", fields=["name", "fk_unit"])}
+	rough_cut = kpis.rough_cut_weeks(tasks, all_projects, day)
+	rough_cut_week = next((w for w in rough_cut if w["from"] == start), None)
 
 	return {
 		"week": {"from": start, "to": end, "offset": int(week_offset or 0)},
+		"kpis": {
+			"adherence": kpis.schedule_adherence(tasks, day),
+			"rough_cut": {"planned": rough_cut_week["planned"], "delivered": rough_cut_week["delivered"]} if rough_cut_week else None,
+			"availability": kpis.material_availability(day),
+			"ready": kpis.production_ready(tasks, start, end),
+			"pre_production": kpis.lead_time(tasks, "Survey", "Programming", day),
+			"capacity": kpis.capacity_utilisation(start, end, week_hours(start, end, kpis.FACTORY_LABOUR)["booked"]),
+			"days": kpis.KPI_DAYS,
+		},
+		"rough_cut": [{k: v for k, v in w.items() if k in ("week", "planned", "delivered")} for w in rough_cut],
 		"cards": {
-			"in_production": len(stage),
 			"behind": len(behind),
-			"assembled": sum(1 for t in tasks if t.type == "Assembly" and t.status == "Completed" and in_week(t.completed_on)),
-			"deliveries": sum(1 for t in tasks if t.type == "Delivery" and in_week(t.exp_end_date)),
-			"overdue": len(overdue),
 			"hours": hours["booked"],
 			"hours_live": hours["live"],
 		},
 		"stages": [{"stage": s, "units": Counter(stage.values()).get(s, 0)} for s in STAGES],
-		"stage_hours": _hours_per_unit_by_stage(day),
 		"this_week": [row(t) for t in this_week[:12]],
 		"behind": sorted(behind.values(), key=lambda b: -b["days"])[:8],
 		"workload": [{"user": u, "name": names.get(u, u), "tasks": n}

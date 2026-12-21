@@ -162,3 +162,98 @@ def order_book() -> dict:
 	"""Order book: houses and apartments not yet delivered, and the developments they're in."""
 	units = get_list("Unit", filters={"status": ["!=", "Delivered"]}, fields=["pre_production_plan"])
 	return {"units": len(units), "developments": len({u.pre_production_plan for u in units})}
+
+
+# ------------------------------------------------------------------ planning
+
+
+AVAILABILITY_WEEKS = 4  # material availability: units needed on site within this many weeks
+
+
+def rough_cut_weeks(tasks, projects: dict, day, before: int = 4, after: int = 8) -> list[dict]:
+	"""The rough-cut plan against what happened, week by week: units planned to go on site (the plans'
+	rough-cut schedules) and units delivered (a Delivery task done), from `before` weeks ago to `after` ahead."""
+	plans = [p.name for p in get_list("Pre Production Plan", fields=["name"])]
+	planned = [getdate(r.scheduled_date) for r in frappe.get_all(
+		"Pre Production Plan Schedule", filters={"parenttype": "Pre Production Plan", "parent": ["in", plans or [""]]},
+		fields=["scheduled_date"]) if r.scheduled_date]
+	delivered = defaultdict(set)
+	for t in tasks:
+		unit = (projects.get(t.project) or {}).get("fk_unit")
+		if t.type == "Delivery" and t.status == "Completed" and t.completed_on and unit:
+			delivered[unit].add(getdate(t.completed_on))
+	# a unit counts as delivered in the week its last fitted unit was delivered
+	done = [max(dates) for dates in delivered.values()]
+	monday = getdate(add_days(day, -day.weekday()))
+	rows = []
+	for n in range(-before, after + 1):
+		start = getdate(add_days(monday, 7 * n))
+		end = getdate(add_days(start, 6))
+		rows.append({"week": formatdate(start, "dd MMM"), "from": start, "to": end,
+		             "planned": sum(1 for d in planned if start <= d <= end),
+		             "delivered": sum(1 for d in done if start <= d <= end) if start <= day else None})
+	return rows
+
+
+def production_ready(tasks, start, end) -> int:
+	"""Production readiness: fitted units whose final drawing was programmed (Programming done) in the week."""
+	return sum(1 for t in tasks if t.type == "Programming" and _done_in(t, start, end))
+
+
+def material_availability(day) -> dict:
+	"""Material availability: of the units needed on site in the next AVAILABILITY_WEEKS (their delivery date,
+	else their rough-cut planned one), how many have every material covered by stock and open orders /
+	requests (covered earliest need first, as the Material Order Plan does). A material still unmapped, a
+	placeholder still to choose, or a factory item without a BOM leaves its unit short."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.report.material_order_plan.material_order_plan import (
+		PLACEHOLDER_GROUP,
+		_item_details,
+		_stock,
+		get_demand,
+	)
+
+	horizon = getdate(add_days(day, 7 * AVAILABILITY_WEEKS))
+	demand = get_demand(frappe._dict(with_unmapped=1))
+	unit_of = lambda d: ":".join(d["unit"].split(":")[:2])
+	due = {unit_of(d) for d in demand if d["need_date"] and day <= getdate(d["need_date"]) <= horizon}
+	if not due:
+		return {"pct": None, "ready": 0, "units": 0, "weeks": AVAILABILITY_WEEKS}
+	items = _item_details({d["item_code"] for d in demand if d["item_code"]})
+	stock = _stock(set(items), None, None)
+	short = set()
+	by_item = defaultdict(list)
+	for d in demand:
+		item = items.get(d["item_code"]) if d["item_code"] else None
+		if not d["item_code"] or d.get("no_bom") or (item and item.item_group == PLACEHOLDER_GROUP):
+			short.add(unit_of(d))
+		elif item and item.is_stock_item:
+			by_item[d["item_code"]].append(d)
+	for code, lines in by_item.items():
+		s = stock.get(code, {})
+		supply = max(flt(s.get("available")), 0) + max(flt(s.get("ordered")), 0) + max(flt(s.get("requested")), 0)
+		for d in sorted(lines, key=lambda d: d["need_date"] or getdate("2999-12-31")):
+			supply -= d["qty"]
+			if supply < -1e-9:
+				short.add(unit_of(d))
+	ready = len(due - short)
+	return {"pct": round(100 * ready / len(due)), "ready": ready, "units": len(due), "weeks": AVAILABILITY_WEEKS}
+
+
+def capacity_utilisation(start, end, booked_hours: float) -> dict:
+	"""Capacity utilisation: factory hours booked in the week against the hours the workstations are open
+	(their working hours, each working day of the week). None until the workstations have working hours."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import (
+		_holidays,
+		_is_working_day,
+	)
+	from fitzgerald_kitchens.api.common import company
+
+	stations = [w.name for w in get_list("Workstation", filters={"disabled": 0}, fields=["name"])]
+	if not stations:
+		return {"pct": None, "available": 0, "booked": booked_hours}
+	per_day = sum(flt(h.hours) for h in frappe.get_all("Workstation Working Hour", filters={
+		"parent": ["in", stations], "parenttype": "Workstation", "enabled": 1}, fields=["hours"]))
+	holidays = _holidays(company()[0])
+	working_days = sum(1 for n in range((end - start).days + 1) if _is_working_day(getdate(add_days(start, n)), holidays))
+	available = per_day * working_days
+	return {"pct": round(100 * booked_hours / available) if available else None, "available": round(available, 1), "booked": booked_hours}
