@@ -9,6 +9,7 @@ const MOP_STATUS_COLOURS = {
 	Later: "blue",
 	Covered: "green",
 	"Choose Item": "purple",
+	Unmapped: "red",
 	"No BOM": "gray",
 	"No Date": "gray",
 	"Not Stocked": "gray",
@@ -20,6 +21,7 @@ const MOP_STATUS_HELP = {
 	Later: __("Not needed yet"),
 	Covered: __("Stock, open orders and requests cover it"),
 	"Choose Item": __("A placeholder: choose the real item (finish / spec) by this date so it can be ordered in time"),
+	Unmapped: __("A manifest material line with no Item: it can't be planned or ordered until it's mapped to one on the manifests shown"),
 	"No BOM": __("Manufactured item without an active BOM, so its materials can't be worked out"),
 	"No Date": __("Some units have no delivery date: set them on the plan's Units, or use Delivery Date (if not set)"),
 	"Not Stocked": __("Not a stock item"),
@@ -103,6 +105,10 @@ frappe.query_reports["Material Order Plan"] = {
 		return Object.assign(options, { checkboxColumn: true });
 	},
 
+	after_datatable_render(datatable) {
+		enable_shift_select(datatable);
+	},
+
 	onload(report) {
 		report.page.add_inner_button(__("Create Material Request"), () => create_material_request(report));
 	},
@@ -139,4 +145,33 @@ function create_material_request(report) {
 				})
 				.then((r) => r.message && frappe.set_route("Form", "Material Request", r.message))
 	);
+}
+
+// Shift-click a row's tick box to tick (or untick) every row from the last one clicked to it, in the
+// order they're shown (sorted / filtered). The table ticks the clicked row itself first.
+function enable_shift_select(datatable) {
+	if (!datatable?.wrapper || datatable.__fk_shift_select) return;
+	datatable.__fk_shift_select = true;
+	let last = null;
+	datatable.wrapper.addEventListener("click", (e) => {
+		const box = e.target;
+		if (!(box instanceof HTMLInputElement) || box.type !== "checkbox") return;
+		const cell = box.closest(".dt-cell--col-0");
+		// a body row's box (not the header's tick-all, the filter row or the totals)
+		if (!cell || !/\bdt-cell--row-\d+\b/.test(cell.className) || cell.dataset.rowIndex === undefined) {
+			last = null;
+			return;
+		}
+		const current = Number(cell.dataset.rowIndex);
+		if (e.shiftKey && last !== null && last !== current) {
+			const shown = new Set(datatable.bodyRenderer?.visibleRowIndices || []);
+			const order = (datatable.datamanager?.rowViewOrder || []).filter((i) => shown.has(i));
+			const [a, b] = [order.indexOf(last), order.indexOf(current)].sort((x, y) => x - y);
+			if (a >= 0) {
+				for (const i of order.slice(a, b + 1)) datatable.rowmanager.checkRow(i, box.checked);
+			}
+			window.getSelection?.().removeAllRanges();
+		}
+		last = current;
+	});
 }

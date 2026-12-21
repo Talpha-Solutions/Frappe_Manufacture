@@ -11,7 +11,9 @@ exploded through their BOM and are needed a few days before delivery (for manufa
 items are needed for delivery. Each item's need is covered earliest-first by stock, open purchase orders
 and open material requests; what isn't covered must be ordered by (date first needed - the Item's Lead
 Time in Days). Placeholder components (item group "Placeholders", e.g. "Carcass Board - per finish")
-can't be ordered: they show the date the real item has to be chosen by.
+can't be ordered: they show the date the real item has to be chosen by. Manifest material lines not mapped
+to an Item (e.g. a Cabinet Vision material with no Item yet) can't be planned at all: they show as Unmapped,
+with what's needed, from when, and the manifests to map them on.
 """
 
 import math
@@ -29,9 +31,9 @@ MANUFACTURE = "Manufacture"
 PLACEHOLDER_GROUP = "Placeholders"
 
 OVERDUE, ORDER_NOW, ORDER_SOON, LATER, COVERED = "Overdue", "Order Now", "Order Soon", "Later", "Covered"
-CHOOSE_ITEM, NO_BOM, NO_DATE, NOT_STOCKED = "Choose Item", "No BOM", "No Date", "Not Stocked"
+CHOOSE_ITEM, UNMAPPED, NO_BOM, NO_DATE, NOT_STOCKED = "Choose Item", "Unmapped", "No BOM", "No Date", "Not Stocked"
 # statuses that need someone to act, most urgent first
-STATUS_ORDER = [OVERDUE, ORDER_NOW, CHOOSE_ITEM, NO_BOM, NO_DATE, ORDER_SOON, LATER, COVERED, NOT_STOCKED]
+STATUS_ORDER = [OVERDUE, ORDER_NOW, CHOOSE_ITEM, UNMAPPED, NO_BOM, NO_DATE, ORDER_SOON, LATER, COVERED, NOT_STOCKED]
 TO_ORDER_STATUSES = (OVERDUE, ORDER_NOW, ORDER_SOON)
 
 
@@ -48,7 +50,9 @@ def execute(filters=None):
 
 def get_plan(filters) -> list[dict]:
 	as_on = getdate(filters.get("as_on") or nowdate())
-	demand = get_demand(filters)
+	demand = get_demand(frappe._dict({**filters, "with_unmapped": 1}))
+	unmapped = [d for d in demand if not d["item_code"]]
+	demand = [d for d in demand if d["item_code"]]
 	items = _item_details({d["item_code"] for d in demand})
 	stock = _stock(set(items), filters.get("warehouse"), filters.get("company"))
 	window_end = add_days(as_on, 7 * cint(filters.get("window_weeks") or 4))
@@ -132,8 +136,31 @@ def get_plan(filters) -> list[dict]:
 			"plans": ", ".join(plans),
 		})
 
+	rows += _unmapped_rows(unmapped)
 	rank = {s: i for i, s in enumerate(STATUS_ORDER)}
-	rows.sort(key=lambda r: (rank[r["status"]], r["order_by"] or getdate("2999-12-31"), r["item_code"]))
+	rows.sort(key=lambda r: (rank[r["status"]], r["order_by"] or getdate("2999-12-31"), r["item_code"] or "", r["item_name"] or ""))
+	return rows
+
+
+def _unmapped_rows(lines: list[dict]) -> list[dict]:
+	"""One Unmapped row per material (its manifest line's name and UOM): what's needed, from when (map it to
+	an Item by then), and the manifests to map it on."""
+	groups = defaultdict(list)
+	for l in lines:
+		groups[(l["unmapped"], l["uom"] or "")].append(l)
+	rows = []
+	for (label, uom), members in groups.items():
+		dates = [l["need_date"] for l in members if l["need_date"]]
+		units = {}
+		for l in members:
+			units[l["unit"]] = l["units"]
+		rows.append({
+			"status": UNMAPPED, "item_code": None, "item_name": label, "item_group": None, "uom": uom or None,
+			"needed": sum(l["qty"] for l in members), "first_need": min(dates) if dates else None,
+			"order_by": min(dates) if dates else None, "to_order": 0, "units": sum(units.values()),
+			"plans": ", ".join(sorted({l["plan"] for l in members})),
+			"manifests": ", ".join(sorted({l["manifest"] for l in members})),
+		})
 	return rows
 
 
@@ -146,7 +173,7 @@ def get_demand(filters) -> list[dict]:
 	bought_in_days = cint(filters.get("bought_in_days") or 0)
 	fallback = getdate(filters.get("default_delivery_date")) if filters.get("default_delivery_date") else None
 
-	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)])
+	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)], manifest)
 	plans = _plans(filters)
 	planned = planned_delivery_dates(plans)
 	lines_of: dict[str, list] = {}
@@ -172,7 +199,7 @@ def get_demand(filters) -> list[dict]:
 				manifest = r.final_manifest or r.manifest
 				if manifest:
 					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
-					              manifest_lines(manifest)))
+					              manifest_lines(manifest), manifest))
 			type_manifests: dict[str, list] = {}
 			for f in frappe.get_all("Fitted Unit Type", filters={"pre_production_plan": plan, "manifest": ["is", "set"]},
 			                        fields=["unit_type", "fitted_unit_name", "project_type", "manifest", "qty"]):
@@ -184,7 +211,8 @@ def get_demand(filters) -> list[dict]:
 				for f in type_manifests.get(u.unit_type, []):
 					count = cint(f.qty) or 1
 					lines = [(code, qty * count, uom, bom) for code, qty, uom, bom in manifest_lines(f.manifest)]
-					units.append((f"{plan}:{number}:{f.project_type}:{f.fitted_unit_name}", count, plan, delivery_date or fallback, lines))
+					units.append((f"{plan}:{number}:{f.project_type}:{f.fitted_unit_name}", count, plan, delivery_date or fallback, lines,
+					              f.manifest))
 		else:
 			# no Units yet: each manifest x its units to tender
 			for m in frappe.get_all("Pre Production Manifest", filters={"pre_production_plan": plan, "unit": ["is", "not set"]},
@@ -192,13 +220,22 @@ def get_demand(filters) -> list[dict]:
 				count = cint(m.kitchens_to_tender)
 				if count > 0:
 					lines = [(code, qty * count, uom, bom) for code, qty, uom, bom in _tender_manifest_lines(m.name)]
-					units.append((f"{plan}:{m.name}", count, plan, fallback, lines))
+					units.append((f"{plan}:{m.name}", count, plan, fallback, lines, m.name))
 
 	manufactured = set(frappe.get_all("Item", filters={"default_material_request_type": MANUFACTURE}, pluck="name"))
 	explosion_cache = {}
 	demand = []
-	for unit, count, plan, delivery, lines in units:
+	unmapped_of: dict[str, list] = {}
+	for unit, count, plan, delivery, lines, manifest in units:
 		delivery = getdate(delivery) if delivery else None
+		if filters.get("with_unmapped"):
+			# the manifest's material lines with no Item: needed like a bought-in item (what it'll be isn't known)
+			if manifest not in unmapped_of:
+				unmapped_of[manifest] = _unmapped_lines(manifest)
+			need = add_days(delivery, -bought_in_days) if delivery else None
+			for label, qty, uom in unmapped_of[manifest]:
+				demand.append({"unit": unit, "units": count, "plan": plan, "item_code": None, "unmapped": label, "uom": uom,
+				               "qty": qty * count, "need_date": need, "manifest": manifest})
 		for item_code, qty, uom, bom in lines:
 			qty *= _conversion(item_code, uom)
 			base = {"unit": unit, "units": count, "plan": plan}
@@ -238,6 +275,13 @@ def _tender_manifest_lines(manifest: str) -> list[tuple]:
 	rows = frappe.get_all("Pre Production Manifest Row", filters={"parent": manifest, "parenttype": "Pre Production Manifest"},
 	                      fields=["item_code", "qty", "uom", "bom"], order_by="idx")
 	return [(r.item_code, flt(r.qty), r.uom, r.bom or None) for r in rows if r.item_code and flt(r.qty) > 0]
+
+
+def _unmapped_lines(manifest: str) -> list[tuple]:
+	"""A Pre Production Manifest's material rows with a quantity but no Item: (name, qty, uom)."""
+	rows = frappe.get_all("Pre Production Manifest Row", filters={"parent": manifest, "parenttype": "Pre Production Manifest", "tag": "MATERIAL"},
+	                      fields=["item_code", "label", "subtitle", "qty", "uom"], order_by="idx")
+	return [(r.label or r.subtitle or _("(unnamed)"), flt(r.qty), r.uom) for r in rows if not r.item_code and flt(r.qty) > 0]
 
 
 def _explode(bom: str, cache: dict) -> list[tuple]:
@@ -317,6 +361,7 @@ def get_columns() -> list[dict]:
 		{"fieldname": "to_order", "label": _("To Order"), "fieldtype": "Float", "width": 90},
 		{"fieldname": "units", "label": _("Units"), "fieldtype": "Int", "width": 65},
 		{"fieldname": "plans", "label": _("Pre Production Plans"), "fieldtype": "Data", "width": 170},
+		{"fieldname": "manifests", "label": _("Manifests to Map"), "fieldtype": "Data", "width": 170},
 	]
 
 
@@ -324,10 +369,11 @@ def get_summary(rows: list[dict]) -> list[dict]:
 	count = defaultdict(int)
 	for r in rows:
 		count[r["status"]] += 1
-	cards = [(OVERDUE, "red"), (ORDER_NOW, "orange"), (ORDER_SOON, "yellow"), (CHOOSE_ITEM, "purple"), (NO_BOM, "grey"), (NO_DATE, "grey")]
-	# the last two only when there are any
+	cards = [(OVERDUE, "red"), (ORDER_NOW, "orange"), (ORDER_SOON, "yellow"), (CHOOSE_ITEM, "purple"), (UNMAPPED, "red"),
+	         (NO_BOM, "grey"), (NO_DATE, "grey")]
+	# the last three only when there are any
 	return [{"label": _(s), "value": count[s], "indicator": colour, "datatype": "Int"}
-	        for s, colour in cards if count[s] or s not in (NO_BOM, NO_DATE)]
+	        for s, colour in cards if count[s] or s not in (UNMAPPED, NO_BOM, NO_DATE)]
 
 
 @frappe.whitelist()
