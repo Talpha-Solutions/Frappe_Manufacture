@@ -34,7 +34,7 @@ function add_material_order_plan_button(frm) {
 	frm.add_custom_button(__("Material Order Plan"), () => {
 		frappe.route_options = { pre_production_plan: [frm.doc.name], ...(frm.doc.company ? { company: frm.doc.company } : {}) };
 		frappe.set_route("query-report", "Material Order Plan");
-	});
+	}, __("View"));
 }
 
 // ---------------------------------------------------------------- Rough Cut Schedule
@@ -49,7 +49,7 @@ function setup_rough_cut(frm) {
 	frm.add_custom_button(__("Rough Cut Schedule"), () => {
 		frappe.route_options = { pre_production_plan: [frm.doc.name] };
 		frappe.set_route("query-report", "Rough Cut Schedule");
-	});
+	}, __("View"));
 }
 
 frappe.ui.form.on("Pre Production Plan", {
