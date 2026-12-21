@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 """Inventory dashboard page: what the stock is worth and where (Tinahely, Coolboy, Hacketstown, in transit),
+the inventory KPIs Fitzgerald ranked Important (inventory accuracy from stock counts, stock turnover),
 finished goods waiting to go out, items below their reorder level, inspections still open, and the
 latest stock movements.
 
@@ -15,6 +16,11 @@ from frappe.utils import add_days, flt, getdate, today
 from fitzgerald_kitchens.api.common import company, get_list, warehouse_roles
 
 MOVEMENT_DAYS = 7
+KPI_DAYS = 90  # inventory accuracy and turnover look back this far
+# stock moved between the company's own warehouses: not used up, so not turnover
+TRANSFERS = ("Material Transfer", "Material Transfer for Manufacture", "Send to Subcontractor")
+# stock going out that isn't used: a return to the supplier, a count correction
+NOT_USED = ("Purchase Receipt", "Purchase Invoice", "Stock Reconciliation", "Subcontracting Receipt")
 
 
 @frappe.whitelist()
@@ -37,6 +43,7 @@ def get() -> dict:
 		by_site[_site(w, transit)] += flt(b.stock_value)
 		by_group[(items.get(b.item_code) or {}).get("item_group") or "Not set"] += flt(b.stock_value)
 	low = _below_reorder(bins, items)
+	day = getdate(today())
 
 	return {
 		"currency": currency,
@@ -52,12 +59,49 @@ def get() -> dict:
 			"movements": len(get_list("Stock Entry", filters={"docstatus": 1, "posting_date": [">=", add_days(getdate(today()), -MOVEMENT_DAYS)]},
 			                          fields=["name"])),
 		},
+		"accuracy": _accuracy(name, day, value(bins)),
+		"turnover": _turnover(list(warehouses), value(bins), day),
+		"kpi_days": KPI_DAYS,
 		"by_site": sorted(({"site": k, "value": round(v, 2)} for k, v in by_site.items() if v), key=lambda r: -r["value"]),
 		"by_group": _top(by_group, 6),
 		"below_reorder": low[:8],
 		"movements": _movements(),
 		"movement_days": MOVEMENT_DAYS,
 	}
+
+
+def _accuracy(company_name, day, stock_value) -> dict:
+	"""Inventory accuracy: physical stock vs system stock, from the stock counts (Stock Reconciliations, not
+	opening stock) of the last KPI_DAYS. A count keeps only the lines that differed (ERPNext drops the ones
+	that matched), so it's by value: 100% less the value of the differences found, as a share of the stock."""
+	counts = [r.name for r in get_list("Stock Reconciliation", filters={"docstatus": 1, "purpose": "Stock Reconciliation",
+	                                                                     "posting_date": [">=", add_days(day, -KPI_DAYS)],
+	                                                                     **({"company": company_name} if company_name else {})},
+	                                   fields=["name"])]
+	if not counts or not stock_value:
+		return {"pct": None, "counts": len(counts)}
+	lines = frappe.get_all("Stock Reconciliation Item", filters={"parent": ["in", counts], "parenttype": "Stock Reconciliation"},
+	                       fields=["amount_difference"])
+	off = sum(abs(flt(l.amount_difference)) for l in lines)
+	return {"pct": round(max(0, 100 - 100 * off / stock_value), 1), "counts": len(counts), "differences": len(lines), "value_off": round(off, 2)}
+
+
+def _turnover(warehouses, stock_value, day) -> dict:
+	"""Inventory turnover: how many times a year the stock is used, from the value that went out of stock in the
+	last KPI_DAYS (issued, used in manufacture and repack, delivered; not moved between the company's
+	warehouses, returned to a supplier or corrected by a count), a year's worth of it against today's value."""
+	if not (warehouses and stock_value and frappe.has_permission("Stock Ledger Entry", "read")):
+		return {"times": None}
+	out = frappe.get_all("Stock Ledger Entry", filters={"is_cancelled": 0, "actual_qty": ["<", 0], "warehouse": ["in", warehouses],
+	                                                    "posting_date": [">=", add_days(day, -KPI_DAYS)]},
+	                     fields=["voucher_type", "voucher_no", "stock_value_difference"])
+	entries = list({e.voucher_no for e in out if e.voucher_type == "Stock Entry"})
+	moved = set(frappe.get_all("Stock Entry", filters={"name": ["in", entries or [""]], "purpose": ["in", list(TRANSFERS)]}, pluck="name"))
+	used = sum(-flt(e.stock_value_difference) for e in out
+	           if e.voucher_type not in NOT_USED and not (e.voucher_type == "Stock Entry" and e.voucher_no in moved))
+	if used <= 0:
+		return {"times": None, "used": 0}
+	return {"times": round(used * 365 / KPI_DAYS / stock_value, 1), "used": round(used, 2)}
 
 
 def _site(warehouse, transit) -> str:

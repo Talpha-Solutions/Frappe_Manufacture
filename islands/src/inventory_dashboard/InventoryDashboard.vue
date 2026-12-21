@@ -1,6 +1,7 @@
 <script setup>
-// Inventory dashboard: what the stock is worth and where, finished goods waiting to go out, what's in
-// transit, items below their reorder level, inspections still open, and the latest stock movements.
+// Inventory dashboard: what the stock is worth and where, the inventory KPIs Fitzgerald ranked Important
+// (inventory accuracy, stock turnover), finished goods waiting to go out, what's in transit, items below their
+// reorder level, inspections still open, and the latest stock movements.
 // Reads fitzgerald_kitchens.api.inventory_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
@@ -31,8 +32,27 @@ const day = (d) => m(d).format("D MMM");
 const cards = computed(() => {
 	const c = data.value?.cards;
 	if (!c) return [];
+	const acc = data.value.accuracy;
+	const turn = data.value.turnover;
 	return [
 		{ title: __("Stock value"), value: c.value, format: money, caption: __("{0} items in stock", [c.items_in_stock]) },
+		// Theo's inventory KPIs (18 Dec)
+		acc.pct === null
+			? { title: __("Inventory accuracy"), ...notMeasured(__("No data")), caption: __("Shows once stock is counted (a Stock Reconciliation)") }
+			: {
+					title: __("Inventory accuracy"),
+					value: acc.pct,
+					format: (v) => `${window.format_number(v, null, 1)}%`,
+					caption: __("{0} items off by {1} in {2} stock counts, last {3} days", [acc.differences, money(acc.value_off), acc.counts, data.value.kpi_days]),
+			  },
+		turn.times === null
+			? { title: __("Stock turnover"), ...notMeasured(__("No data")), caption: __("Shows once stock is used, delivered or issued") }
+			: {
+					title: __("Stock turnover"),
+					value: turn.times,
+					format: (v) => __("{0}× a year", [window.format_number(v, null, 1)]),
+					caption: __("{0} used in the last {1} days, against today's stock value", [money(turn.used), data.value.kpi_days]),
+			  },
 		{ title: __("In transit"), value: c.transit, format: money, caption: __("On the way between sites or to customers") },
 		{
 			title: __("Finished goods"),
@@ -75,9 +95,9 @@ onMounted(load);
 		</div>
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>
