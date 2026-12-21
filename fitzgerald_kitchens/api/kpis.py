@@ -257,3 +257,39 @@ def capacity_utilisation(start, end, booked_hours: float) -> dict:
 	working_days = sum(1 for n in range((end - start).days + 1) if _is_working_day(getdate(add_days(start, n)), holidays))
 	available = per_day * working_days
 	return {"pct": round(100 * booked_hours / available) if available else None, "available": round(available, 1), "booked": booked_hours}
+
+
+# ------------------------------------------------------------------ delivery & fitting
+
+
+COMPLETION_WEEKS = 4  # installation completion: properties due to be finished in the last this-many complete weeks
+
+
+def installation_completion(tasks, projects: dict, day) -> dict:
+	"""Installation completion: houses and apartments due to be fully finished (their last Sign-off) in the
+	last COMPLETION_WEEKS complete weeks, and how many of them are: every fitted unit signed off."""
+	end = getdate(add_days(day, -day.weekday() - 1))  # last Sunday
+	start = getdate(add_days(end, -7 * COMPLETION_WEEKS + 1))
+	signoffs = defaultdict(list)
+	for t in tasks:
+		unit = (projects.get(t.project) or {}).get("fk_unit")
+		if t.type == "Sign-off" and unit and t.status != "Cancelled":
+			signoffs[unit].append(t)
+	due = [ts for ts in signoffs.values() if all(t.exp_end_date for t in ts) and start <= max(getdate(t.exp_end_date) for t in ts) <= end]
+	done = sum(1 for ts in due if all(t.status == "Completed" for t in ts))
+	return {"pct": round(100 * done / len(due)) if due else None, "done": done, "due": len(due), "weeks": COMPLETION_WEEKS}
+
+
+def installation_productivity(tasks, kinds: dict, day) -> dict:
+	"""Installation productivity: kitchens fitted per fitter per day, over the kitchens whose Fitting was done
+	in the last KPI_DAYS with fitting time booked (employed fitters; subcontractors don't book time, and
+	crews aren't recorded, so it's per fitter rather than per crew)."""
+	since = getdate(add_days(day, -KPI_DAYS))
+	fitting = {t.name: t.project for t in tasks if t.type == "Fitting" and kinds.get(t.project) == "Kitchen" and _done_in(t, since, day)}
+	person_days = defaultdict(set)
+	for l in _logs(fitting):
+		if l.from_time:
+			person_days[fitting[l.task]].add((l.employee, getdate(l.from_time)))
+	kitchens = [p for p in person_days if person_days[p]]
+	days = sum(len(person_days[p]) for p in kitchens)
+	return {"value": round(len(kitchens) / days, 2) if days else None, "kitchens": len(kitchens), "fitter_days": days}

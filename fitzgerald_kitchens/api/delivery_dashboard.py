@@ -1,17 +1,18 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
-"""Delivery & Fitting dashboard page, for the dispatch team and fitting supervisors: units ready to go,
-deliveries coming up (the next two weeks, by day), units waiting for the fitter and for sign-off, what's
-in transit, and fitting completed this month.
+"""Delivery & Fitting dashboard page, for the dispatch team and fitting supervisors: the delivery and
+installation KPIs Fitzgerald ranked Very Important (on-time delivery, installation completion, productivity
+and lead time; missing items and snags once they're recorded; see api/kpis.py), units ready to go,
+deliveries coming up (the next two weeks, by day), units waiting for the fitter and for sign-off, and
+what's in transit.
 
 Tasks and projects are read through frappe.get_list, so each user sees only what they may read."""
 
-from collections import Counter
-
 import frappe
-from frappe.utils import add_days, flt, get_first_day, getdate, today
+from frappe.utils import add_days, flt, getdate, today
 
+from fitzgerald_kitchens.api import kpis
 from fitzgerald_kitchens.api.common import company, get_list, warehouse_roles
 from fitzgerald_kitchens.api.planning_dashboard import CLOSED, TASK_FIELDS, _assignees, _people, _stage_by_project
 
@@ -32,7 +33,6 @@ def get() -> dict:
 		if t.project in stage and t.type == stage[t.project] and t.status not in CLOSED and t.project not in stage_task:
 			stage_task[t.project] = t
 	names = _people({a for t in stage_task.values() for a in _assignees(t)} | {a for t in tasks if t.type == "Delivery" for a in _assignees(t)})
-	counts = Counter(stage.values())
 
 	def unit(project):
 		t = stage_task.get(project)
@@ -44,19 +44,22 @@ def get() -> dict:
 	transit_whs = warehouse_roles(name).get("Transit", set())
 	transit = _in_transit(transit_whs)
 	on_road = _on_the_road(tasks, transit_whs)
-	month = get_first_day(day)
+	all_projects = {p.name: p for p in get_list("Project", fields=["name", "project_type", "fk_unit"])}
 
 	return {
 		"currency": currency,
 		"today": day,
+		"kpis": {
+			"on_time": kpis.on_time_delivery(tasks, all_projects, day),
+			"completion": kpis.installation_completion(tasks, all_projects, day),
+			"productivity": kpis.installation_productivity(tasks, kpis.project_kinds(all_projects), day),
+			"lead_time": kpis.lead_time(tasks, "Despatch", "Sign-off", day),
+			"days": kpis.KPI_DAYS,
+		},
 		"cards": {
-			"ready": counts.get("Despatch", 0),
 			"deliveries": len(upcoming),
 			"in_transit": len(on_road),
 			"transit_value": transit,
-			"awaiting_fitting": counts.get("Fitting", 0),
-			"awaiting_signoff": counts.get("Sign-off", 0),
-			"signed_off": sum(1 for t in tasks if t.type == "Sign-off" and t.status == "Completed" and t.completed_on and getdate(t.completed_on) >= month),
 		},
 		"upcoming": [{"task": t.name, "project": t.project, "project_name": (projects.get(t.project) or {}).get("project_name") or t.project,
 		              "date": t.exp_end_date, "days": (getdate(t.exp_end_date) - day).days,

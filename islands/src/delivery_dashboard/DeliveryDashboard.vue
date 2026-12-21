@@ -1,12 +1,13 @@
 <script setup>
-// Delivery & Fitting dashboard: units ready to go, deliveries coming up (by day), units waiting for the
-// fitter and for sign-off, what's in transit, and fitting signed off this month.
+// Delivery & Fitting dashboard: the delivery and installation KPIs Fitzgerald ranked Very Important (on-time
+// delivery, installation completion, productivity and lead time, missing items, snags), units ready to go,
+// deliveries coming up (by day), units waiting for the fitter and for sign-off, and what's in transit.
 // Reads fitzgerald_kitchens.api.delivery_dashboard.get.
 import { computed, onMounted, ref } from "vue";
 import { Badge, Button, Skeleton } from "frappe-ui";
 import { NumberCard } from "frappe-ui/charts";
 
-import { __, call, formatMoney, route } from "../desk.js";
+import { __, call, formatMoney, notMeasured, route } from "../desk.js";
 
 const m = window.moment;
 const data = ref(null);
@@ -26,20 +27,55 @@ async function load() {
 const money = (v) => formatMoney(v || 0, data.value?.currency);
 const short = (d) => m(d).format("D MMM");
 
+const pct = (v) => `${v}%`;
+const num = (v) => window.format_number(v, null, 1);
+
+// Theo's Very Important delivery and installation KPIs (18 Dec); one that isn't recorded yet says so
 const cards = computed(() => {
 	const c = data.value?.cards;
-	if (!c) return [];
+	const k = data.value?.kpis;
+	if (!c || !k) return [];
 	return [
-		{ title: __("Ready for despatch"), value: c.ready, caption: __("Units at the Despatch stage") },
+		k.on_time.pct === null
+			? { title: __("On-time delivery"), ...notMeasured(__("No data")), caption: __("Shows once units are delivered") }
+			: {
+					title: __("On-time delivery"),
+					value: k.on_time.pct,
+					format: pct,
+					caption: __("{0} of {1} on the agreed date, last {2} days", [k.on_time.on_time, k.on_time.total, k.days]),
+			  },
+		k.completion.pct === null
+			? { title: __("Installation completion"), ...notMeasured(__("No data")), caption: __("Shows once properties are due to be finished") }
+			: {
+					title: __("Installation completion"),
+					value: k.completion.pct,
+					format: pct,
+					caption: __("{0} of {1} properties due finished, last {2} weeks", [k.completion.done, k.completion.due, k.completion.weeks]),
+			  },
+		k.productivity.value === null
+			? { title: __("Installation productivity"), ...notMeasured(__("No data")), caption: __("Kitchens per fitter per day: needs fitting time booked by employed fitters") }
+			: {
+					title: __("Installation productivity"),
+					value: k.productivity.value,
+					format: (v) => window.format_number(v, null, 2),
+					caption: __("Kitchens per fitter per day: {0} kitchens in {1} fitter-days", [k.productivity.kitchens, k.productivity.fitter_days]),
+			  },
+		k.lead_time.days === null
+			? { title: __("Installation lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from despatch to sign-off") }
+			: {
+					title: __("Installation lead time"),
+					value: k.lead_time.days,
+					format: (v) => __("{0} days", [num(v)]),
+					caption: __("Despatch to sign-off, average of {0} units, last {1} days", [k.lead_time.units, k.days]),
+			  },
+		{ title: __("Missing items"), ...notMeasured(__("Not recorded yet")), caption: __("Missing components per kitchen delivered aren't recorded yet") },
+		{ title: __("Snags"), ...notMeasured(__("Not recorded yet")), caption: __("Snag turnaround, snags per contracts manager and remedial costs need snags recorded") },
 		{ title: __("Deliveries"), value: c.deliveries, caption: __("Due in the next {0} days", [data.value.upcoming_days]) },
 		{
 			title: __("On the road"),
 			value: c.in_transit,
 			caption: c.transit_value ? __("{0} of stock in transit", [money(c.transit_value)]) : __("Transferred to transit, delivery not yet confirmed"),
 		},
-		{ title: __("Awaiting fitting"), value: c.awaiting_fitting, caption: __("Delivered, fitter to go in") },
-		{ title: __("Awaiting sign-off"), value: c.awaiting_signoff, caption: __("Fitted, sign-off still to get") },
-		{ title: __("Signed off"), value: c.signed_off, caption: __("Units signed off this month") },
 	];
 });
 
@@ -93,9 +129,9 @@ onMounted(load);
 		</div>
 
 		<div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<template v-if="loading">
-					<NumberCard v-for="i in 6" :key="i" title="" :value="0" loading />
+					<NumberCard v-for="i in 8" :key="i" title="" :value="0" loading />
 				</template>
 				<NumberCard v-for="c in cards" v-else :key="c.title" v-bind="c" />
 			</div>
