@@ -1108,16 +1108,28 @@ def _apply_template_if_no_tasks(project: str, template: str | None):
 
 
 def _holidays(company: str | None) -> set:
-	"""The company's holiday list's days (weekends are skipped anyway), and the days of the other holiday
-	lists for the periods it doesn't cover: lists are kept a year each (Ireland Holiday 2026, ... 2027), and
-	a project planned now runs into next year."""
-	holiday_list = frappe.get_cached_value("Company", company, "default_holiday_list") if company else None
-	if not holiday_list:
+	"""The company's holidays (weekends are skipped anyway): from its Holiday List Assignments (HRMS), each
+	list counting from its From Date until the next assignment takes over, and from its Default Holiday List
+	with the other holiday lists for the periods that one doesn't cover (lists are often kept a year each,
+	Ireland Holiday 2026, ... 2027, and a project planned now runs into next year)."""
+	if not company:
 		return set()
-	start, end = frappe.db.get_value("Holiday List", holiday_list, ["from_date", "to_date"])
-	lists = [holiday_list] + frappe.get_all("Holiday List", filters=[["name", "!=", holiday_list]],
-	                                        or_filters=[["to_date", "<", start], ["from_date", ">", end]], pluck="name")
-	return {getdate(d) for d in frappe.get_all("Holiday", filters={"parent": ["in", lists]}, pluck="holiday_date")}
+	days = set()
+	if frappe.db.table_exists("Holiday List Assignment"):
+		assignments = frappe.get_all("Holiday List Assignment", filters={"docstatus": 1, "applicable_for": "Company", "assigned_to": company},
+		                             fields=["holiday_list", "from_date"], order_by="from_date asc")
+		for i, a in enumerate(assignments):
+			until = getdate(assignments[i + 1].from_date) if i + 1 < len(assignments) else None
+			for d in frappe.get_all("Holiday", filters={"parent": a.holiday_list}, pluck="holiday_date"):
+				if getdate(d) >= getdate(a.from_date) and (not until or getdate(d) < until):
+					days.add(getdate(d))
+	holiday_list = frappe.get_cached_value("Company", company, "default_holiday_list")
+	if holiday_list:
+		start, end = frappe.db.get_value("Holiday List", holiday_list, ["from_date", "to_date"])
+		lists = [holiday_list] + frappe.get_all("Holiday List", filters=[["name", "!=", holiday_list]],
+		                                        or_filters=[["to_date", "<", start], ["from_date", ">", end]], pluck="name")
+		days |= {getdate(d) for d in frappe.get_all("Holiday", filters={"parent": ["in", lists]}, pluck="holiday_date")}
+	return days
 
 
 def _is_working_day(day, holidays: set) -> bool:
