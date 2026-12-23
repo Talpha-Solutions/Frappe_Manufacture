@@ -385,9 +385,10 @@ def create_material_request(filters: str | dict, items: str | list) -> str:
 	company = filters.get("company") or frappe.defaults.get_user_default("Company")
 	warehouse = filters.get("warehouse")
 	if not warehouse or frappe.db.get_value("Warehouse", warehouse, "is_group"):
-		warehouse = frappe.db.get_single_value("Stock Settings", "default_warehouse")
+		# the company's own default warehouse (ERPNext keeps it on the Company)
+		warehouse = frappe.get_cached_value("Company", company, "default_warehouse") if company else None
 	if not warehouse:
-		frappe.throw(_("Pick a warehouse (not a group) in the filters, or set a Default Warehouse in Stock Settings."))
+		frappe.throw(_("Pick a warehouse (not a group) in the filters, or set a Default Warehouse on Company {0}.").format(company))
 
 	today = getdate(nowdate())
 	lines = []
