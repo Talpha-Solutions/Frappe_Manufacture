@@ -1053,7 +1053,10 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 		"fk_developer": customer,
 	}
 	template = _project_template(doc, spec_sheet)
-	start_date = _expected_start_date(template, apt.get("delivery_date"))
+	# its own Delivery Date, else its planned one from the plan's rough-cut schedule
+	delivery_date = apt.get("delivery_date") or (apt.get("unit") and frappe.db.get_value(
+		"Pre Production Plan Schedule", {"parenttype": "Pre Production Plan", "parent": doc.name, "unit": apt.get("unit")}, "scheduled_date"))
+	start_date = _expected_start_date(template, delivery_date)
 	if start_date:
 		values["expected_start_date"] = start_date
 	if unit.get("final"):
@@ -1069,14 +1072,14 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", existing, values)
 		_apply_template_if_no_tasks(existing, template)
-		schedule_unit_tasks(existing, apt.get("delivery_date"))
+		schedule_unit_tasks(existing, delivery_date)
 		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
 		return existing
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
 	                         **({"project_template": template} if template else {})})
 	project.insert()
-	schedule_unit_tasks(project.name, apt.get("delivery_date"))
+	schedule_unit_tasks(project.name, delivery_date)
 	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
 	return project.name

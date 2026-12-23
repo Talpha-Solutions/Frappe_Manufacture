@@ -37,7 +37,9 @@ def update_rough_cut(doc, regenerate: bool = False):
 	spans = _work_out(doc, before)
 	if regenerate or not before or _inputs(doc) != _inputs(before) or \
 			sorted(r.unit for r in doc.rough_cut_schedule) != sorted(u.name for u in units):
+		old_dates = {r.unit: str(r.scheduled_date or "") for r in doc.rough_cut_schedule}
 		_generate(doc, units, spans)
+		_reschedule_planned_units(doc, units, old_dates)
 
 
 def _sync_rates(doc, units):
@@ -147,6 +149,19 @@ def _generate(doc, units, spans: dict):
 			"week": (day - first).days // 7 + 1, "scheduled_date": scheduled, "unit": u.name,
 			"unit_type": u.unit_type, "delivery_date": u.delivery_date,
 		})
+
+
+def _reschedule_planned_units(doc, units, old_dates: dict):
+	"""A unit still on its planned date (no Delivery Date of its own) whose planned date moved: its projects'
+	open tasks move to the new date, as a new Delivery Date moves them."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import schedule_unit_tasks
+
+	own_date = {u.name for u in units if u.delivery_date}
+	for r in doc.rough_cut_schedule:
+		if r.unit in own_date or str(r.scheduled_date or "") == old_dates.get(r.unit, ""):
+			continue
+		for project in frappe.get_all("Project", filters={"fk_unit": r.unit}, pluck="name"):
+			schedule_unit_tasks(project, r.scheduled_date)
 
 
 def _working_day(day, start, holidays, is_working_day):
