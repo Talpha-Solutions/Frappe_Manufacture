@@ -103,6 +103,7 @@ function show_requirements(frm) {
 							indicator: res.message.flagged ? "orange" : "green",
 							message: `<ul>${made.map((m) => `<li>${frappe.utils.escape_html(m.title || __(m.project_type))}: <a href="/app/pre-production-manifest/${encodeURIComponent(m.manifest)}">${frappe.utils.escape_html(m.manifest)}</a> (${m.new ? __("new") : __("updated")}, ${__("{0} rows", [m.rows])})</li>`).join("")}</ul>` +
 								(res.message.flagged ? `<p>${__("{0} lines still need an Item or a quantity: they're in the manifests as they are, with a remark.", [res.message.flagged])}</p>` : "") +
+								(res.message.units_filled ? `<p>${__("{0} units now have their type's manifests.", [res.message.units_filled])}</p>` : "") +
 								(res.message.unit
 									? `<p>${__("Unit {0} now uses these final manifests (its unit type's manifests and other units are unchanged).", [`<a href="/app/unit/${encodeURIComponent(res.message.unit)}">${frappe.utils.escape_html(res.message.unit)}</a>`])}</p>`
 									: "") +

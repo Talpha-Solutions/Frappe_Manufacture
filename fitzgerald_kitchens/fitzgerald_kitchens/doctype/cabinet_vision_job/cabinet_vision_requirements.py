@@ -600,7 +600,25 @@ def make_manifests(job: str) -> dict:
 		if unit:
 			frappe.db.set_value("Fitted Unit Type", unit, "manifest", doc.name)
 		made.append({"project_type": project_type, "title": group["title"], "manifest": doc.name, "rows": len(doc.rows), "new": not group["manifest"]})
-	return {"manifests": made, "flagged": data["flagged"]}
+	return {"manifests": made, "flagged": data["flagged"], "units_filled": _fill_units(job_doc)}
+
+
+def _fill_units(job_doc) -> int:
+	"""The plan's units with no manifests yet get their type's (these, and any other type's already made), as
+	saving the Units Editor would; a unit that already has its manifests keeps them. Returns how many units
+	got them."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import fill_type_manifests
+
+	units = frappe.get_all("Unit", filters={"pre_production_plan": job_doc.pre_production_plan}, pluck="name")
+	if not units:
+		return 0
+	with_rows = lambda: set(frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", units],
+	                                                                  "manifest": ["is", "set"]}, pluck="parent"))
+	before = with_rows()
+	if len(before) == len(units):
+		return 0
+	fill_type_manifests(frappe.get_doc("Pre Production Plan", job_doc.pre_production_plan))
+	return len(with_rows() - before)
 
 
 def _item_groups(data) -> dict:
