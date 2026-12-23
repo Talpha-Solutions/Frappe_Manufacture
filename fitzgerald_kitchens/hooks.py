@@ -167,6 +167,8 @@ doc_events = {
 	"Task": {
 		# early starts / late finishes stretch the project's expected dates instead of being refused
 		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
+		# Programming completed releases the unit to production; Cut, Edge, Assembly complete its Job Cards
+		"on_update": "fitzgerald_kitchens.manufacturing.kitchen_production.on_task_update",
 	},
 }
 
@@ -306,7 +308,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups", "fk_factory_stage", "fk_job_card", "fk_work_order"]]],
 	},
 	{
 		"dt": "Property Setter",
