@@ -7,10 +7,15 @@ in its documents: the unit's tasks drive them.
 - Released to production = its Programming task completed (the drawing is posted to the saw; Theo, 21 Dec).
   The unit must have its final manifest (its own Cabinet Vision drawing, after the survey). The release makes
   the unit's own BOM from that manifest (one BOM per fitted unit, all on the project type's one item, e.g.
-  Fitted Kitchen), with the operations Cut, Edge and Assembly, each material on the stage that uses it (its
+  Fitted Kitchen), with the operations Cut, Edge, Drill (the Skipper: labour only) and Assembly, each material on the stage that uses it (its
   Item Group's Factory Stage: boards at Cut, edging at Edge, the rest at Assembly; appliances, sinks and the
   like aren't made in the factory and stay off it), then submits a Work Order for it, whose Job Cards are
-  linked to the unit's Cut, Edge and Assembly tasks.
+  linked to the unit's Cut, Edge, Drill and Assembly tasks.
+- The BOM itself starts earlier, as a draft: when the unit's final manifest is made (Create Manifests on its own
+  Cabinet Vision job), so its material cost shows straight away. A redraw remakes the draft; the release
+  submits it, refreshed from the manifest as it is then.
+- A manifest changed after the release: while no stage has started, Re-release on the Project cancels the
+  Work Order and BOM and makes them again; once one has, the Project only warns that they differ.
 - Operators keep timing their task in My Tasks (timesheets). When a Cut, Edge or Assembly task is completed,
   the time booked on it is copied onto its Job Card, which is submitted: the Work Order carries the labour.
 - Assembly completed = the unit is made: a Manufacture stock entry takes its materials from stores and puts
@@ -27,8 +32,11 @@ from frappe.utils.nestedset import get_ancestors_of, get_root_of
 
 # the factory's operations in order, the kind of workstation each runs on, and the workstation made for
 # that kind when there's none yet (until the factory's own machines are entered: 3 saws, 4 edgers...)
-OPERATIONS = [("Cut", "Saw"), ("Edge", "Edge Bander"), ("Assembly", "Assembly Bench")]
-FIRST_WORKSTATIONS = {"Saw": "Tinahely Saw", "Edge Bander": "Tinahely Edge Bander", "Assembly Bench": "Tinahely Assembly"}
+OPERATIONS = [("Cut", "Saw"), ("Edge", "Edge Bander"), ("Drill", "Drill"), ("Assembly", "Assembly Bench")]
+FIRST_WORKSTATIONS = {"Saw": "Tinahely Saw", "Edge Bander": "Tinahely Edge Bander", "Drill": "Tinahely Skipper",
+                      "Assembly Bench": "Tinahely Assembly"}
+# operations a unit can go without: a project made before Drill was added has no Drill task, so its BOM skips it
+OPTIONAL_STAGES = {"Drill"}
 STAGES = [op for op, _wt in OPERATIONS]
 NOT_MADE = "Not made in the factory"
 FITTED_ITEM_GROUP = "Fitted Units"
@@ -74,7 +82,7 @@ def ensure_manufacturing_setup():
 
 
 def on_task_update(doc, method=None):
-	"""Task on_update: Programming completed releases the unit; Cut, Edge or Assembly completed completes its
+	"""Task on_update: Programming completed releases the unit; Cut, Edge, Drill or Assembly completed completes its
 	Job Card (and Assembly makes the unit)."""
 	if not doc.project or doc.status != "Completed" or not doc.has_value_changed("status"):
 		return
@@ -84,21 +92,52 @@ def on_task_update(doc, method=None):
 		complete_stage(doc)
 
 
+def _project(project: str):
+	return frappe.db.get_value("Project", project, ["name", "project_name", "project_type", "company", "fk_pre_production_manifest",
+	                                               "fk_work_order", "fk_bom"], as_dict=True)
+
+
+def _released(p) -> bool:
+	return bool(p.fk_work_order and frappe.db.get_value("Work Order", p.fk_work_order, "docstatus") == 1)
+
+
+def draft_bom(project: str) -> str | None:
+	"""The unit's draft BOM from its final manifest (remade when the manifest is redrawn), so its material cost
+	shows before it's released. Nothing for a unit already released (see bom_state), still on its type's
+	estimate, or with nothing made in the factory. Never stops the manifest being made."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import final_manifest_pending
+
+	p = _project(project)
+	item = FITTED_ITEMS.get(p.project_type) if p else None
+	if not item or not p.fk_pre_production_manifest or _released(p) or final_manifest_pending(project):
+		return None
+	lines = _bom_lines(p.fk_pre_production_manifest)
+	if not lines:
+		return None
+	frappe.db.savepoint("fk_draft_bom")
+	try:
+		bom = _make_bom(p, item, lines, submit=False)
+	except Exception:
+		frappe.db.rollback(save_point="fk_draft_bom")
+		_flag(_("{0}'s draft BOM couldn't be made from its final manifest; it'll be made when it's released to production.").format(
+			frappe.bold(p.project_name)), f"Draft BOM for {project}")
+		return None
+	frappe.db.set_value("Project", project, "fk_bom", bom, update_modified=False)
+	return bom
+
+
 def release_to_production(project: str) -> str | None:
-	"""The fitted unit's BOM and Work Order, from its final manifest. Returns the Work Order (None for a
-	project that isn't a unit made in the factory). Releasing twice does nothing."""
+	"""The fitted unit's BOM (its draft submitted, or made) and Work Order, from its final manifest. Returns the
+	Work Order (None for a project that isn't a unit made in the factory). Releasing twice does nothing."""
 	from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_final_manifest
 
-	p = frappe.db.get_value("Project", project, ["name", "project_name", "project_type", "company", "fk_pre_production_manifest",
-	                                            "fk_work_order"], as_dict=True)
+	p = _project(project)
 	item = FITTED_ITEMS.get(p.project_type) if p else None
 	if not item or not p.fk_pre_production_manifest:
 		return None
-	if p.fk_work_order and frappe.db.get_value("Work Order", p.fk_work_order, "docstatus") == 1:
+	if _released(p):
 		return p.fk_work_order
 	check_final_manifest(project, _("release it to production"))
-	if not frappe.db.exists("Item", item):
-		ensure_manufacturing_setup()
 
 	lines = _bom_lines(p.fk_pre_production_manifest)
 	if not lines:
@@ -107,10 +146,61 @@ def release_to_production(project: str) -> str | None:
 	bom = _make_bom(p, item, lines)
 	work_order = _make_work_order(p, item, bom)
 	_link_job_cards(project, work_order)
-	frappe.db.set_value("Project", project, "fk_work_order", work_order, update_modified=False)
+	frappe.db.set_value("Project", project, {"fk_work_order": work_order, "fk_bom": bom}, update_modified=False)
 	frappe.msgprint(_("{0} released to production: Work Order {1}.").format(frappe.bold(p.project_name), work_order),
 	                alert=True, indicator="green")
 	return work_order
+
+
+def _line_key(line) -> tuple:
+	return (line["item_code"], line["uom"], line["operation"], round(flt(line["qty"]), 6))
+
+
+@frappe.whitelist()
+def bom_state(project: str) -> dict:
+	"""For the Project form: the unit's BOM and Work Order, whether the BOM still matches its final manifest,
+	and whether it can be re-released (released, and no stage started yet)."""
+	frappe.has_permission("Project", "read", project, throw=True)
+	p = _project(project)
+	state = {"bom": p.fk_bom if p else None, "work_order": p.fk_work_order if p else None, "released": False,
+	         "out_of_date": False, "started": False, "can_re_release": False}
+	if not p or not p.fk_bom or not p.fk_pre_production_manifest:
+		return state
+	state["released"] = _released(p)
+	bom_items = frappe.get_all("BOM Item", filters={"parent": p.fk_bom, "parenttype": "BOM"},
+	                           fields=["item_code", "uom", "operation", "qty"])
+	state["out_of_date"] = sorted(map(_line_key, bom_items)) != sorted(map(_line_key, _bom_lines(p.fk_pre_production_manifest)))
+	if state["released"]:
+		state["started"] = bool(frappe.db.exists("Job Card", {"work_order": p.fk_work_order, "docstatus": 1})
+		                        or frappe.db.get_value("Work Order", p.fk_work_order, "produced_qty")
+		                        or frappe.db.exists("Stock Entry", {"work_order": p.fk_work_order, "docstatus": 1}))
+		state["can_re_release"] = not state["started"]
+	return state
+
+
+@frappe.whitelist(methods=["POST"])
+def re_release(project: str) -> str | None:
+	"""A released unit whose manifest changed before any stage started: its Work Order and BOM cancelled (the
+	draft Job Cards go with the Work Order), then released again from the manifest as it is now."""
+	frappe.has_permission("Project", "write", project, throw=True)
+	frappe.has_permission("Work Order", "cancel", throw=True)
+	state = bom_state(project)
+	if not state["released"]:
+		frappe.throw(_("This unit hasn't been released to production yet."), title=_("Not released"))
+	if state["started"]:
+		frappe.throw(_("A stage of this unit has already started, so its Work Order can't be remade; change it by hand."),
+		             title=_("Already started"))
+	wo = frappe.get_doc("Work Order", state["work_order"])
+	wo.flags.ignore_permissions = True
+	wo.cancel()
+	bom = frappe.get_doc("BOM", state["bom"])
+	if bom.docstatus == 1:
+		bom.flags.ignore_permissions = True
+		bom.cancel()
+	for task in frappe.get_all("Task", filters={"project": project, "fk_job_card": ["is", "set"]}, pluck="name"):
+		frappe.db.set_value("Task", task, "fk_job_card", None, update_modified=False)
+	frappe.db.set_value("Project", project, {"fk_work_order": None, "fk_bom": None}, update_modified=False)
+	return release_to_production(project)
 
 
 def _stage_of_groups(groups) -> dict:
@@ -146,18 +236,29 @@ def _bom_lines(manifest: str) -> list[dict]:
 	return [{"item_code": code, "uom": uom, "operation": stage, "qty": qty} for (code, uom, stage), qty in totals.items()]
 
 
-def _make_bom(p, item: str, lines: list[dict]) -> str:
-	bom = frappe.new_doc("BOM")
+def _make_bom(p, item: str, lines: list[dict], submit: bool = True) -> str:
+	"""The unit's BOM: its draft (p.fk_bom) refreshed with these lines, else a new one; submitted if asked."""
+	if not frappe.db.exists("Item", item):
+		ensure_manufacturing_setup()
+	if p.get("fk_bom") and frappe.db.get_value("BOM", p.fk_bom, "docstatus") == 0:
+		bom = frappe.get_doc("BOM", p.fk_bom)
+	else:
+		bom = frappe.new_doc("BOM")
 	bom.update({"item": item, "company": p.company, "quantity": 1, "project": p.name, "is_active": 1, "is_default": 0,
 	            "with_operations": 1, "rm_cost_as_per": "Valuation Rate", "allow_alternative_item": 0})
-	for seq, (operation, workstation_type) in enumerate(OPERATIONS, start=1):
+	bom.set("operations", [])
+	has = set(frappe.get_all("Task", filters={"project": p.name, "type": ["in", list(OPTIONAL_STAGES)]}, pluck="type"))
+	operations = [(op, wt) for op, wt in OPERATIONS if op not in OPTIONAL_STAGES or op in has]
+	for seq, (operation, workstation_type) in enumerate(operations, start=1):
 		bom.append("operations", {"operation": operation, "workstation_type": workstation_type,
 		                          "time_in_mins": OPERATION_MINUTES, "sequence_id": seq})
+	bom.set("items", [])
 	for line in lines:
 		bom.append("items", line)
 	bom.flags.ignore_permissions = True
-	bom.insert()
-	bom.submit()
+	bom.save()
+	if submit:
+		bom.submit()
 	return bom.name
 
 
@@ -208,19 +309,19 @@ def complete_stage(task):
 	frappe.db.savepoint("fk_stage")
 	try:
 		jc = frappe.get_doc("Job Card", job_card)
+		logs = stage_time_logs(task.name)
+		# the machine it was actually made on (a machine job's), else the stage's first workstation
+		machine = next((l["workstation"] for l in logs if l.get("workstation")), None)
+		if machine:
+			jc.workstation = machine
 		if not jc.workstation:
 			# the stage's kind of workstation (the first of them, until each operator picks their machine)
 			jc.workstation = frappe.db.get_value("Workstation", {"workstation_type": jc.workstation_type, "disabled": 0}, "name",
 			                                     order_by="creation asc")
 		jc.set("time_logs", [])
-		logs = frappe.db.sql(
-			"""select ts.employee, td.from_time, td.to_time, td.hours
-			from `tabTimesheet Detail` td join `tabTimesheet` ts on ts.name = td.parent
-			where td.task = %s and ts.docstatus = 1 and td.from_time is not null and td.to_time is not null
-			order by td.from_time""", (task.name,), as_dict=True)
 		for log in logs:
-			jc.append("time_logs", {"employee": log.employee, "from_time": log.from_time, "to_time": log.to_time,
-			                        "time_in_mins": flt(time_diff_in_seconds(log.to_time, log.from_time)) / 60, "completed_qty": 0})
+			jc.append("time_logs", {"employee": log.get("employee"), "from_time": log["from_time"], "to_time": log["to_time"],
+			                        "time_in_mins": flt(time_diff_in_seconds(log["to_time"], log["from_time"])) / 60, "completed_qty": 0})
 		if not jc.time_logs:
 			# completed without time booked: a zero-length log carries the completed quantity
 			moment = now_datetime()
@@ -242,6 +343,30 @@ def complete_stage(task):
 			return
 	if task.type == STAGES[-1]:
 		make_unit(jc.work_order)
+
+
+# where a stage's time is booked besides My Tasks timesheets: each returns the task's time as
+# [{"employee", "from_time", "to_time", "workstation" (optional)}] (a slice per kitchen for a shared machine job, a cabinet's clock-on)
+TIME_SOURCES = [
+	"fitzgerald_kitchens.manufacturing.machine_jobs.time_logs_for_task",
+	"fitzgerald_kitchens.manufacturing.cabinet_assembly.time_logs_for_task",
+]
+
+
+def stage_time_logs(task: str) -> list[dict]:
+	"""All the time booked on a stage's task: its submitted timesheet lines (My Tasks), then each TIME_SOURCE's."""
+	logs = frappe.db.sql(
+		"""select ts.employee, td.from_time, td.to_time
+		from `tabTimesheet Detail` td join `tabTimesheet` ts on ts.name = td.parent
+		where td.task = %s and ts.docstatus = 1 and td.from_time is not null and td.to_time is not null
+		order by td.from_time""", (task,), as_dict=True)
+	for path in TIME_SOURCES:
+		try:
+			source = frappe.get_attr(path)
+		except (ImportError, AttributeError):
+			continue
+		logs.extend(source(task) or [])
+	return sorted((l for l in logs if l.get("from_time") and l.get("to_time")), key=lambda l: get_datetime(l["from_time"]))
 
 
 def make_unit(work_order: str) -> str | None:

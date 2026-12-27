@@ -684,4 +684,8 @@ def _make_unit_manifests(job_doc, data) -> dict:
 	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import apply_final_manifests
 
 	projects = apply_final_manifests(unit.name)
-	return {"manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced, "projects": projects}
+	# each project's draft BOM, from its final manifest (submitted when it's released to production)
+	from fitzgerald_kitchens.manufacturing.kitchen_production import draft_bom
+
+	boms = [b for b in (draft_bom(project) for project in projects) if b]
+	return {"boms": boms, "manifests": made, "flagged": data["flagged"], "unit": unit.name, "unplaced": unplaced, "projects": projects}

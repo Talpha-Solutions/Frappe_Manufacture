@@ -1,0 +1,33 @@
+{
+ "content": null,
+ "creation": "2026-12-27 03:45:34.459653",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "tool",
+ "idx": 0,
+ "modified": "2026-12-27 03:45:34.459653",
+ "modified_by": "Administrator",
+ "module": "Fitzgerald Manufacturing",
+ "name": "cabinet-assembly",
+ "owner": "Administrator",
+ "page_name": "cabinet-assembly",
+ "roles": [
+  {
+   "role": "My Tasks User"
+  },
+  {
+   "role": "Manufacturing User"
+  },
+  {
+   "role": "Manufacturing Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Cabinet Assembly"
+}

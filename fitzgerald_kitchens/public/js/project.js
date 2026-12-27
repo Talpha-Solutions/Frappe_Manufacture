@@ -48,6 +48,7 @@ frappe.ui.form.on("Project", {
 		setup_amend_manifest_actions(frm);
 		setup_unit_links(frm);
 		show_final_manifest_state(frm);
+		show_bom_state(frm);
 		render_download_qr_html(frm);
 	},
 	project_type(frm) {
@@ -98,6 +99,44 @@ function show_final_manifest_state(frm) {
 				"orange"
 			);
 		});
+}
+
+// the unit's BOM (a draft from its final manifest until it's released) under View; once released, a
+// warning when its final manifest has changed since, with Re-release while no stage has started
+const KITCHEN_PRODUCTION = "fitzgerald_kitchens.manufacturing.kitchen_production";
+
+function show_bom_state(frm) {
+	if (frm.is_new() || is_site_project(frm) || !frm.doc.fk_bom) return;
+	frm.add_custom_button(__("BOM"), () => frappe.set_route("Form", "BOM", frm.doc.fk_bom), __("View"));
+	if (frm.doc.fk_work_order) {
+		frm.add_custom_button(__("Work Order"), () => frappe.set_route("Form", "Work Order", frm.doc.fk_work_order), __("View"));
+	}
+	frappe.xcall(`${KITCHEN_PRODUCTION}.bom_state`, { project: frm.doc.name }).then((state) => {
+		if (!state?.released || !state.out_of_date) return;
+		if (!state.can_re_release) {
+			frm.set_intro(
+				__("The final manifest has changed since this unit was released, and a stage has already started: change Work Order {0} by hand.", [state.work_order]),
+				"orange"
+			);
+			return;
+		}
+		frm.set_intro(
+			__("The final manifest has changed since this unit was released to production. No stage has started yet, so it can be re-released: Actions › Re-release to Production."),
+			"orange"
+		);
+		frm.add_custom_button(
+			__("Re-release to Production"),
+			() =>
+				frappe.confirm(
+					__("Cancel Work Order {0} and BOM {1}, and make them again from the final manifest as it is now?", [state.work_order, state.bom]),
+					() =>
+						frappe
+							.xcall(`${KITCHEN_PRODUCTION}.re_release`, { project: frm.doc.name })
+							.then(() => frm.reload_doc())
+				),
+			__("Actions")
+		);
+	});
 }
 
 function is_site_project(frm) {

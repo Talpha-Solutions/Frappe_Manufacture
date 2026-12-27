@@ -7,7 +7,8 @@ Template (the same tasks, with the doors painted alongside Cut, Edge and Assembl
 Not fixtures: a template points at template Tasks by name, and Task names are a series (TASK-2026-00001...)
 that a site's real project tasks already use. So on install and migrate each missing template is made here,
 reusing the site's template task of each type (with the same start and duration) or making one. A template
-that already exists is left as it is: it may have been changed on the site."""
+that already exists is left as it is: it may have been changed on the site (a task type added later, like
+Drill, is put on existing templates once, by a patch)."""
 
 import frappe
 
@@ -18,6 +19,8 @@ STANDARD_TASKS = [
 	("Programming", 2, 2, None),
 	("Cut", 4, 1, None),
 	("Edge", 5, 1, None),
+	# the Skipper drills the edged panels the same day, ready for assembly
+	("Drill", 5, 1, None),
 	("Assembly", 6, 1, None),
 	("Despatch", 7, 1, None),
 	("Delivery", 8, 1, None),

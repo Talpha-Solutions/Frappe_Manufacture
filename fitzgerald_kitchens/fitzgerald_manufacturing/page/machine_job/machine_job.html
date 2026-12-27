@@ -1,0 +1,26 @@
+<div class="mj-page">
+	<div class="mj-header">
+		<div>
+			<div class="mj-machine-name"></div>
+			<div class="mj-machine-sub text-muted"></div>
+		</div>
+		<div class="mj-header-right text-right">
+			<div class="mj-date text-muted"></div>
+			<div class="mj-shift badge"></div>
+		</div>
+	</div>
+
+	<div class="mj-machines"></div>
+
+	<div class="mj-board" style="display: none;">
+		<div class="mj-board-actions">
+			<button type="button" class="btn btn-default mj-btn-change">{{ __("Change machine") }}</button>
+			<button type="button" class="btn btn-default mj-btn-other">{{ __("Log other work") }}</button>
+		</div>
+		<div class="mj-jobs"></div>
+		<div class="mj-empty text-muted text-center" style="display: none;">
+			{{ __("Nothing planned on this machine today. Use Log other work for snags, stock, worktops or maintenance.") }}
+		</div>
+		<div class="mj-coming-up"></div>
+	</div>
+</div>

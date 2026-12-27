@@ -61,12 +61,12 @@ const cards = computed(() => {
 					caption: __("Kitchens per fitter per day: {0} kitchens in {1} fitter-days", [k.productivity.kitchens, k.productivity.fitter_days]),
 			  },
 		k.lead_time.days === null
-			? { title: __("Installation lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from despatch to sign-off") }
+			? { title: __("Installation lead time"), ...notMeasured(__("No data")), caption: __("Shows once a unit has gone from delivery to sign-off") }
 			: {
 					title: __("Installation lead time"),
 					value: k.lead_time.days,
 					format: (v) => __("{0} days", [num(v)]),
-					caption: __("Despatch to sign-off, average of {0} units, last {1} days", [k.lead_time.units, k.days]),
+					caption: __("Delivery to sign-off, average of {0} units, last {1} days", [k.lead_time.units, k.days]),
 			  },
 		{ title: __("Missing items"), ...notMeasured(__("Not recorded yet")), caption: __("Missing components per kitchen delivered aren't recorded yet") },
 		{ title: __("Snags"), ...notMeasured(__("Not recorded yet")), caption: __("Snag turnaround, snags per contracts manager and remedial costs need snags recorded") },

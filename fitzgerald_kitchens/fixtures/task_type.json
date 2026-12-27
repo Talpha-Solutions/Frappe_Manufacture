@@ -43,6 +43,14 @@
   "description": null,
   "docstatus": 0,
   "doctype": "Task Type",
+  "modified": "2026-12-27 03:39:25.871157",
+  "name": "Drill",
+  "weight": 0.0
+ },
+ {
+  "description": null,
+  "docstatus": 0,
+  "doctype": "Task Type",
   "modified": "2026-12-16 14:19:47.090457",
   "name": "Assembly",
   "weight": 0.0

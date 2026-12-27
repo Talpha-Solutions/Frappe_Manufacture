@@ -65,7 +65,7 @@ const cards = computed(() => {
 		{ title: __("Cost per kitchen vs budget"), ...notMeasured(__("Not set up")), caption: __("Needs a budget per kitchen type and materials issued to each kitchen") },
 		leadCard(__("Pre-production lead time"), k.pre_production, __("from survey to programmed")),
 		leadCard(__("Manufacturing lead time"), k.manufacturing, __("from programmed to assembled")),
-		leadCard(__("Installation lead time"), k.installation, __("from despatch to sign-off")),
+		leadCard(__("Installation lead time"), k.installation, __("from delivery to sign-off")),
 		{
 			title: __("Order book"),
 			value: k.order_book.units,

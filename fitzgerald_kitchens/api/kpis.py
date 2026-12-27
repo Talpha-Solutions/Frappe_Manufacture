@@ -21,7 +21,7 @@ from fitzgerald_kitchens.api.planning_dashboard import _readable_timesheets
 KPI_DAYS = 90  # productivity, on-time delivery and lead times look back this far
 ADHERENCE_WEEKS = 4  # schedule adherence: the last this-many complete weeks
 # the factory's hands-on stages, whose hours are the labour that makes a kitchen's cabinets
-FACTORY_LABOUR = ["Cut", "Edge", "Assembly", "Painted Doors"]
+FACTORY_LABOUR = ["Cut", "Edge", "Drill", "Assembly", "Painted Doors"]
 
 
 def project_kinds(projects: dict) -> dict:

@@ -59,6 +59,10 @@ def after_install():
 	from fitzgerald_kitchens.manufacturing.kitchen_production import ensure_manufacturing_setup
 
 	ensure_manufacturing_setup()
+	from fitzgerald_kitchens.manufacturing.cabinet_assembly import ensure_assembly_capacity
+
+	# several units are assembled at once on the one Assembly workstation
+	ensure_assembly_capacity()
 	ensure_projects_settings_fields()
 	ensure_project_bom_fields()
 	ensure_production_plan_fields()

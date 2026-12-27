@@ -1,0 +1,39 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 03:43:43.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": [
+  "item_code",
+  "item_name",
+  "uom",
+  "qty_planned",
+  "qty_used",
+  "waste_qty",
+  "waste_pct",
+  "offcuts_kept"
+ ],
+ "fields": [
+  {"fieldname": "item_code", "fieldtype": "Link", "label": "Board", "options": "Item", "reqd": 1, "in_list_view": 1, "columns": 2},
+  {"fieldname": "item_name", "fieldtype": "Data", "label": "Board Name", "fetch_from": "item_code.item_name", "read_only": 1},
+  {"fieldname": "uom", "fieldtype": "Link", "label": "UOM", "options": "UOM", "fetch_from": "item_code.stock_uom", "read_only": 1},
+  {"fieldname": "qty_planned", "fieldtype": "Float", "label": "Planned", "in_list_view": 1, "columns": 1, "description": "The Cut quantity of this board on the job's kitchens' Work Orders (or BOMs)"},
+  {"fieldname": "qty_used", "fieldtype": "Float", "label": "Used", "in_list_view": 1, "columns": 1, "non_negative": 1},
+  {"fieldname": "waste_qty", "fieldtype": "Float", "label": "Waste", "read_only": 1, "in_list_view": 1, "columns": 1},
+  {"fieldname": "waste_pct", "fieldtype": "Percent", "label": "Waste %", "read_only": 1, "in_list_view": 1, "columns": 1},
+  {"fieldname": "offcuts_kept", "fieldtype": "Int", "label": "Offcuts Kept", "read_only": 1, "in_list_view": 1, "columns": 1}
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 03:43:43.000000",
+ "modified_by": "Administrator",
+ "module": "Fitzgerald Manufacturing",
+ "name": "Machine Job Sheet Usage Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

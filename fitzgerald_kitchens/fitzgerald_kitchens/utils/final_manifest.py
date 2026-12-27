@@ -11,7 +11,7 @@ from frappe import _
 
 # the tasks that make, label or move the unit's materials (both stage templates' names); Materials
 # (ordering) isn't held: ordering ahead from the estimate is normal
-FACTORY_TASK_TYPES = {"Manufacturing", "Programming", "Cut", "Edge", "Painted Doors", "Assembly", "Despatch", "Dispatch", "Delivery"}
+FACTORY_TASK_TYPES = {"Manufacturing", "Programming", "Cut", "Edge", "Drill", "Painted Doors", "Assembly", "Despatch", "Dispatch", "Delivery"}
 
 
 def final_manifest_pending(project: str | dict | None) -> bool:
@@ -38,7 +38,7 @@ def check_final_manifest(project: str | None, action: str):
 
 
 def check_task_can_start(task: str):
-	"""A factory task (Programming, Cut, Edge, Manufacturing, Assembly, Despatch, Delivery) waits for its unit's final drawing."""
+	"""A factory task (Programming, Cut, Edge, Drill, Manufacturing, Assembly, Despatch, Delivery) waits for its unit's final drawing."""
 	task_type, project = frappe.db.get_value("Task", task, ["type", "project"]) or (None, None)
 	if task_type in FACTORY_TASK_TYPES:
 		check_final_manifest(project, _("start {0}").format(_(task_type)))

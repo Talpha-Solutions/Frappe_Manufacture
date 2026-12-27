@@ -53,7 +53,7 @@ def get() -> dict:
 			"on_time": kpis.on_time_delivery(tasks, all_projects, day),
 			"completion": kpis.installation_completion(tasks, all_projects, day),
 			"productivity": kpis.installation_productivity(tasks, kpis.project_kinds(all_projects), day),
-			"lead_time": kpis.lead_time(tasks, "Despatch", "Sign-off", day),
+			"lead_time": kpis.lead_time(tasks, "Delivery", "Sign-off", day),
 			"days": kpis.KPI_DAYS,
 		},
 		"cards": {
