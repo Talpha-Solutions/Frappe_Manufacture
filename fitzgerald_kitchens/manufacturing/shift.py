@@ -1,8 +1,8 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
-"""The factory's shift (Theo and Donna, 23 Dec): 07:00 to 15:30, with breaks 10:00-10:20 and 13:00-13:40.
-A running timer (a machine job, a cabinet being assembled) doesn't count the breaks or the time after the
+"""The factory's shift (factory calls, 23 Dec): 07:00 to 15:30, with breaks 10:00-10:20 and 13:00-13:40.
+A running timer (a cabinet being assembled) doesn't count the breaks or the time after the
 shift ends: working_minutes() is the one place that rule lives, so every timer measures time the same way."""
 
 from datetime import datetime, time, timedelta

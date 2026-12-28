@@ -4,7 +4,7 @@
 """Making a fitted unit (a kitchen, a robe...) through ERPNext's Manufacturing module, without anyone filling
 in its documents: the unit's tasks drive them.
 
-- Released to production = its Programming task completed (the drawing is posted to the saw; Theo, 21 Dec).
+- Released to production = its Programming task completed (the drawing is posted to the saw).
   The unit must have its final manifest (its own Cabinet Vision drawing, after the survey). The release makes
   the unit's own BOM from that manifest (one BOM per fitted unit, all on the project type's one item, e.g.
   Fitted Kitchen), with the operations Cut, Edge, Drill (the Skipper: labour only) and Assembly, each material on the stage that uses it (its
@@ -310,7 +310,7 @@ def complete_stage(task):
 	try:
 		jc = frappe.get_doc("Job Card", job_card)
 		logs = stage_time_logs(task.name)
-		# the machine it was actually made on (a machine job's), else the stage's first workstation
+		# the machine it was actually made on (when a time source says), else the stage's first workstation
 		machine = next((l["workstation"] for l in logs if l.get("workstation")), None)
 		if machine:
 			jc.workstation = machine
@@ -346,9 +346,8 @@ def complete_stage(task):
 
 
 # where a stage's time is booked besides My Tasks timesheets: each returns the task's time as
-# [{"employee", "from_time", "to_time", "workstation" (optional)}] (a slice per kitchen for a shared machine job, a cabinet's clock-on)
+# [{"employee", "from_time", "to_time", "workstation" (optional)}] (e.g. each cabinet's clock-on for Assembly)
 TIME_SOURCES = [
-	"fitzgerald_kitchens.manufacturing.machine_jobs.time_logs_for_task",
 	"fitzgerald_kitchens.manufacturing.cabinet_assembly.time_logs_for_task",
 ]
 
