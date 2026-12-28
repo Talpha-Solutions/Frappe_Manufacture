@@ -149,6 +149,12 @@ class CabinetAssemblyPage {
 			method: CAB_ASM_API + "get_kitchens",
 			callback: (r) => {
 				this.kitchens = r.message || [];
+				// a kitchen remembered on this device that's no longer waiting (done, or deleted) is forgotten
+				if (this.project && !this.kitchens.some((k) => k.project === this.project)) {
+					this.project = "";
+					this.selected = null;
+					localStorage.removeItem(CAB_ASM_PROJECT_KEY);
+				}
 				this.render_kitchen_select();
 				this.refresh();
 			},
@@ -407,7 +413,9 @@ class CabinetAssemblyPage {
 				? __("You're on {0} ({1}, {2}).", [current.label_code, current.kitchen, __(current.status)])
 				: this.project
 				? __("Pick a cabinet below, or scan its label.")
-				: __("No cabinet picked yet.");
+				: this.kitchens && !this.kitchens.length
+				? __("No kitchens are waiting for assembly. A kitchen shows here once it's released to production (its Programming task completed) and its Delivery Manifest has cabinets.")
+				: __("Pick a kitchen, or scan a cabinet's label.");
 			$card.find(".cab-asm-focus-empty").text(msg);
 			return;
 		}
