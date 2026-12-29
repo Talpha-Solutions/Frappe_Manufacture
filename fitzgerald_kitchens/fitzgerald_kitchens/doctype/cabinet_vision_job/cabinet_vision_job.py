@@ -98,8 +98,8 @@ REMAKE_MANIFESTS = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_visi
 
 
 def queue_manifest_refresh(plan: str | None):
-	"""Remake the plan's manifests from its drawings in the background (a spec sheet changed, so the Items
-	they take from it may have): one job per plan at a time, however many saves."""
+	"""Remake the plan's manifests from its drawings in the background (a spec sheet or a Requirements mapping
+	changed, so the Items they take may have): one job per plan at a time, however many saves."""
 	if not plan or not frappe.db.exists("Cabinet Vision Job", {"pre_production_plan": plan, "import_status": "Imported"}):
 		return
 	queued = frappe.flags.fk_manifest_refresh_queued = frappe.flags.fk_manifest_refresh_queued or set()
@@ -123,7 +123,7 @@ def current_drawings(plan: str) -> list[str]:
 
 def remake_plan_manifests(plan: str):
 	"""Background job: Create Manifests again on each of the plan's current drawings, so the manifests follow
-	the spec sheets. One that fails is logged and the rest still go."""
+	the spec sheets and the Requirements mappings. One that fails is logged and the rest still go."""
 	done, failed = 0, []
 	for job in current_drawings(plan):
 		result = auto_manifests(job)
@@ -134,7 +134,7 @@ def remake_plan_manifests(plan: str):
 		frappe.db.commit()
 	if not (done or failed):
 		return
-	message = _("Manifests updated from {0} drawings after the spec sheet changed.").format(done)
+	message = _("Manifests updated from {0} drawings.").format(done)
 	if failed:
 		message += " " + _("Couldn't update from {0}: see the Error Log.").format(", ".join(failed))
 	frappe.publish_realtime("msgprint", {"message": message, "indicator": "orange" if failed else "green", "alert": True},

@@ -448,6 +448,15 @@ def get_requirements(job: str) -> dict:
 	return Requirements(job).build()
 
 
+def _refresh_manifests(doc):
+	"""A mapping changed in Requirements: the plan's manifests made again from its drawings, in the background,
+	once this drawing has made its manifests (before that, Create Manifests makes them)."""
+	if frappe.db.exists("Pre Production Manifest", {"cabinet_vision_job": doc.name}):
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job import queue_manifest_refresh
+
+		queue_manifest_refresh(doc.pre_production_plan)
+
+
 @frappe.whitelist()
 def set_room_categories(job: str, rooms: str | dict, remember: int | bool = 0) -> dict:
 	"""Set the job's rooms' spec categories ({room: category}); with remember, also add a Room Rule
@@ -461,6 +470,7 @@ def set_room_categories(job: str, rooms: str | dict, remember: int | bool = 0) -
 		if room.room_name in rooms:
 			room.spec_category = (rooms[room.room_name] or "").strip() or None
 	doc.save()
+	_refresh_manifests(doc)
 	added = []
 	if cint(remember):
 		settings = frappe.get_single("Cabinet Vision Settings")
@@ -494,6 +504,7 @@ def set_material_item(job: str, sources: str | list, item: str | None = None) ->
 		if (m.room, m.material_name) in sources:
 			m.item = item or None
 	doc.save()
+	_refresh_manifests(doc)
 
 
 @frappe.whitelist()
@@ -509,6 +520,7 @@ def set_spec_line_item(job: str, spec_line: str, category: str | None = None, it
 	if not line:
 		frappe.throw(_("Spec Sheet {0} has no {1} line.").format(sheet.name, spec_line))
 	line.item = item or None
+	# saving the sheet remakes the plan's manifests (Spec Sheet on_update)
 	sheet.save()
 
 
@@ -547,6 +559,7 @@ def set_room_fitted_unit(job: str, room: str, fitted_unit_type: str | None = Non
 		if r.room_name == room:
 			r.fitted_unit_type = fitted_unit_type
 	doc.save()
+	_refresh_manifests(doc)
 
 
 @frappe.whitelist()
