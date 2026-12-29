@@ -77,13 +77,15 @@ def fill_template_roles(template: str):
 
 
 def validate_template_roles(doc, method=None):
-	"""Project Template validate: each row's Roles are real roles."""
+	"""Project Template validate: each row's Roles are real roles (typed in any case: saved as the role's name),
+	one per line."""
+	names = {r.lower(): r for r in frappe.get_all("Role", pluck="name")}
 	for row in doc.tasks:
 		roles = split_roles(row.get("fk_roles"))
-		missing = [r for r in roles if not frappe.db.exists("Role", r)]
+		missing = [r for r in roles if r.lower() not in names]
 		if missing:
 			frappe.throw(_("Row {0} ({1}): {2} isn't a Role.").format(row.idx, row.subject or row.task, ", ".join(missing)))
-		row.fk_roles = "\n".join(roles) or None
+		row.fk_roles = "\n".join(dict.fromkeys(names[r.lower()] for r in roles)) or None
 
 
 def set_task_roles(doc, method=None):

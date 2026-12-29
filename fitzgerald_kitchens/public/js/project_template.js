@@ -1,6 +1,7 @@
-// Project Template: who each task goes to. A task row can't hold a multi-select of its own (Frappe has no
-// tables inside a table's rows), so its Roles column is filled here: one multi-select per task. The tasks
-// made from the template take their row's Roles, and everyone with one of them is assigned the task.
+// Project Template: who each task goes to. A task row's Roles can be typed (one per line, or comma-separated);
+// it can't hold a multi-select of its own (Frappe has no tables inside a table's rows), so Set Task Roles
+// picks them: one multi-select per task. The tasks made from the template take their row's Roles, and
+// everyone with one of them is assigned the task.
 
 frappe.ui.form.on("Project Template", {
 	refresh(frm) {
