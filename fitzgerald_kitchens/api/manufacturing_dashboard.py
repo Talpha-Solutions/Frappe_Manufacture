@@ -71,7 +71,56 @@ def get(week_offset: int = 0) -> dict:
 		           "start": t.exp_start_date, "end": t.exp_end_date, "days_late": late(t),
 		           "assignees": [names.get(a, a) for a in _assignees(t)]} for t in queue[:10]],
 		"workstations": stations,
+		# the floor as a board: a column per stage with its open tasks, and each machine's planned week
+		"board": _board(tasks, day),
+		"machines": _machine_week(start, end),
 	}
+
+
+BOARD_STAGES = ["Programming", "Cut", "Edge", "Drill", "Assembly"]
+
+
+def _board(tasks, day) -> list[dict]:
+	"""A column per factory stage: its open tasks (the unit, its plan, its machine, when, how late), soonest first."""
+	open_tasks = [t for t in tasks if t.type in BOARD_STAGES and t.status not in CLOSED]
+	projects = {p.name: p for p in frappe.get_all("Project", filters={"name": ["in", list({t.project for t in open_tasks}) or [""]]},
+	                                              fields=["name", "project_name", "project_type", "fk_unit"])}
+	units = {u.name: u for u in frappe.get_all("Unit", filters={"name": ["in", [p.fk_unit for p in projects.values() if p.fk_unit] or [""]]},
+	                                           fields=["name", "number", "pre_production_plan"])}
+	plans = dict(frappe.get_all("Pre Production Plan", filters={"name": ["in", list({u.pre_production_plan for u in units.values()}) or [""]]},
+	                            fields=["name", "tender_name"], as_list=True))
+	cards = dict(frappe.get_all("Task", filters={"name": ["in", [t.name for t in open_tasks] or [""]]}, fields=["name", "fk_job_card"], as_list=True))
+	machines = dict(frappe.get_all("Job Card", filters={"name": ["in", [c for c in cards.values() if c] or [""]]}, fields=["name", "workstation"], as_list=True))
+	names = _people({a for t in open_tasks for a in _assignees(t)})
+	columns = []
+	for stage in BOARD_STAGES:
+		rows = []
+		for t in sorted((t for t in open_tasks if t.type == stage), key=lambda t: (str(t.exp_start_date or "9999"), t.name)):
+			p = projects.get(t.project) or frappe._dict()
+			u = units.get(p.fk_unit) or frappe._dict()
+			end = getdate(t.exp_end_date) if t.exp_end_date else None
+			rows.append({"task": t.name, "status": t.status, "project": t.project, "project_name": p.project_name or t.project,
+			             "unit": u.number, "unit_name": u.name, "fitted_unit": p.project_type, "plan_name": plans.get(u.pre_production_plan),
+			             "start": t.exp_start_date, "end": t.exp_end_date, "days_late": (day - end).days if end and end < day else 0,
+			             "machine": machines.get(cards.get(t.name)), "assignees": [names.get(a, a) for a in _assignees(t)]})
+		columns.append({"stage": stage, "tasks": rows, "late": sum(1 for r in rows if r["days_late"]), "working": sum(1 for r in rows if r["status"] == "Working")})
+	return columns
+
+
+def _machine_week(start, end) -> list[dict]:
+	"""Each machine's week from the Production Planner: the Job Cards planned on it overlapping the week,
+	against what it can take (its capacity on each working day)."""
+	from fitzgerald_kitchens.manufacturing.planner import _open_job_cards
+
+	jobs = [j for j in _open_job_cards() if j["workstation"] and j["start"] and j["start"] <= str(end) and (j["end"] or j["start"]) >= str(start)]
+	out = []
+	for w in frappe.get_all("Workstation", filters={"disabled": 0}, fields=["name", "workstation_type", "production_capacity", "status"],
+	                        order_by="creation asc"):
+		mine = [j for j in jobs if j["workstation"] == w.name]
+		capacity = (w.production_capacity or 1) * 5
+		out.append({"name": w.name, "type": w.workstation_type, "status": w.status or "Idle", "jobs": len(mine), "capacity": capacity,
+		            "units": sorted({f"{j['unit'] or ''} {j['fitted_unit'] or ''}".strip() for j in mine})})
+	return out
 
 
 def _downtime(start, end) -> dict:
