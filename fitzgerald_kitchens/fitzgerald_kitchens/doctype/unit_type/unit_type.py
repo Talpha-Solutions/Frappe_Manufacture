@@ -28,6 +28,11 @@ class UnitType(Document):
 			for name, fitted_unit_name in frappe.get_all("Fitted Unit Type", filters={"unit_type": self.name},
 			                                             fields=["name", "fitted_unit_name"], as_list=True):
 				frappe.db.set_value("Fitted Unit Type", name, "title", f"{self.unit_type_name} · {fitted_unit_name}", update_modified=False)
+			# and its units' projects carry its configuration (Apt Type)
+			if not self.is_new():
+				from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import sync_unit_projects
+
+				sync_unit_projects(self.pre_production_plan)
 
 
 def plan_unit_types(plan: str | None) -> dict:
@@ -88,8 +93,10 @@ def refresh_unit_types(plan: str | None):
 	))
 	stored = {name: (units, spec_sheet) for name, units, spec_sheet in frappe.get_all(
 		"Unit Type", filters={"pre_production_plan": plan}, fields=["name", "units", "spec_sheet"], as_list=True)}
+	moved = False
 	for name, t in plan_unit_types(plan).items():
 		values = (t["units"], sheets.get(name))
+		moved = moved or (stored.get(name) or (None, None))[1] != values[1]
 		if stored.get(name) != values:
 			frappe.db.set_value("Unit Type", name, {"units": values[0], "spec_sheet": values[1]}, update_modified=False)
 		# a Unit's Spec Sheet is fetched from its type; keep the stored copy in step when the type's changes
@@ -102,6 +109,11 @@ def refresh_unit_types(plan: str | None):
 		                                                  fields=["name", "unit_type", "spec_sheet"], as_list=True):
 			if spec_sheet != sheets.get(unit_type):
 				frappe.db.set_value(doctype, name, "spec_sheet", sheets.get(unit_type), update_modified=False)
+	# a type moved to another spec sheet: its units' projects follow it (their spec sheet, and its project template)
+	if moved:
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import sync_unit_projects
+
+		sync_unit_projects(plan)
 
 
 @frappe.whitelist()

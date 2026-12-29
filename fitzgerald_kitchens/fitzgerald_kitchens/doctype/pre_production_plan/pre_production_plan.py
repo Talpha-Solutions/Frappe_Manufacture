@@ -26,6 +26,11 @@ class PreProductionPlan(Document):
 		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
 
 		refresh_unit_types(self.name)
+		# the unit projects' names carry the site name
+		if self.has_value_changed("unit_site_name") and not self.is_new():
+			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import sync_unit_projects
+
+			sync_unit_projects(self.name)
 
 	def on_trash(self):
 		"""Its Units and Unit Types go with it (anything else still linking to it, a spec sheet or a Cabinet

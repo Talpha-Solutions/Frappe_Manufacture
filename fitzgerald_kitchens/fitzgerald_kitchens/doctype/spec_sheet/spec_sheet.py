@@ -82,6 +82,11 @@ class SpecSheet(Document):
 	def on_trash(self):
 		for doctype in ("Unit Type", "Cabinet Vision Job", "Fitted Unit Type"):
 			frappe.db.set_value(doctype, {"spec_sheet": self.name}, "spec_sheet", None, update_modified=False)
+		frappe.db.sql("""update `tabUnit` set spec_sheet = null where spec_sheet = %s""", self.name)
+		# its units' projects no longer have a spec sheet
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import sync_unit_projects
+
+		sync_unit_projects(self.pre_production_plan)
 
 
 def _types_on_other_sheets(plan: str | None, sheet: str | None) -> dict:

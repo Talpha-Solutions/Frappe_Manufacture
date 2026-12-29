@@ -695,7 +695,10 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
 	if new_types:
 		warnings.append(_("Not among the plan's House or Apartment Units yet, so saving adds them: {0}").format(", ".join(frappe.bold(t) for t in new_types)))
-	site = frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name}, ["name", "fk_pre_production_plan"], as_dict=True)
+	# the plan's own site project once it has one (whatever the Site Name says now: it's renamed to match),
+	# else one already called by the Site Name
+	site = _plan_site(doc) or frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name},
+	                                              ["name", "fk_pre_production_plan"], as_dict=True)
 	if site and site.fk_pre_production_plan and site.fk_pre_production_plan != doc.name:
 		errors.append(_("Site project {0} already belongs to Pre Production Plan {1}. Change the Site Name.").format(frappe.bold(site_name), site.fk_pre_production_plan))
 	sync = _sync_state(site.name if site else None, site_name, apartments)
@@ -870,6 +873,13 @@ def fill_type_manifests(doc) -> list[str]:
 	return sorted(t for t in waiting if t)
 
 
+def sync_unit_projects(plan: str | None):
+	"""Once a plan has unit projects, something they're built from changed outside a Unit (a type's spec
+	sheet, a type's name, the site name): bring them up to date in the background, as a Unit save does."""
+	if plan and frappe.db.get_value("Pre Production Plan", plan, "project"):
+		queue_unit_projects(plan)
+
+
 def build_unit_projects(tender: str):
 	"""Background job: make the projects of the plan's units that have a Delivery Date, and update those
 	already made whose unit has changed. A unit dated while this runs is picked up by another round."""
@@ -971,9 +981,16 @@ def _party_customer(doc) -> str:
 	return customer
 
 
+def _plan_site(doc):
+	"""The site project the plan's projects were made under, if it's still there."""
+	if doc.project:
+		return frappe.db.get_value("Project", doc.project, ["name", "fk_pre_production_plan"], as_dict=True)
+
+
 def _ensure_site(doc, site_name: str, customer: str) -> str:
-	site = frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name}, "name")
-	values = {"customer": customer, "fk_developer": customer, "fk_pre_production_plan": doc.name}
+	site = (_plan_site(doc) or {}).get("name") or \
+		frappe.db.get_value("Project", {"project_type": SITE_PROJECT_TYPE, "project_name": site_name}, "name")
+	values = {"customer": customer, "fk_developer": customer, "fk_pre_production_plan": doc.name, "project_name": site_name}
 	if site:
 		frappe.db.set_value("Project", site, values)
 		return site
