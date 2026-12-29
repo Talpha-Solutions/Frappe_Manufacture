@@ -58,7 +58,7 @@ frappe.query_reports["Material by Week"] = {
 		{ fieldname: "as_on", label: __("As On"), fieldtype: "Date", default: frappe.datetime.get_today() },
 		{ fieldname: "window_weeks", label: __("Order Soon Window (weeks)"), fieldtype: "Int", default: 4 },
 		{ fieldname: "manufacturing_days", label: __("Manufactured: Days Before Delivery"), fieldtype: "Int", default: 14 },
-		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 0 },
+		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
 		{
 			fieldname: "default_delivery_date",
 			label: __("Delivery Date (if not set)"),

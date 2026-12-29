@@ -53,7 +53,7 @@ frappe.query_reports["Order Calendar"] = {
 			fieldtype: "Int",
 			default: 14,
 		},
-		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 0 },
+		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
 	],
 
 	formatter(value, row, column, data, default_formatter) {

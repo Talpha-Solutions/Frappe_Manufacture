@@ -4,11 +4,11 @@
 """What to order now so it arrives in time, across every Pre Production Plan, or only the plans chosen
 in the filter.
 
-Demand is each plan's manifests x its units: each of a plan's Units brings its manifests and its
-delivery date; a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
+Demand is each plan's type manifests x its units: each of a plan's Units brings its type's manifests and its
+delivery date (else its rough-cut planned one); a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
 report's fallback delivery date. Manufactured items (Default Material Request Type "Manufacture") are
 exploded through their BOM and are needed a few days before delivery (for manufacturing); bought-in
-items are needed for delivery. Each item's need is covered earliest-first by stock, open purchase orders
+items are needed in the warehouse two weeks before delivery. Each item's need is covered earliest-first by stock, open purchase orders
 and open material requests; what isn't covered must be ordered by (date first needed - the Item's Lead
 Time in Days). Placeholder components (item group "Placeholders", e.g. "Carcass Board - per finish")
 can't be ordered: they show the date the real item has to be chosen by. Manifest material lines not mapped
@@ -28,6 +28,7 @@ from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.rough_c
 from fitzgerald_kitchens.manufacturing.project_manifest import get_active_bom_no
 
 MANUFACTURE = "Manufacture"
+BOUGHT_IN_DAYS = 14
 PLACEHOLDER_GROUP = "Placeholders"
 
 OVERDUE, ORDER_NOW, ORDER_SOON, LATER, COVERED = "Overdue", "Order Now", "Order Soon", "Later", "Covered"
@@ -170,7 +171,9 @@ def _unmapped_rows(lines: list[dict]) -> list[dict]:
 def get_demand(filters) -> list[dict]:
 	"""One line per item per unit: {item_code, qty (stock UOM), need_date, unit, units, plan}."""
 	manufacturing_days = cint(filters.get("manufacturing_days") if filters.get("manufacturing_days") is not None else 14)
-	bought_in_days = cint(filters.get("bought_in_days") or 0)
+	# bought-in material is in the warehouse two weeks before the unit's delivery (its rough-cut planned date
+	# until it has one); an Item's Lead Time in Days then moves its order date that much earlier
+	bought_in_days = cint(filters.get("bought_in_days") if filters.get("bought_in_days") is not None else BOUGHT_IN_DAYS)
 	fallback = getdate(filters.get("default_delivery_date")) if filters.get("default_delivery_date") else None
 
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)], manifest)
@@ -187,16 +190,16 @@ def get_demand(filters) -> list[dict]:
 		plan_units = frappe.get_all("Unit", filters={"pre_production_plan": plan}, fields=["name", "number", "unit_type", "delivery_date"])
 		if plan_units:
 			# the plan's units, each needed by its delivery date (its planned one, from the plan's rough-cut
-			# schedule, until the job is scheduled): each of a unit's manifest rows brings its manifest (its final
-			# one, from the unit's own drawing, once it has one); a unit with no rows yet brings its type's
-			# (the manifests its type's Cabinet Vision drawing made, one per fitted unit, x its qty)
+			# schedule, until the job is scheduled): each of a unit's manifest rows brings its type's manifest (not
+			# the unit's own final one: material is planned and ordered from the type's drawing); a unit with no rows
+			# yet brings its type's too (the manifests its type's Cabinet Vision drawing made, one per fitted unit, x its qty)
 			dates = {u.name: (u.number, u.delivery_date or planned.get(u.name)) for u in plan_units}
 			with_rows = set()
 			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
 			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
 				with_rows.add(r.parent)
 				number, delivery_date = dates[r.parent]
-				manifest = r.final_manifest or r.manifest
+				manifest = r.manifest
 				if manifest:
 					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
 					              manifest_lines(manifest), manifest))

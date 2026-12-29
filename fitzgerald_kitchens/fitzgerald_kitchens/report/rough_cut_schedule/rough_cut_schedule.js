@@ -74,7 +74,7 @@ frappe.query_reports["Rough Cut Schedule"] = {
 			default: 14,
 			description: __("A unit is made in the days before it goes on site; its materials are needed by then"),
 		},
-		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 0 },
+		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
 		{
 			fieldname: "company",
 			label: __("Company"),

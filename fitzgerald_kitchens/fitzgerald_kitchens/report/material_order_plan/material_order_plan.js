@@ -74,7 +74,7 @@ frappe.query_reports["Material Order Plan"] = {
 			fieldname: "bought_in_days",
 			label: __("Bought-in: Days Before Delivery"),
 			fieldtype: "Int",
-			default: 0,
+			default: 14,
 		},
 		{
 			fieldname: "status",
