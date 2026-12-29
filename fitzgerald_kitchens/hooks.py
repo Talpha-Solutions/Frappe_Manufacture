@@ -165,6 +165,10 @@ doc_events = {
 	"Stock Entry": {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
 	},
+	"File": {
+		# a Cabinet Vision export attached to a task that needs the unit's drawing becomes the unit's drawing
+		"after_insert": "fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.on_file_upload",
+	},
 	"Project Template": {
 		# each task row's Roles are real roles
 		"validate": "fitzgerald_kitchens.setup.task_assignment.validate_template_roles",

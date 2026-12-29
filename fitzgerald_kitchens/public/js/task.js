@@ -37,19 +37,12 @@ function upload_required_file(frm, drawing) {
 		restrictions: drawing ? { allowed_file_types: [".xlsx", ".json", ".txt"] } : {},
 		on_success: (file) => {
 			if (!drawing) return frm.reload_doc();
-			// the unit's own Cabinet Vision drawing: imported, its final manifests made
-			frappe.call({
-				method: `${TASK_COMPLETION}.upload_task_drawing`,
-				args: { task: frm.doc.name, file_url: file.file_url },
-				freeze: true,
-				freeze_message: __("Importing the drawing..."),
-			}).then((r) => {
-				const res = r.message || {};
+			// a Cabinet Vision export is made the unit's own drawing when it's attached (however it's attached)
+			frappe.xcall(`${TASK_COMPLETION}.get_task_requirements`, { task: frm.doc.name }).then((needs) => {
+				const done = (needs || []).some((n) => n.key === "drawing" && n.met);
 				frappe.show_alert({
-					message: res.manifests_error
-						? __("Drawing {0} imported, but its manifests couldn't be made: {1}", [res.job, res.manifests_error])
-						: __("Drawing {0} imported: {1} manifests made.", [res.job, res.manifests_made || 0]),
-					indicator: res.manifests_error ? "orange" : "green",
+					message: done ? __("Drawing imported: the unit's final manifests are made.") : __("{0} is attached, but it couldn't be made the unit's drawing: see the Error Log.", [file.file_name]),
+					indicator: done ? "green" : "red",
 				}, 10);
 				frm.reload_doc();
 			});

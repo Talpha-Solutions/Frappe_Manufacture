@@ -105,6 +105,36 @@ def check_completion(doc, method=None):
 # ------------------------------------------------------------------ the drawing, from the task
 
 
+DRAWING_EXTENSIONS = (".xlsx", ".json", ".txt")
+
+
+def on_file_upload(doc, method=None):
+	"""File after_insert: a Cabinet Vision export attached to a task that needs the unit's drawing is made the
+	unit's own drawing, however it was attached (My Tasks, the form's attachments, its uploads tab). If it can't
+	be, the file stays on the task and the reason is shown."""
+	if doc.attached_to_doctype != "Task" or not doc.attached_to_name or doc.is_folder:
+		return
+	if frappe.db.get_value("Task", doc.attached_to_name, "fk_required_file") != CV_DRAWING:
+		return
+	if not (doc.file_name or doc.file_url or "").lower().endswith(DRAWING_EXTENSIONS):
+		frappe.msgprint(_("{0} is attached, but it isn't a Cabinet Vision export (.xlsx or .json), so it isn't the unit's drawing.").format(
+			frappe.bold(doc.file_name)), indicator="orange", alert=True)
+		return
+	frappe.db.savepoint("fk_task_drawing")
+	try:
+		result = upload_task_drawing(doc.attached_to_name, doc.file_url)
+	except Exception as e:
+		frappe.db.rollback(save_point="fk_task_drawing")
+		frappe.log_error(title=f"Drawing from {doc.attached_to_name}", message=frappe.get_traceback())
+		frappe.msgprint(_("{0} is attached, but it couldn't be made the unit's drawing: {1}").format(frappe.bold(doc.file_name), str(e)),
+		                indicator="red", title=_("Drawing not imported"))
+		return
+	message = _("Drawing {0} imported from {1}: {2} manifests made.").format(result.get("job"), doc.file_name, result.get("manifests_made") or 0)
+	if result.get("manifests_error"):
+		message = _("Drawing {0} imported from {1}, but its manifests couldn't be made: {2}").format(result.get("job"), doc.file_name, result["manifests_error"])
+	frappe.msgprint(message, indicator="orange" if result.get("manifests_error") else "green", alert=True)
+
+
 @frappe.whitelist(methods=["POST"])
 def upload_task_drawing(task: str, file_url: str) -> dict:
 	"""A file just uploaded to a task that needs the unit's Cabinet Vision drawing: made the unit's own drawing

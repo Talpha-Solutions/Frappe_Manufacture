@@ -701,8 +701,8 @@ class MyTasksPage {
 		});
 	}
 
-	// the file a task needs before it's completed: any file stays on the task; the unit's Cabinet Vision
-	// drawing is made the unit's own drawing (its final manifests), as uploading it on the Unit does
+	// the file a task needs before it's completed: any file stays on the task; a Cabinet Vision export on a task
+	// that needs the unit's drawing is made the unit's own drawing (its final manifests) when it's attached
 	upload_for_task(task, kind) {
 		new frappe.ui.FileUploader({
 			doctype: "Task",
@@ -713,21 +713,14 @@ class MyTasksPage {
 					frappe.show_alert({ message: __("File uploaded"), indicator: "green" });
 					return this.refresh();
 				}
-				frappe.call({
-					method: "fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.upload_task_drawing",
-					args: { task: task.name, file_url: file.file_url },
-					freeze: true,
-					freeze_message: __("Importing the drawing..."),
-					callback: (r) => {
-						const res = r.message || {};
-						frappe.show_alert({
-							message: res.manifests_error
-								? __("Drawing {0} imported, but its manifests couldn't be made: {1}", [res.job, res.manifests_error])
-								: __("Drawing {0} imported: {1} manifests made.", [res.job, res.manifests_made || 0]),
-							indicator: res.manifests_error ? "orange" : "green",
-						}, 10);
-						this.refresh();
-					},
+				// the server made it the unit's drawing when it was attached: say whether it took
+				frappe.xcall("fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.get_task_requirements", { task: task.name }).then((needs) => {
+					const done = (needs || []).some((n) => n.key === "drawing" && n.met);
+					frappe.show_alert({
+						message: done ? __("Drawing imported: the unit's final manifests are made.") : __("{0} is attached, but it couldn't be made the unit's drawing: see the Error Log.", [file.file_name]),
+						indicator: done ? "green" : "red",
+					}, 10);
+					this.refresh();
 				});
 			},
 		});
