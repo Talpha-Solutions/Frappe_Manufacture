@@ -118,7 +118,7 @@ def requirements(task) -> list[dict]:
 		out.append({"key": "photo", "label": _("A photo taken"), "met": has_photo(task.name)})
 	if task.get("fk_completion") == CABINET_SCANS:
 		done, total = cabinets_done(task)
-		out.append({"key": "cabinets", "label": _("Every cabinet scanned done in Cabinet Assembly ({0} of {1})").format(done, total),
+		out.append({"key": "cabinets", "label": _("Every piece scanned done in Cabinet Assembly ({0} of {1})").format(done, total),
 		            "met": bool(total) and done >= total, "done": done, "total": total})
 	if task.get("fk_requires_time") or task.get("fk_completion") == TIME_TRACKING:
 		out.append({"key": "time", "label": _("Time booked on it"), "met": has_time(task.name)})

@@ -293,7 +293,7 @@ class MyTasksPage {
 		const cabinets = (task.requirements || []).find((r) => r.key === "cabinets");
 		if (task.fk_completion === "Cabinet scans") {
 			return `<div class="my-tasks-task-controls"><div class="my-tasks-control-row">
-				<span class="text-muted small">${cabinets ? __("{0} of {1} cabinets done: it completes when the last one is scanned done in Cabinet Assembly.", [cabinets.done, cabinets.total]) : __("Done by scanning cabinets in Cabinet Assembly.")}</span>
+				<span class="text-muted small">${cabinets ? __("{0} of {1} pieces done: it completes when the last one is scanned done in Cabinet Assembly.", [cabinets.done, cabinets.total]) : __("Done by scanning cabinets in Cabinet Assembly.")}</span>
 			</div></div>`;
 		}
 		// finished from its timer: Stop & Finish while it runs; once stopped, Finish (it needs time booked on it)

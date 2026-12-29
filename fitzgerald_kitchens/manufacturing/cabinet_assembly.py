@@ -66,7 +66,9 @@ def _employee(employee: str | None = None) -> dict:
 
 
 def _is_cabinet(line) -> bool:
-	return (line.get("category") or "").strip().lower() in CABINET_CATEGORIES
+	"""A piece the factory makes, so scanned at Assembly: a cabinet, and every other line with its own Item (a
+	filler, plinth, gable, panel, door: CAB-/PNL- Items); not the appliances and accessories (no Item of theirs)."""
+	return bool(line.get("item")) or (line.get("category") or "").strip().lower() in CABINET_CATEGORIES
 
 
 def _describe(line) -> str:
@@ -81,7 +83,7 @@ def _cabinet_lines(manifest: str | None) -> list[dict]:
 	if not manifest:
 		return []
 	lines = frappe.get_all("Delivery Manifest Line", filters={"parent": manifest, "parenttype": "Delivery Manifest"},
-	                       fields=["name", "label_code", "description", "room", "category", "cabinet_type", "size", "copy_no", "idx"],
+	                       fields=["name", "label_code", "description", "room", "category", "cabinet_type", "size", "copy_no", "idx", "item"],
 	                       order_by="idx")
 	return [l for l in lines if l.label_code and _is_cabinet(l)]
 
@@ -98,7 +100,7 @@ def _find_line(label: str) -> dict | None:
 	code = normalize_scanned_qr_text(label)
 	if not code:
 		return None
-	fields = ["name", "parent", "label_code", "description", "room", "category", "cabinet_type", "size", "copy_no"]
+	fields = ["name", "parent", "label_code", "description", "room", "category", "cabinet_type", "size", "copy_no", "item"]
 	rows = frappe.get_all("Delivery Manifest Line", filters={"label_code": code, "parenttype": "Delivery Manifest"}, fields=fields, limit=1)
 	if not rows:
 		rows = frappe.db.sql(f"""select {", ".join(f"`{f}`" for f in fields)} from `tabDelivery Manifest Line`
@@ -121,8 +123,8 @@ def lookup_label(label: str) -> dict:
 	if not line:
 		frappe.throw(_("No cabinet has the label {0}.").format(frappe.bold(label)), title=_("Unknown label"))
 	if not _is_cabinet(line):
-		frappe.throw(_("{0} ({1}) isn't a cabinet, so it isn't assembled here.").format(frappe.bold(line.label_code), _describe(line)),
-		             title=_("Not a cabinet"))
+		frappe.throw(_("{0} ({1}) isn't made in the factory (an appliance or accessory), so it isn't scanned here.").format(
+			frappe.bold(line.label_code), _describe(line)), title=_("Not made here"))
 	project = frappe.db.get_value("Delivery Manifest", line.parent, "project")
 	task = _assembly_task(project) if project else None
 	if not task:
