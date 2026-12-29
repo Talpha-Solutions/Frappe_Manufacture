@@ -32,11 +32,25 @@ from frappe import _
 from frappe.utils import cint, flt, get_datetime, now_datetime, time_diff_in_seconds
 from frappe.utils.nestedset import get_ancestors_of, get_root_of
 
-# the factory's operations in order, the kind of workstation each runs on, and the workstation made for
-# that kind when there's none yet (until the factory's own machines are entered: 3 saws, 4 edgers...)
+# the factory's operations in order, and the kind of workstation each runs on
 OPERATIONS = [("Cut", "Saw"), ("Edge", "Edge Bander"), ("Drill", "Drill"), ("Assembly", "Assembly Bench")]
-FIRST_WORKSTATIONS = {"Saw": "Tinahely Saw", "Edge Bander": "Tinahely Edge Bander", "Drill": "Tinahely Skipper",
-                      "Assembly Bench": "Tinahely Assembly"}
+# the factory's machines, by workstation type: (name, production capacity, what it's for). A type with no
+# workstation yet gets these. The first of a type is the one a stage's Job Card takes when nobody's time says
+# which machine it was made on: so the carcass edge banders come first.
+FACTORY_WORKSTATIONS = {
+	"Saw": [(f"Beamsaw {n}", 4, "Cuts the sheets and chipboard; batches up to four kitchens at a time.") for n in (1, 2, 3)],
+	"Edge Bander": [
+		("Edge Bander 3", 1, "Carcasses (the kitchen itself)."),
+		("Edge Bander 4", 1, "Carcasses (the kitchen itself)."),
+		("Edge Bander 1", 1, "Doors and worktops: the high-end machine, mainly for doors."),
+		("Edge Bander 2", 1, "Doors and worktops."),
+	],
+	"Drill": [("Skipper", 1, "NESS Skipper: drills the gables and components so the units can be assembled.")],
+	"Assembly Bench": [(f"Assembly Line {n}", 1, "Cabinet assembly.") for n in (1, 2, 3, 4)],
+	# not a stage of the unit's BOM: the door team's station for bought-in (Chinese and five-piece Italian)
+	# doors: drills the two hinge holes following the drawing, fits the hinges, and loads the door trolley
+	"Door Drill": [("Door Drilling Station", 1, "Door team: drills bought-in doors following the drawing, fits the hinges, loads the door trolley for the cabinet makers.")],
+}
 # operations a unit can go without: a project made before Drill was added has no Drill task, so its BOM skips it
 OPTIONAL_STAGES = {"Drill"}
 STAGES = [op for op, _wt in OPERATIONS]
@@ -53,6 +67,18 @@ OPERATION_MINUTES = 60
 # ------------------------------------------------------------------ setup (install and migrate)
 
 
+def ensure_factory_workstations():
+	"""The factory's machines (FACTORY_WORKSTATIONS), for each workstation type that has none yet."""
+	for workstation_type, machines in FACTORY_WORKSTATIONS.items():
+		if not frappe.db.exists("Workstation Type", workstation_type):
+			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": workstation_type}).insert(ignore_permissions=True)
+		if frappe.db.exists("Workstation", {"workstation_type": workstation_type}):
+			continue
+		for name, capacity, description in machines:
+			frappe.get_doc({"doctype": "Workstation", "workstation_name": name, "workstation_type": workstation_type,
+			                "production_capacity": capacity, "description": description}).insert(ignore_permissions=True)
+
+
 def ensure_manufacturing_setup():
 	"""Operations and Job Cards on (capacity planning off: the unit's tasks are its schedule), the operations
 	and their workstation types, and the items fitted units are made as. Only what's missing is made."""
@@ -65,9 +91,8 @@ def ensure_manufacturing_setup():
 			frappe.get_doc({"doctype": "Workstation Type", "workstation_type": workstation_type}).insert(ignore_permissions=True)
 		if not frappe.db.exists("Operation", operation):
 			frappe.get_doc({"doctype": "Operation", "name": operation, "__newname": operation}).insert(ignore_permissions=True)
-		if not frappe.db.exists("Workstation", {"workstation_type": workstation_type}):
-			frappe.get_doc({"doctype": "Workstation", "workstation_name": FIRST_WORKSTATIONS[workstation_type],
-			                "workstation_type": workstation_type}).insert(ignore_permissions=True)
+
+	ensure_factory_workstations()
 	root = get_root_of("Item Group")
 	if root and not frappe.db.exists("Item Group", FITTED_ITEM_GROUP):
 		frappe.get_doc({"doctype": "Item Group", "item_group_name": FITTED_ITEM_GROUP, "parent_item_group": root,
