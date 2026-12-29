@@ -150,6 +150,30 @@ def get_type_units(unit_type: str) -> dict:
 
 
 @frappe.whitelist()
+def get_unit_manifest_lines(unit: str) -> dict:
+	"""The Manifest Contents section of a Unit: for each of its fitted units (Kitchen, Robe 1...) the manifest it's
+	made from (its own final one, from its drawing, else its type's), laid out by section: each line's Item
+	and quantity. Shown to anyone who can read the Unit."""
+	doc = frappe.get_doc("Unit", unit)
+	doc.check_permission("read")
+	out = []
+	for row in doc.manifests:
+		manifest = row.final_manifest or row.manifest
+		if not manifest:
+			continue
+		lines = frappe.db.sql(
+			"""select r.section, r.label, r.subtitle, r.item_code, i.item_name, r.qty, coalesce(r.uom, i.stock_uom) as uom, r.remark
+			from `tabPre Production Manifest Row` r left join `tabItem` i on i.name = r.item_code
+			where r.parent = %s and r.parenttype = 'Pre Production Manifest' order by r.idx""", manifest, as_dict=True)
+		out.append({
+			"fitted_unit": f"{row.project_type or ''} {row.unit_no or ''}".strip(), "manifest": manifest,
+			"title": frappe.db.get_value("Pre Production Manifest", manifest, "tender_name"),
+			"final": bool(row.final_manifest), "project": row.project, "lines": lines,
+		})
+	return {"manifests": out}
+
+
+@frappe.whitelist()
 def get_unit_progress(unit: str) -> dict:
 	"""The Progress section of a Unit: each of its projects (Kitchen, Robe 1...) with its tasks in the
 	template's order, each task's state, the next one to do, and whether it's waiting for the unit's final

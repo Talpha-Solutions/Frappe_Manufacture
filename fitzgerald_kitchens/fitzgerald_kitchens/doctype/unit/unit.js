@@ -19,9 +19,66 @@ frappe.ui.form.on("Unit", {
 			frm.add_custom_button(__("Unit Type"), () => frappe.set_route("Form", "Unit Type", frm.doc.unit_type), __("View"));
 		}
 		render_unit_cabinet_vision(frm);
+		render_unit_manifest_lines(frm);
 		render_unit_progress(frm);
 	},
 });
+
+// ---------------------------------------------------------------- Manifest contents
+// What each fitted unit is made from: its own final manifest (from the unit's drawing) once it has one, else
+// its type's, by section like the manifest itself: each line's Item and quantity, the unmapped ones flagged.
+
+function render_unit_manifest_lines(frm) {
+	const field = frm.fields_dict.manifest_lines_html;
+	if (!field || frm.is_new()) return;
+	const $wrapper = field.$wrapper;
+	const esc = frappe.utils.escape_html;
+	const requested = frm.doc.name;
+	frappe.call({ method: `${UNIT_METHOD}.get_unit_manifest_lines`, args: { unit: frm.doc.name } }).then((r) => {
+		if (frm.doc.name !== requested) return;
+		const manifests = (r.message || {}).manifests || [];
+		if (!manifests.length) {
+			$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("No manifests yet: they come from the type's Cabinet Vision drawing.")}</div>`);
+			return;
+		}
+		const title_case = (s) => (s || __("Other")).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+		const cards = manifests.map((m) => {
+			const sections = [...new Set(m.lines.map((l) => l.section || ""))];
+			const unmapped = m.lines.filter((l) => !l.item_code).length;
+			const body = sections.map((section) => `
+				<div class="fk-uml-section">${esc(title_case(section))}</div>
+				${m.lines.filter((l) => (l.section || "") === section).map((l) => `
+					<div class="fk-uml-row ${l.item_code ? "" : "fk-uml-unmapped"}">
+						<div><div class="fk-uml-label">${esc(l.label || "")}</div>${l.subtitle ? `<div class="fk-uml-sub">${esc(l.subtitle)}</div>` : ""}</div>
+						<div>${l.item_code ? `<a href="/app/item/${encodeURIComponent(l.item_code)}">${esc(l.item_name || l.item_code)}</a><div class="fk-uml-sub">${esc(l.item_code)}</div>` : `<span class="fk-uml-warn">${__("No Item")}</span>`}</div>
+						<div class="fk-uml-qty">${format_number(l.qty || 0, null, 2)} ${esc(l.uom || "")}</div>
+					</div>`).join("")}`).join("");
+			return `<div class="fk-uml-card">
+				<div class="fk-uml-head">
+					<span><b>${esc(m.fitted_unit || __("Fitted unit"))}</b> · <a href="/app/pre-production-manifest/${encodeURIComponent(m.manifest)}">${esc(m.title || m.manifest)}</a></span>
+					<span class="indicator-pill ${m.final ? "green" : "gray"}">${m.final ? __("Final: the unit's drawing") : __("Type's manifest")}</span>
+				</div>
+				<div class="fk-uml-cols"><div>${__("Line")}</div><div>${__("Item")}</div><div class="fk-uml-qty">${__("Qty")}</div></div>
+				${body}
+				${unmapped ? `<div class="fk-uml-foot fk-uml-warn">${__("{0} lines have no Item yet", [unmapped])}</div>` : ""}
+			</div>`;
+		});
+		$wrapper.html(`<style>
+			.fk-uml-card { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); margin-bottom: var(--margin-md); }
+			.fk-uml-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: var(--subtle-fg); border-bottom: 1px solid var(--border-color); border-radius: var(--border-radius-md) var(--border-radius-md) 0 0; }
+			.fk-uml-cols, .fk-uml-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 110px; gap: 12px; padding: 5px 12px; }
+			.fk-uml-cols { font-size: var(--text-xs); color: var(--text-muted); border-bottom: 1px solid var(--border-color); }
+			.fk-uml-section { padding: 6px 12px 2px; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-muted); text-transform: uppercase; }
+			.fk-uml-row { border-bottom: 1px solid var(--border-color); font-size: var(--text-sm); }
+			.fk-uml-label { font-weight: var(--weight-medium); }
+			.fk-uml-sub { font-size: var(--text-xs); color: var(--text-muted); }
+			.fk-uml-qty { text-align: right; font-variant-numeric: tabular-nums; }
+			.fk-uml-unmapped { background: var(--yellow-50, #fffbeb); }
+			.fk-uml-warn { color: var(--orange-600, #c2410c); font-size: var(--text-sm); }
+			.fk-uml-foot { padding: 6px 12px; }
+		</style>${cards.join("")}`);
+	});
+}
 
 // ---------------------------------------------------------------- Progress
 // Each of the unit's projects (Kitchen, Robe 1...): its stages in order, coloured by state, the next task

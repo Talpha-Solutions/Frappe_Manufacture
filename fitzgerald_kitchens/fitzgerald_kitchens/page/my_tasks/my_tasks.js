@@ -634,7 +634,10 @@ class MyTasksPage {
 							<div class="my-tasks-card-title">${frappe.utils.escape_html(task.project_label || task.unit_subtitle || task.project || "")}</div>
 							<div class="my-tasks-card-sub">${frappe.utils.escape_html(task.subject)}</div>
 						</div>
-						${task.due_label ? `<div class="my-tasks-due ${due_class}">${frappe.utils.escape_html(task.due_label)}</div>` : ""}
+						<div class="my-tasks-card-top-right">
+							${task.due_label ? `<div class="my-tasks-due ${due_class}">${frappe.utils.escape_html(task.due_label)}</div>` : ""}
+							${task.unit ? `<a class="my-tasks-unit-link" href="/app/unit/${encodeURIComponent(task.unit)}" title="${frappe.utils.escape_html(__("Open the unit: its drawings, manifests and progress"))}"><i class="fa fa-home"></i> ${frappe.utils.escape_html(__("Unit {0}", [task.unit_number || task.unit]))}</a>` : ""}
+						</div>
 					</div>
 					<div class="my-tasks-card-meta">
 						<span class="my-tasks-badge">${frappe.utils.escape_html(task.type || __("Task"))}</span>

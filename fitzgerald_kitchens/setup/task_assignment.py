@@ -38,13 +38,28 @@ DEFAULT_ROLES_OF_TYPE = {task_type: role for role, types in DEFAULT_TASK_ROLES.i
 OLD_RULE_PREFIX = "Task - "
 
 
+# the people doing the tasks open the unit a task is for (from My Tasks): its drawings, manifests and progress
+WORKER_ROLE = "My Tasks User"
+
+
 def ensure_task_assignment():
-	"""The task roles; the first version's Assignment Rules removed."""
+	"""The task roles; the first version's Assignment Rules removed; My Tasks users can read Units."""
+	ensure_unit_read()
 	for role in DEFAULT_TASK_ROLES:
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
 		if frappe.db.exists("Assignment Rule", f"{OLD_RULE_PREFIX}{role}"):
 			frappe.delete_doc("Assignment Rule", f"{OLD_RULE_PREFIX}{role}", ignore_permissions=True, force=True)
+
+
+def ensure_unit_read():
+	"""My Tasks User reads Units (a Custom DocPerm, so a site's own permission changes stay)."""
+	if not frappe.db.exists("Role", WORKER_ROLE) or frappe.db.exists("Custom DocPerm", {"parent": "Unit", "role": WORKER_ROLE, "permlevel": 0}):
+		return
+	from frappe.permissions import add_permission, update_permission_property
+
+	add_permission("Unit", WORKER_ROLE, 0)
+	update_permission_property("Unit", WORKER_ROLE, 0, "read", 1)
 
 
 # ------------------------------------------------------------------ the template's roles

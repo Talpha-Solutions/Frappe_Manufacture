@@ -23,6 +23,8 @@
   "sort_order",
   "section_manifests",
   "manifests",
+  "section_manifest_lines",
+  "manifest_lines_html",
   "section_cabinet_vision",
   "cabinet_vision_html",
   "connections_tab",
@@ -132,6 +134,16 @@
    "options": "Unit Manifest"
   },
   {
+   "fieldname": "section_manifest_lines",
+   "fieldtype": "Section Break",
+   "label": "Manifest Contents"
+  },
+  {
+   "fieldname": "manifest_lines_html",
+   "fieldtype": "HTML",
+   "label": "Manifest Contents HTML"
+  },
+  {
    "depends_on": "eval:!doc.__islocal",
    "fieldname": "section_cabinet_vision",
    "fieldtype": "Section Break",
@@ -184,7 +196,7 @@
    "group": "Cabinet Vision"
   }
  ],
- "modified": "2026-12-10 18:39:06.601887",
+ "modified": "2026-12-29 15:51:21.254027",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit",

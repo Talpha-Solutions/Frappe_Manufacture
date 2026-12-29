@@ -197,7 +197,7 @@ def _load_tasks(task_names: list[str]) -> list[dict]:
 		for row in frappe.get_all(
 			"Project",
 			filters={"name": ["in", list(project_names)]},
-			fields=["name", "project_name", "customer"],
+			fields=["name", "project_name", "customer", "fk_unit"],
 		):
 			project_labels[row.name] = row
 
@@ -214,6 +214,9 @@ def _load_tasks(task_names: list[str]) -> list[dict]:
 		project = project_labels.get(task.project) if task.project else None
 		task.project_label = (project.project_name or task.project) if project else None
 		task.unit_subtitle = project.customer if project and project.customer else task.project
+		# the house or apartment it's for, to open from the card
+		task.unit = project.fk_unit if project else None
+		task.unit_number = frappe.db.get_value("Unit", task.unit, "number") if task.unit else None
 
 		schedule_label, _indicator = get_task_schedule_display(task)
 		task.due_label = _due_label(task, schedule_label)

@@ -652,3 +652,7 @@
 .my-tasks-files { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 8px 0 4px; padding: 8px 10px; border: 1px dashed var(--border-color); border-radius: var(--border-radius); }
 .my-tasks-files .my-tasks-needs { margin: 0; }
 .my-tasks-files-actions { margin-left: auto; }
+
+/* the card's due date and its unit, top right */
+.my-tasks-card-top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.my-tasks-unit-link { font-size: var(--text-sm); white-space: nowrap; }
