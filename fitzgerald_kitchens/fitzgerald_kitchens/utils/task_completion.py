@@ -19,8 +19,12 @@ COMPLETE_BUTTON, TIME_TRACKING = "Complete button", "Time tracking only"
 ANY_FILE, CV_DRAWING = "Any file", "Cabinet Vision drawing"
 FIELDS = ("fk_completion", "fk_required_file", "fk_requires_photo", "fk_requires_time")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif")
-# the app's templates: the Drawing is done when the unit's own drawing is in
-DEFAULTS_BY_TYPE = {"Drawing": {"fk_required_file": CV_DRAWING}}
+# the app's templates: the Drawing is done when the unit's own drawing is in; the factory stages are finished
+# from their timer only (no Complete button), so their time always reaches the Job Card
+DEFAULTS_BY_TYPE = {
+	"Drawing": {"fk_required_file": CV_DRAWING},
+	**{stage: {"fk_completion": TIME_TRACKING} for stage in ("Cut", "Edge", "Drill", "Assembly")},
+}
 
 
 def copy_from_template(doc, method=None):
@@ -35,14 +39,16 @@ def copy_from_template(doc, method=None):
 	doc.fk_completion = doc.get("fk_completion") or COMPLETE_BUTTON
 
 
-def fill_template_completion(template: str):
-	"""An app template's rows take the default completion settings of their task's type (Drawing: the drawing)."""
+def fill_template_completion(template: str, only_defaults: bool = False):
+	"""An app template's rows take the default completion settings of their task's type (Drawing: the drawing;
+	the factory stages: time tracking only). With only_defaults, a row's setting the defaults name is set
+	even when it has one (to put a new default on existing templates)."""
 	doc = frappe.get_doc("Project Template", template)
 	changed = False
 	for row in doc.tasks:
 		defaults = DEFAULTS_BY_TYPE.get(frappe.db.get_value("Task", row.task, "type"), {})
 		for field, value in {"fk_completion": COMPLETE_BUTTON, **defaults}.items():
-			if not row.get(field):
+			if not row.get(field) or (only_defaults and field in defaults and row.get(field) != value):
 				row.set(field, value)
 				changed = True
 	if changed:
