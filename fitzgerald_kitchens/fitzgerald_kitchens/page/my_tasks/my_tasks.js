@@ -678,9 +678,7 @@ class MyTasksPage {
 					on_success: () => me.refresh(),
 				});
 			});
-			$card.find(".btn-task-finish").on("click", () => {
-				frappe.confirm(__("Stop the timer, book its time and complete this task?"), () => me.call_task_update("finish_task", task));
-			});
+			$card.find(".btn-task-finish").on("click", () => me.complete_with_materials(task, "finish_task", __("Stop the timer, book its time and complete this task?")));
 			$card.find(".btn-task-upload").on("click", (e) => me.upload_for_task(task, $(e.currentTarget).attr("data-kind")));
 			$card.find(".my-tasks-file-badge").on("click", () => me.show_task_files(task));
 			$card.find(".btn-task-complete").on("click", function () {
@@ -691,12 +689,7 @@ class MyTasksPage {
 					});
 					return;
 				}
-				frappe.confirm(
-					__("Mark this task complete, submit the timesheet, and set progress to 100%?"),
-					() => {
-						me.call_task_update("complete_task", task);
-					}
-				);
+				me.complete_with_materials(task, "complete_task", __("Mark this task complete, submit the timesheet, and set progress to 100%?"));
 			});
 			me.bind_collapse_handlers($card, task.name);
 
@@ -726,6 +719,52 @@ class MyTasksPage {
 					this.refresh();
 				});
 			},
+		});
+	}
+
+	// a factory stage reports the material it used as it's completed: its planned lines, changed to what was
+	// really used, and anything else added; that comes out of stock (onto the factory floor) for the unit
+	complete_with_materials(task, method, question) {
+		frappe.call({
+			method: "fitzgerald_kitchens.manufacturing.stage_materials.get_stage_materials",
+			args: { task: task.name },
+		}).then((r) => {
+			const data = r.message || {};
+			if (!(data.lines || []).length) {
+				frappe.confirm(question, () => this.call_task_update(method, task));
+				return;
+			}
+			const dialog = new frappe.ui.Dialog({
+				title: __("Material used: {0}", [__(data.stage)]),
+				size: "large",
+				fields: [
+					{
+						fieldtype: "HTML",
+						options: `<p class="text-muted small">${__("Change each quantity to what was really used, and add anything else used. It comes out of {0} onto {1}.", [frappe.utils.escape_html(data.from || ""), frappe.utils.escape_html(data.to || __("the factory floor"))])}</p>`,
+					},
+					{
+						fieldname: "materials",
+						fieldtype: "Table",
+						cannot_add_rows: false,
+						in_place_edit: true,
+						data: data.lines.map((l) => ({ item_code: l.item_code, item_name: l.item_name, planned: l.planned, qty: l.qty, uom: l.uom })),
+						fields: [
+							{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1, columns: 4,
+								get_query: () => ({ filters: { is_stock_item: 1, disabled: 0 } }) },
+							{ fieldname: "planned", fieldtype: "Float", label: __("Planned"), in_list_view: 1, read_only: 1, columns: 2 },
+							{ fieldname: "qty", fieldtype: "Float", label: __("Used"), in_list_view: 1, reqd: 1, columns: 2 },
+							{ fieldname: "uom", fieldtype: "Data", label: __("Unit"), in_list_view: 1, read_only: 1, columns: 2 },
+						],
+					},
+				],
+				primary_action_label: __("Complete"),
+				primary_action: (values) => {
+					const materials = (values.materials || []).filter((m) => m.item_code).map((m) => ({ item_code: m.item_code, qty: flt(m.qty) }));
+					dialog.hide();
+					this.call_task_update(method, task, { materials: JSON.stringify(materials) });
+				},
+			});
+			dialog.show();
 		});
 	}
 

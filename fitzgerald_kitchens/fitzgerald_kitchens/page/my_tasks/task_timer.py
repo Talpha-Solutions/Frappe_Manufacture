@@ -558,9 +558,19 @@ def update_task_progress(task: str, progress: float):
 	return payload
 
 
+def _set_reported_materials(task: str, materials) -> None:
+	"""The material the stage used, as its person reported it: taken out of stock when the stage completes."""
+	if materials is None:
+		return
+	from fitzgerald_kitchens.manufacturing.stage_materials import parse_report
+
+	frappe.flags.fk_stage_materials = {**(frappe.flags.fk_stage_materials or {}), task: parse_report(materials)}
+
+
 @frappe.whitelist()
-def complete_task(task: str):
+def complete_task(task: str, materials: str | list | None = None):
 	_check_task_access(task)
+	_set_reported_materials(task, materials)
 	user = frappe.session.user
 	_set_timer_paused(user, task, False)
 
@@ -580,10 +590,10 @@ def complete_task(task: str):
 
 
 @frappe.whitelist()
-def finish_task(task: str):
+def finish_task(task: str, materials: str | list | None = None):
 	"""Stop & Finish, for a task completed only through its timer: its time booked, then completed."""
 	stop_task_timer(task)
-	return complete_task(task)
+	return complete_task(task, materials)
 
 
 def _submit_despatch_material_request_if_ready(task: str) -> dict | None:

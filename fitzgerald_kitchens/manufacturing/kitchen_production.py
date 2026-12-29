@@ -420,6 +420,8 @@ def complete_stage(task):
 		_flag(_("{0} is done, but its Job Card {1} couldn't be completed; it's left as a draft to finish by hand.").format(
 			frappe.bold(task.subject or task.name), job_card), f"Job Card {job_card} for task {task.name}")
 		return
+	# the stage's material out of stock: what was reported when it was completed (My Tasks), else what was planned
+	_move_stage_materials(task)
 	# a later stage already done but held back by this one (done out of order) catches up now
 	for later in STAGES[STAGES.index(task.type) + 1:]:
 		done = frappe.db.get_value("Task", {"project": task.project, "type": later, "status": "Completed"}, ["name", "fk_job_card"], as_dict=True)
@@ -428,6 +430,19 @@ def complete_stage(task):
 			return
 	if task.type == STAGES[-1]:
 		make_unit(jc.work_order)
+
+
+def _move_stage_materials(task):
+	from fitzgerald_kitchens.manufacturing.stage_materials import move_to_floor
+
+	reported = (frappe.flags.fk_stage_materials or {}).get(task.name)
+	frappe.db.savepoint("fk_stage_materials")
+	try:
+		move_to_floor(task, reported)
+	except Exception:
+		frappe.db.rollback(save_point="fk_stage_materials")
+		_flag(_("{0} is done, but its material couldn't be taken out of stock (usually not enough in stores); Assembly will take it "
+		        "from stores at the planned quantities.").format(frappe.bold(task.get("subject") or task.name)), f"Materials for task {task.name}")
 
 
 # where a stage's time is booked besides My Tasks timesheets: each returns the task's time as
@@ -463,6 +478,7 @@ def make_unit(work_order: str) -> str | None:
 	frappe.db.savepoint("fk_make")
 	try:
 		entry = frappe.get_doc(make_stock_entry(work_order, "Manufacture", 1))
+		_use_what_was_moved(entry, work_order)
 		entry.flags.ignore_permissions = True
 		entry.insert()
 	except Exception:
@@ -478,6 +494,33 @@ def make_unit(work_order: str) -> str | None:
 		_flag(_("Assembly is done. Stock entry {0} (the unit made, its materials used) is saved as a draft: it couldn't be "
 		        "submitted, usually because materials aren't in stock yet.").format(entry.name), f"Manufacture entry {entry.name}")
 	return entry.name
+
+
+def _use_what_was_moved(entry, work_order: str):
+	"""The unit made from what its stages took out of stock (moved onto the Factory Floor, as reported), not
+	the BOM's quantities; a stage that moved nothing (its move failed) still takes its lines from stores."""
+	from fitzgerald_kitchens.manufacturing.stage_materials import moved_for
+
+	moved = moved_for(work_order)
+	if not moved:
+		return
+	stages_moved = set(frappe.db.sql_list(
+		"""select distinct t.type from `tabStock Entry` se join `tabTask` t on t.name = se.fk_task
+		join `tabJob Card` jc on jc.name = t.fk_job_card
+		where se.docstatus = 1 and se.purpose = 'Material Transfer' and jc.work_order = %s""", work_order))
+	operation_of = dict(frappe.get_all("Work Order Item", filters={"parent": work_order, "parenttype": "Work Order"},
+	                                   fields=["item_code", "operation"], as_list=True))
+	# what it makes (the unit, any scrap or by-product: rows with no source) stays, and a stage's lines that
+	# were never moved still come from stores
+	keep = [r.as_dict() for r in entry.items if r.get("is_finished_item") or not r.s_warehouse
+	        or operation_of.get(r.item_code) not in stages_moved]
+	entry.set("items", [])
+	for m in moved:
+		entry.append("items", {"item_code": m.item_code, "qty": flt(m.qty), "s_warehouse": m.warehouse})
+	for r in keep:
+		r.pop("name", None)
+		entry.append("items", r)
+	entry.from_bom = 0
 
 
 def _flag(message: str, title: str):
