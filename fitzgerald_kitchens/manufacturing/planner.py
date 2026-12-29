@@ -131,6 +131,7 @@ def _add_next_stage(jobs: list[dict], cards: list[dict], stations, holidays):
 def _open_job_cards() -> list[dict]:
 	"""Every open Job Card: its machine, its days (its stage task's, else its own), its unit, fitted unit,
 	pre-production plan and delivery date; flagged when it starts before its unit's previous stage ends."""
+	holidays = _holidays()
 	cards = frappe.get_all("Job Card", filters={"docstatus": 0, "status": ["not in", ["Completed", "Cancelled"]]},
 	                       fields=["name", "operation", "workstation_type", "workstation", "expected_start_date", "expected_end_date",
 	                               "project", "work_order", "status"])
@@ -156,6 +157,7 @@ def _open_job_cards() -> list[dict]:
 			"unit_name": u.name, "plan": u.pre_production_plan, "plan_name": plans.get(u.pre_production_plan),
 			"delivery_date": str(u.delivery_date) if u.delivery_date else None, "work_order": c.work_order, "status": c.status,
 			"task": task.name if task else None,
+			"days": _working_days_between(first, last, holidays) if first else 1,
 		})
 	_flag_out_of_order(out)
 	return out
@@ -175,8 +177,9 @@ def _flag_out_of_order(jobs: list[dict]):
 
 
 @frappe.whitelist(methods=["POST"])
-def move_job(job_card: str, start: str, workstation: str | None = None) -> dict:
-	"""Plan a Job Card on a workstation (or none: Unassigned) from a working day, keeping its length."""
+def move_job(job_card: str, start: str, workstation: str | None = None, days: int | None = None) -> dict:
+	"""Plan a Job Card on a workstation (or none: Unassigned) from a working day, for `days` working days (else
+	keeping its length)."""
 	_check_access()
 	jc = frappe.get_doc("Job Card", job_card)
 	if jc.docstatus != 0:
@@ -189,7 +192,8 @@ def move_job(job_card: str, start: str, workstation: str | None = None) -> dict:
 	task = frappe.db.get_value("Task", {"fk_job_card": job_card}, ["name", "exp_start_date", "exp_end_date"], as_dict=True)
 	old_start = (task and task.exp_start_date) or jc.expected_start_date
 	old_end = (task and task.exp_end_date) or jc.expected_end_date or old_start
-	length = _working_days_between(old_start, old_end, holidays) if old_start else 1
+	length = int(days) if days and int(days) > 0 else (_working_days_between(old_start, old_end, holidays) if old_start else 1)
+	length = min(length, 30)
 	day = getdate(start)
 	if day < getdate(today()):
 		frappe.throw(_("{0} is in the past: plan {1} from today on.").format(frappe.format(day, "Date"), job_card), title=_("Day has passed"))

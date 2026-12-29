@@ -113,15 +113,22 @@ function onDragEnd() {
 	over.value = null;
 }
 
-async function plan(workstation) {
+// a drop on a machine's day slot plans the job on that day; on the column header, on its own day (if it's in the
+// period and not past) or the period's first working day from today; on the side panel, off its machine
+async function plan(workstation, day = null) {
 	const job = dragging.value;
 	onDragEnd();
-	if (!job || (job.workstation || "") === (workstation || "") && (!workstation || job.start === targetDay(job))) return;
-	const start = workstation ? targetDay(job) : job.start || bounds.value.start;
+	if (!job) return;
+	if (day && day < today()) {
+		window.frappe.show_alert({ message: __("That day has passed: plan from today on."), indicator: "orange" });
+		return;
+	}
+	const start = day || (workstation ? targetDay(job) : job.start || bounds.value.start);
 	if (!start) {
 		window.frappe.show_alert({ message: __("This period is over: move to today or later to plan."), indicator: "orange" });
 		return;
 	}
+	if ((job.workstation || "") === (workstation || "") && job.start === start) return;
 	const res = await call(`${API}move_job`, { job_card: job.name, start, workstation: workstation || "" });
 	window.frappe.show_alert({
 		message: workstation
@@ -153,6 +160,22 @@ async function planNext({ close }) {
 	load();
 }
 const nextActions = [{ label: __("Plan it"), variant: "solid", onClick: planNext }];
+
+// a machine's jobs by day: the ones starting that day, and the ones still running from an earlier day
+const covers = (job, day) => job.start <= day && day <= (job.end || job.start);
+const slot = (machine, day) => ({
+	starts: machine.jobs.filter((j) => j.start === day || (j.start < day && day === (data.value?.days || [])[0] && covers(j, day))),
+	running: machine.jobs.filter((j) => j.start < day && covers(j, day) && day !== (data.value?.days || [])[0]),
+});
+const slotOver = (machine, day) => machine.jobs.filter((j) => covers(j, day)).length > machine.capacity;
+const overSlot = ref(null);
+
+// how many working days the job takes on its machine
+async function setLength(job, days) {
+	if (days < 1 || days === job.days) return;
+	await call(`${API}move_job`, { job_card: job.name, start: job.start < today() ? today() : job.start, workstation: job.workstation || "", days });
+	load();
+}
 
 function goTo(job) {
 	if (period.value === "Range") period.value = "Week";
@@ -258,28 +281,64 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 							<span v-if="machine.over" class="text-ink-red-4"> · {{ __("over capacity") }}</span>
 						</div>
 					</header>
-					<div class="flex-1 space-y-2 overflow-y-auto p-2">
+					<div class="flex-1 overflow-y-auto p-2">
+						<!-- a slot per working day: drop on it to plan the job that day -->
 						<div
-							v-for="job in machine.jobs"
-							:key="job.name"
-							draggable="true"
-							class="cursor-grab rounded-5 border bg-surface-white p-2 shadow-sm"
-							:class="job.out_of_order ? 'border-outline-red-2' : 'border-outline-gray-2'"
-							@dragstart="onDragStart(job, $event)"
-							@dragend="onDragEnd"
-							@click="openJob(job)"
+							v-for="day in data.days"
+							:key="day"
+							class="mb-2 rounded-5 border border-dashed p-1.5"
+							:class="[
+								overSlot === machine.name + day ? 'border-outline-blue-3 bg-surface-blue-2' : slotOver(machine, day) ? 'border-outline-red-2 bg-surface-red-1' : 'border-outline-gray-2',
+								day < today() ? 'opacity-60' : '',
+							]"
+							@dragover.prevent.stop="dragging && day >= today() && (overSlot = machine.name + day)"
+							@dragleave.stop="overSlot === machine.name + day && (overSlot = null)"
+							@drop.prevent.stop="overSlot = null; plan(machine.name, day)"
 						>
-							<div class="text-xs text-ink-gray-5">
-								{{ short(job.start) }}<template v-if="job.end && job.end !== job.start"> – {{ short(job.end) }}</template>
+							<div class="flex items-center justify-between px-1 pb-1 text-xs" :class="day === today() ? 'text-ink-blue-4' : 'text-ink-gray-5'">
+								<span>{{ short(day) }}</span>
+								<span v-if="slotOver(machine, day)" class="text-ink-red-4">{{ __("over capacity") }}</span>
 							</div>
-							<div class="truncate text-base-medium text-ink-gray-9">
-								{{ job.unit ? `${__("Unit")} ${job.unit}` : job.project_name }} · {{ __(job.fitted_unit || "") }}
+							<div
+								v-for="job in slot(machine, day).starts"
+								:key="job.name"
+								draggable="true"
+								class="mb-1.5 cursor-grab rounded-5 border bg-surface-white p-2 shadow-sm"
+								:class="job.out_of_order ? 'border-outline-red-2' : 'border-outline-gray-2'"
+								@dragstart="onDragStart(job, $event)"
+								@dragend="onDragEnd"
+								@click="openJob(job)"
+							>
+								<div class="flex items-center justify-between gap-2">
+									<span class="truncate text-base-medium text-ink-gray-9">
+										{{ job.unit ? `${__("Unit")} ${job.unit}` : job.project_name }} · {{ __(job.fitted_unit || "") }}
+									</span>
+									<!-- its length in working days -->
+									<span class="flex shrink-0 items-center gap-0.5" @click.stop>
+										<Button size="sm" variant="ghost" icon="lucide-minus" :disabled="job.days <= 1" :tooltip="__('A day shorter')" @click="setLength(job, job.days - 1)" />
+										<span class="text-xs text-ink-gray-6">{{ job.days === 1 ? __("1 day") : __("{0} days", [job.days]) }}</span>
+										<Button size="sm" variant="ghost" icon="lucide-plus" :tooltip="__('A day longer')" @click="setLength(job, job.days + 1)" />
+									</span>
+								</div>
+								<div class="truncate text-xs text-ink-gray-5">
+									{{ job.plan_name || job.plan }} · {{ job.name }}<template v-if="job.end && job.end !== job.start"> · {{ __("to {0}", [short(job.end)]) }}</template>
+								</div>
+								<div v-if="job.out_of_order" class="mt-1 text-xs text-ink-red-4">⚠ {{ job.out_of_order }}</div>
+								<div v-if="job.next" class="mt-2 flex items-center justify-between gap-2 border-t border-outline-gray-1 pt-2">
+									<span class="truncate text-xs text-ink-gray-5">{{ nextLabel(job) }}</span>
+									<Button size="sm" variant="ghost" icon-right="lucide-arrow-right" :label="__('Plan {0}', [__(job.next.operation)])" @click.stop="openNext(job)" />
+								</div>
 							</div>
-							<div class="truncate text-xs text-ink-gray-5">{{ job.plan_name || job.plan }} · {{ job.name }}</div>
-							<div v-if="job.out_of_order" class="mt-1 text-xs text-ink-red-4">⚠ {{ job.out_of_order }}</div>
-							<div v-if="job.next" class="mt-2 flex items-center justify-between gap-2 border-t border-outline-gray-1 pt-2">
-								<span class="truncate text-xs text-ink-gray-5">{{ nextLabel(job) }}</span>
-								<Button size="sm" variant="ghost" icon-right="lucide-arrow-right" :label="__('Plan {0}', [__(job.next.operation)])" @click.stop="openNext(job)" />
+							<!-- still running from an earlier day -->
+							<div
+								v-for="job in slot(machine, day).running"
+								:key="job.name + day"
+								class="mb-1.5 truncate rounded-4 bg-surface-gray-2 px-2 py-1 text-xs text-ink-gray-6"
+							>
+								↳ {{ job.unit ? `${__("Unit")} ${job.unit}` : job.project_name }} · {{ __(job.fitted_unit || "") }} {{ __("(continued)") }}
+							</div>
+							<div v-if="!slot(machine, day).starts.length && !slot(machine, day).running.length" class="px-1 py-1 text-xs text-ink-gray-4">
+								{{ dragging && day >= today() ? __("Drop to plan it this day") : "" }}
 							</div>
 						</div>
 						<div v-if="machine.elsewhere.length" class="border-t border-outline-gray-2 pt-2">
@@ -297,9 +356,6 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 							</button>
 							<div v-if="machine.elsewhere.length > 6" class="px-2 text-xs text-ink-gray-4">{{ __("and {0} more", [machine.elsewhere.length - 6]) }}</div>
 						</div>
-						<p v-if="!machine.jobs.length" class="py-6 text-center text-xs text-ink-gray-4">
-							{{ dragging ? __("Drop here to plan it on {0}", [machine.name]) : __("Nothing planned in this period") }}
-						</p>
 					</div>
 				</section>
 				<p v-if="data && !data.machines.length" class="m-auto text-sm text-ink-gray-5">{{ __("No workstations of this type.") }}</p>
