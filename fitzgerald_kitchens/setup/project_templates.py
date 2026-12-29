@@ -54,8 +54,11 @@ def ensure_project_templates():
 		template.insert(ignore_permissions=True)
 		# who each task goes to: the default roles of its type (changed on the template with Set Task Roles)
 		from fitzgerald_kitchens.setup.task_assignment import fill_template_roles
+		from fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion import fill_template_completion
 
 		fill_template_roles(name)
+		# and how each is completed (the Drawing needs the unit's drawing)
+		fill_template_completion(name)
 
 
 def _template_task(task_type: str, start: int, duration: int, description: str | None) -> str:

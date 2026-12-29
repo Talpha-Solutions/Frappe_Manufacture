@@ -287,6 +287,23 @@ class MyTasksPage {
 		}
 		const progress = Math.round(flt(task.progress));
 		const timer_active = !!task.timer_running || !!task.timer_paused;
+		// its completion settings: what it still needs, an upload for a required file, and Complete only when
+		// it isn't finished from its timer
+		const timer_only = task.fk_completion === "Time tracking only";
+		const needs = task.requirements || [];
+		const needs_html = needs.length
+			? `<ul class="my-tasks-needs">${needs.map((r) => `<li class="${r.met ? "met" : ""}">${r.met ? "✓" : "○"} ${frappe.utils.escape_html(r.label)}</li>`).join("")}</ul>`
+			: "";
+		const drawing = task.fk_required_file === "Cabinet Vision drawing";
+		const drawing_done = needs.some((r) => r.key === "drawing" && r.met);
+		const upload_html = drawing
+			? `<button type="button" class="btn btn-default btn-sm btn-task-upload" data-kind="drawing"><i class="fa fa-upload"></i> ${drawing_done ? __("Replace Drawing") : __("Upload Drawing")}</button>`
+			: task.fk_required_file === "Any file"
+				? `<button type="button" class="btn btn-default btn-sm btn-task-upload" data-kind="file"><i class="fa fa-upload"></i> ${__("Upload File")}</button>`
+				: "";
+		const complete_html = timer_only
+			? `<span class="text-muted small">${__("Finished from its timer: Stop & Finish")}</span>`
+			: null;
 		const complete_disabled = timer_active ? "disabled" : "";
 		const complete_title = timer_active
 			? frappe.utils.escape_html(__("Stop the timer before completing"))
@@ -299,11 +316,13 @@ class MyTasksPage {
 				<span class="my-tasks-progress-suffix">%</span>
 				<button type="button" class="btn btn-default btn-sm btn-task-progress-update">${__("Update")}</button>
 			</div>
+			${needs_html}
 			<div class="my-tasks-control-row my-tasks-action-row">
 				<button type="button" class="btn btn-default btn-sm btn-task-camera">
 					<i class="fa fa-video-camera"></i> ${__("Open Camera")}
 				</button>
-				<button type="button" class="btn btn-success btn-sm btn-task-complete" ${complete_disabled} title="${complete_title}">${__("Complete")}</button>
+				${upload_html}
+				${complete_html ?? `<button type="button" class="btn btn-success btn-sm btn-task-complete" ${complete_disabled} title="${complete_title}">${__("Complete")}</button>`}
 			</div>
 		</div>`;
 	}
@@ -347,15 +366,21 @@ class MyTasksPage {
 
 		let actionButtons = "";
 		if (task.status !== "Completed") {
+			// a task finished only from its timer: Stop & Finish books its time and completes it
+			const finish = task.fk_completion === "Time tracking only"
+				? `<button type="button" class="btn btn-success btn-sm btn-task-finish">${__("Stop & Finish")}</button>`
+				: "";
 			if (running) {
 				actionButtons = `
 					<button type="button" class="btn btn-warning btn-sm btn-task-pause">${__("Pause")}</button>
 					<button type="button" class="btn btn-danger btn-sm btn-task-stop">${__("Stop")}</button>
+					${finish}
 				`;
 			} else if (paused) {
 				actionButtons = `
 					<button type="button" class="btn btn-primary btn-sm btn-task-resume">${__("Resume")}</button>
 					<button type="button" class="btn btn-danger btn-sm btn-task-stop">${__("Stop")}</button>
+					${finish}
 				`;
 			} else {
 				actionButtons = `<button type="button" class="btn btn-primary btn-sm btn-task-start">${__("Start task")}</button>`;
@@ -383,7 +408,7 @@ class MyTasksPage {
 				if (!r.message) {
 					return;
 				}
-				if (method === "complete_task") {
+				if (method === "complete_task" || method === "finish_task") {
 					const mrSubmit = r.message.material_request_submit || {};
 					const mr =
 						mrSubmit.new_mr ||
@@ -634,6 +659,10 @@ class MyTasksPage {
 					on_success: () => me.refresh(),
 				});
 			});
+			$card.find(".btn-task-finish").on("click", () => {
+				frappe.confirm(__("Stop the timer, book its time and complete this task?"), () => me.call_task_update("finish_task", task));
+			});
+			$card.find(".btn-task-upload").on("click", (e) => me.upload_for_task(task, $(e.currentTarget).attr("data-kind")));
 			$card.find(".btn-task-complete").on("click", function () {
 				if ($(this).prop("disabled")) {
 					frappe.show_alert({
@@ -652,6 +681,38 @@ class MyTasksPage {
 			me.bind_collapse_handlers($card, task.name);
 
 			$list.append($card);
+		});
+	}
+
+	// the file a task needs before it's completed: any file stays on the task; the unit's Cabinet Vision
+	// drawing is made the unit's own drawing (its final manifests), as uploading it on the Unit does
+	upload_for_task(task, kind) {
+		new frappe.ui.FileUploader({
+			doctype: "Task",
+			docname: task.name,
+			restrictions: kind === "drawing" ? { allowed_file_types: [".xlsx", ".json", ".txt"] } : {},
+			on_success: (file) => {
+				if (kind !== "drawing") {
+					frappe.show_alert({ message: __("File uploaded"), indicator: "green" });
+					return this.refresh();
+				}
+				frappe.call({
+					method: "fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.upload_task_drawing",
+					args: { task: task.name, file_url: file.file_url },
+					freeze: true,
+					freeze_message: __("Importing the drawing..."),
+					callback: (r) => {
+						const res = r.message || {};
+						frappe.show_alert({
+							message: res.manifests_error
+								? __("Drawing {0} imported, but its manifests couldn't be made: {1}", [res.job, res.manifests_error])
+								: __("Drawing {0} imported: {1} manifests made.", [res.job, res.manifests_made || 0]),
+							indicator: res.manifests_error ? "orange" : "green",
+						}, 10);
+						this.refresh();
+					},
+				});
+			},
 		});
 	}
 

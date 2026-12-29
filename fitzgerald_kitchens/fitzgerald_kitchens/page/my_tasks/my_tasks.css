@@ -643,3 +643,7 @@
 	border-color: #262626;
 	color: #fff;
 }
+
+/* what a task still needs before it's completed (its completion settings) */
+.my-tasks-needs { list-style: none; padding: 0; margin: 6px 0; font-size: var(--text-sm); color: var(--orange-600, #c2410c); }
+.my-tasks-needs li.met { color: var(--green-600, #16a34a); }

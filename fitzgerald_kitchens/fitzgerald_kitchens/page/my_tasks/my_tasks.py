@@ -185,6 +185,8 @@ def _load_tasks(task_names: list[str]) -> list[dict]:
 			"completed_on",
 			"modified",
 			"description",
+			"fk_completion",
+			"fk_required_file",
 		],
 		order_by="exp_start_date asc, exp_end_date asc, modified desc",
 	)
@@ -203,6 +205,10 @@ def _load_tasks(task_names: list[str]) -> list[dict]:
 	from fitzgerald_kitchens.fitzgerald_kitchens.page.my_tasks.task_timer import enrich_tasks_with_timer
 
 	enrich_tasks_with_timer(tasks, frappe.session.user)
+	# what each still needs before it's completed (a file, a photo, time), from its completion settings
+	from fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion import requirements_of
+
+	needs = requirements_of([t.name for t in tasks])
 
 	for task in tasks:
 		project = project_labels.get(task.project) if task.project else None
@@ -213,6 +219,7 @@ def _load_tasks(task_names: list[str]) -> list[dict]:
 		task.due_label = _due_label(task, schedule_label)
 		task.badge_type = task.type or _("Task")
 		task.image_count = _task_image_count(task.name)
+		task.requirements = needs.get(task.name) or []
 		task.scanned_label = None
 		if is_label_scan_task_type(task.type):
 			scan_state = get_task_label_scan_state(task.name)

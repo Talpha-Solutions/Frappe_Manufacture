@@ -579,6 +579,13 @@ def complete_task(task: str):
 	return payload
 
 
+@frappe.whitelist()
+def finish_task(task: str):
+	"""Stop & Finish, for a task completed only through its timer: its time booked, then completed."""
+	stop_task_timer(task)
+	return complete_task(task)
+
+
 def _submit_despatch_material_request_if_ready(task: str) -> dict | None:
 	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import (
 		get_task_label_scan_state,

@@ -180,7 +180,13 @@ doc_events = {
 		# Programming completed releases the unit to production; Cut, Edge, Drill, Assembly complete its Job Cards;
 		# an open unit task goes to everyone with one of its Roles (Saw Operator for Cut...)
 		# a task made from a Project Template takes its row's Roles
-		"before_insert": "fitzgerald_kitchens.setup.task_assignment.set_task_roles",
+		"before_insert": [
+			"fitzgerald_kitchens.setup.task_assignment.set_task_roles",
+			# and how it's completed (Complete button or time tracking only; a file, photo or time required)
+			"fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.copy_from_template",
+		],
+		# a task being completed has what its completion settings ask for
+		"validate": "fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.check_completion",
 		"after_insert": "fitzgerald_kitchens.setup.task_assignment.assign_task",
 		"on_update": [
 			"fitzgerald_kitchens.manufacturing.kitchen_production.on_task_update",
@@ -325,7 +331,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups", "fk_factory_stage", "fk_job_card", "fk_work_order", "fk_bom", "fk_roles"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups", "fk_factory_stage", "fk_job_card", "fk_work_order", "fk_bom", "fk_roles", "fk_completion", "fk_required_file", "fk_requires_photo", "fk_requires_time", "fk_completion_section", "fk_completion_cb"]]],
 	},
 	{
 		"dt": "Property Setter",
