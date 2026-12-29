@@ -52,6 +52,10 @@ def ensure_project_templates():
 		for subject, start, duration, description in tasks:
 			template.append("tasks", {"task": _template_task(subject, start, duration, description), "subject": subject})
 		template.insert(ignore_permissions=True)
+		# who each task goes to: the default roles of its type (changed on the template with Set Task Roles)
+		from fitzgerald_kitchens.setup.task_assignment import fill_template_roles
+
+		fill_template_roles(name)
 
 
 def _template_task(task_type: str, start: int, duration: int, description: str | None) -> str:

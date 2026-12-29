@@ -48,6 +48,7 @@ page_js = {"my-tasks": "public/js/task_camera.js"}
 doctype_js = {
 	"Project": "public/js/project.js",
 	"Task": ["public/js/task_camera.js", "public/js/task.js"],
+	"Project Template": "public/js/project_template.js",
 	"BOM Cost Calculator": "public/js/bom_cost_configurator.bundle.js",
 	"Production Plan": "public/js/production_plan.js",
 	"Projects Settings": "public/js/projects_settings.js",
@@ -164,6 +165,10 @@ doc_events = {
 	"Stock Entry": {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
 	},
+	"Project Template": {
+		# each task row's Roles are real roles
+		"validate": "fitzgerald_kitchens.setup.task_assignment.validate_template_roles",
+	},
 	"User": {
 		# given a task role (Saw Operator, Fitter...), a user gets its open tasks; taken away, their ToDos for it go
 		"on_update": "fitzgerald_kitchens.setup.task_assignment.on_user_update",
@@ -173,7 +178,9 @@ doc_events = {
 		# early starts / late finishes stretch the project's expected dates instead of being refused
 		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
 		# Programming completed releases the unit to production; Cut, Edge, Drill, Assembly complete its Job Cards;
-		# an open unit task goes to everyone with its type's role (Saw Operator for Cut...)
+		# an open unit task goes to everyone with one of its Roles (Saw Operator for Cut...)
+		# a task made from a Project Template takes its row's Roles
+		"before_insert": "fitzgerald_kitchens.setup.task_assignment.set_task_roles",
 		"after_insert": "fitzgerald_kitchens.setup.task_assignment.assign_task",
 		"on_update": [
 			"fitzgerald_kitchens.manufacturing.kitchen_production.on_task_update",
@@ -318,7 +325,7 @@ fixtures = [
 	},
 	{
 		"dt": "Custom Field",
-		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups", "fk_factory_stage", "fk_job_card", "fk_work_order", "fk_bom"]]],
+		"filters": [["fieldname", "in", ["custom_file_upload", "custom_uploader_target", "custom_label_scans", "custom_label_scans_target", "custom_section_break_xsobf", "fk_colour", "fk_size", "custom_column_break_0tuuq", "fk_edging_colour", "fk_edging_thickness", "fk_pre_production_plan", "fk_pre_production_manifest", "fk_tender_manifest_price", "fk_unit_name", "fk_block", "fk_core", "fk_floor", "fk_unit", "fk_spec_sheet", "fk_warehouse_role", "fk_spec_groups", "fk_factory_stage", "fk_job_card", "fk_work_order", "fk_bom", "fk_roles"]]],
 	},
 	{
 		"dt": "Property Setter",
