@@ -4,7 +4,7 @@
 // can also be typed there, one per line), and Task Settings sets them for every task in one place: a row
 // can't hold a multi-select of its own (Frappe has no tables inside a table's rows).
 
-const COMPLETION_OPTIONS = ["Complete button", "Time tracking only"];
+const COMPLETION_OPTIONS = ["Complete button", "Time tracking only", "Cabinet scans"];
 const FILE_OPTIONS = ["", "Any file", "Cabinet Vision drawing"];
 
 frappe.ui.form.on("Project Template", {

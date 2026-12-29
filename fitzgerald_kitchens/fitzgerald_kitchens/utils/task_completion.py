@@ -3,8 +3,9 @@
 
 """How a task is completed, set on each Project Template task row and copied onto the tasks made from it:
 
-- Completion: "Complete button" (Complete is shown) or "Time tracking only" (no Complete: it's finished from
-  its timer with Stop & Finish, so its time is always booked).
+- Completion: "Complete button" (Complete is shown), "Time tracking only" (no Complete: it's finished from
+  its timer with Stop & Finish, so its time is always booked) or "Cabinet scans" (Assembly: the cabinet makers
+  scan each cabinet in Cabinet Assembly, and it completes itself when every cabinet of the unit is done).
 - File Required: "Any file" attached to the task, or the unit's "Cabinet Vision drawing" (uploaded from the
   task with Upload Drawing: it becomes the unit's own drawing, which makes its final manifests).
 - Photo Required: at least one photo (Open Camera) on the task.
@@ -15,7 +16,7 @@ They're checked whenever a task is completed (My Tasks, the form, the list): one
 import frappe
 from frappe import _
 
-COMPLETE_BUTTON, TIME_TRACKING = "Complete button", "Time tracking only"
+COMPLETE_BUTTON, TIME_TRACKING, CABINET_SCANS = "Complete button", "Time tracking only", "Cabinet scans"
 ANY_FILE, CV_DRAWING = "Any file", "Cabinet Vision drawing"
 FIELDS = ("fk_completion", "fk_required_file", "fk_requires_photo", "fk_requires_time")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif")
@@ -23,7 +24,9 @@ IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif")
 # from their timer only (no Complete button), so their time always reaches the Job Card
 DEFAULTS_BY_TYPE = {
 	"Drawing": {"fk_required_file": CV_DRAWING},
-	**{stage: {"fk_completion": TIME_TRACKING} for stage in ("Cut", "Edge", "Drill", "Assembly")},
+	**{stage: {"fk_completion": TIME_TRACKING} for stage in ("Cut", "Edge", "Drill")},
+	# the cabinet makers scan each cabinet (Cabinet Assembly); the last one done completes it
+	"Assembly": {"fk_completion": CABINET_SCANS},
 }
 
 
@@ -78,9 +81,29 @@ def has_photo(task_name: str) -> bool:
 
 
 def has_time(task_name: str) -> bool:
-	return bool(frappe.db.sql(
+	"""Time booked on it: a timesheet line, or another time source's (a cabinet's scans in Cabinet Assembly)."""
+	if frappe.db.sql(
 		"""select 1 from `tabTimesheet Detail` d join `tabTimesheet` t on t.name = d.parent
-		where d.task = %s and t.docstatus < 2 and d.hours > 0 limit 1""", task_name))
+		where d.task = %s and t.docstatus < 2 and d.hours > 0 limit 1""", task_name):
+		return True
+	from fitzgerald_kitchens.manufacturing.kitchen_production import TIME_SOURCES
+
+	for path in TIME_SOURCES:
+		try:
+			if frappe.get_attr(path)(task_name):
+				return True
+		except (ImportError, AttributeError):
+			continue
+	return False
+
+
+def cabinets_done(task) -> tuple[int, int]:
+	"""(done, total): the unit's cabinets scanned done in Cabinet Assembly for its Assembly task."""
+	from fitzgerald_kitchens.manufacturing.cabinet_assembly import _cabinet_lines, _manifest
+
+	codes = {l.label_code for l in _cabinet_lines(_manifest(task.get("project")))} if task.get("project") else set()
+	done = set(frappe.get_all("Cabinet Assembly Log", filters={"task": task.name, "status": "Done"}, pluck="label_code"))
+	return len(codes & done), len(codes)
 
 
 def requirements(task) -> list[dict]:
@@ -93,6 +116,10 @@ def requirements(task) -> list[dict]:
 		out.append({"key": "file", "label": _("A file uploaded"), "met": has_file(task.name)})
 	if task.get("fk_requires_photo"):
 		out.append({"key": "photo", "label": _("A photo taken"), "met": has_photo(task.name)})
+	if task.get("fk_completion") == CABINET_SCANS:
+		done, total = cabinets_done(task)
+		out.append({"key": "cabinets", "label": _("Every cabinet scanned done in Cabinet Assembly ({0} of {1})").format(done, total),
+		            "met": bool(total) and done >= total, "done": done, "total": total})
 	if task.get("fk_requires_time") or task.get("fk_completion") == TIME_TRACKING:
 		out.append({"key": "time", "label": _("Time booked on it"), "met": has_time(task.name)})
 	return out
