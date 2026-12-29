@@ -94,6 +94,53 @@ def auto_manifests(job: str) -> dict:
 	return {"manifests_made": len(made.get("manifests") or []), "flagged": made.get("flagged") or 0}
 
 
+REMAKE_MANIFESTS = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job.remake_plan_manifests"
+
+
+def queue_manifest_refresh(plan: str | None):
+	"""Remake the plan's manifests from its drawings in the background (a spec sheet changed, so the Items
+	they take from it may have): one job per plan at a time, however many saves."""
+	if not plan or not frappe.db.exists("Cabinet Vision Job", {"pre_production_plan": plan, "import_status": "Imported"}):
+		return
+	queued = frappe.flags.fk_manifest_refresh_queued = frappe.flags.fk_manifest_refresh_queued or set()
+	if plan in queued:
+		return
+	queued.add(plan)
+	frappe.enqueue(REMAKE_MANIFESTS, queue="long", timeout=3600, job_id=f"fk_remake_manifests::{plan}", deduplicate=True,
+	               enqueue_after_commit=True, plan=plan, now=frappe.flags.in_test)
+
+
+def current_drawings(plan: str) -> list[str]:
+	"""The plan's drawings its manifests come from: each type's latest, and each unit's own latest."""
+	jobs = frappe.get_all("Cabinet Vision Job", filters={"pre_production_plan": plan, "import_status": "Imported"},
+	                      fields=["name", "unit_type", "unit"], order_by="creation desc")
+	latest = {}
+	for j in jobs:
+		latest.setdefault((j.unit_type, j.unit), j.name)
+	# the types' first: a unit's own drawing takes the Items set on its type's
+	return [name for (unit_type, unit), name in sorted(latest.items(), key=lambda kv: bool(kv[0][1]))]
+
+
+def remake_plan_manifests(plan: str):
+	"""Background job: Create Manifests again on each of the plan's current drawings, so the manifests follow
+	the spec sheets. One that fails is logged and the rest still go."""
+	done, failed = 0, []
+	for job in current_drawings(plan):
+		result = auto_manifests(job)
+		if result.get("manifests_error"):
+			failed.append(job)
+		else:
+			done += 1
+		frappe.db.commit()
+	if not (done or failed):
+		return
+	message = _("Manifests updated from {0} drawings after the spec sheet changed.").format(done)
+	if failed:
+		message += " " + _("Couldn't update from {0}: see the Error Log.").format(", ".join(failed))
+	frappe.publish_realtime("msgprint", {"message": message, "indicator": "orange" if failed else "green", "alert": True},
+	                        user=frappe.session.user)
+
+
 @frappe.whitelist()
 def download_export_script():
 	"""The PowerShell script that exports a restored Cabinet Vision report database to JSON."""

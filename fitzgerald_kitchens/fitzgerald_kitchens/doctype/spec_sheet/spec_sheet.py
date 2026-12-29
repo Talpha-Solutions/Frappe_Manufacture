@@ -78,6 +78,12 @@ class SpecSheet(Document):
 		refresh_unit_types(self.pre_production_plan)
 		if self.has_value_changed("pre_production_plan") and self.get_doc_before_save():
 			refresh_unit_types(self.get_doc_before_save().pre_production_plan)
+		# the manifests take their Items and quantities from the sheet: made again from the drawings, in the background
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_job import queue_manifest_refresh
+
+		queue_manifest_refresh(self.pre_production_plan)
+		if self.has_value_changed("pre_production_plan") and self.get_doc_before_save():
+			queue_manifest_refresh(self.get_doc_before_save().pre_production_plan)
 
 	def on_trash(self):
 		for doctype in ("Unit Type", "Cabinet Vision Job", "Fitted Unit Type"):
