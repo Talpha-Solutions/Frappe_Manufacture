@@ -23,7 +23,7 @@ const MOP_STATUS_HELP = {
 	"Choose Item": __("A placeholder: choose the real item (finish / spec) by this date so it can be ordered in time"),
 	Unmapped: __("A manifest material line with no Item: it can't be planned or ordered until it's mapped to one on the manifests shown"),
 	"No BOM": __("Manufactured item without an active BOM, so its materials can't be worked out"),
-	"No Date": __("Some units have no delivery date: set them on the plan's Units, or use Delivery Date (if not set)"),
+	"No Date": __("Some units have no delivery date or rough-cut date: set the date on the unit, or generate the plan's rough-cut schedule"),
 	"Not Stocked": __("Not a stock item"),
 };
 
@@ -59,31 +59,6 @@ frappe.query_reports["Material Order Plan"] = {
 			description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
 		},
 		{ fieldname: "as_on", label: __("As On"), fieldtype: "Date", default: frappe.datetime.get_today() },
-		{
-			fieldname: "default_delivery_date",
-			label: __("Delivery Date (if not set)"),
-			fieldtype: "Date",
-			description: __("For units with no delivery date, e.g. a plan with no Units table yet"),
-		},
-		{
-			fieldname: "window_weeks",
-			label: __("Order Soon Window (weeks)"),
-			fieldtype: "Int",
-			default: 4,
-		},
-		{
-			fieldname: "manufacturing_days",
-			label: __("Manufactured: Days Before Delivery"),
-			fieldtype: "Int",
-			default: 14,
-			description: __("Materials for factory-made items are needed this many days before the unit's delivery"),
-		},
-		{
-			fieldname: "bought_in_days",
-			label: __("Bought-in: Days Before Delivery"),
-			fieldtype: "Int",
-			default: 14,
-		},
 		{
 			fieldname: "status",
 			label: __("Status"),

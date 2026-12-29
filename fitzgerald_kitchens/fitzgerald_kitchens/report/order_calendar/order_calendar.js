@@ -42,19 +42,6 @@ frappe.query_reports["Order Calendar"] = {
 			default: "Qty",
 		},
 		{
-			fieldname: "default_delivery_date",
-			label: __("Delivery Date (if not set)"),
-			fieldtype: "Date",
-			description: __("For units with no delivery date, e.g. a plan with no Units table yet"),
-		},
-		{
-			fieldname: "manufacturing_days",
-			label: __("Manufactured: Days Before Delivery"),
-			fieldtype: "Int",
-			default: 14,
-		},
-		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
-		{
 			fieldname: "plan_from", label: __("Plan From"), fieldtype: "Select", options: ["Type manifests", "Actual where surveyed"].join("\n"),
 			default: "Type manifests", description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
 		},

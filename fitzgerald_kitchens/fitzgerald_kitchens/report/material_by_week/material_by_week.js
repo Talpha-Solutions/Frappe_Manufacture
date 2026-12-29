@@ -56,18 +56,9 @@ frappe.query_reports["Material by Week"] = {
 			description: __("Stock counted from this warehouse (and those under it); all of the company's if blank"),
 		},
 		{ fieldname: "as_on", label: __("As On"), fieldtype: "Date", default: frappe.datetime.get_today() },
-		{ fieldname: "window_weeks", label: __("Order Soon Window (weeks)"), fieldtype: "Int", default: 4 },
-		{ fieldname: "manufacturing_days", label: __("Manufactured: Days Before Delivery"), fieldtype: "Int", default: 14 },
-		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
 		{
 			fieldname: "plan_from", label: __("Plan From"), fieldtype: "Select", options: ["Type manifests", "Actual where surveyed"].join("\n"),
 			default: "Type manifests", description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
-		},
-		{
-			fieldname: "default_delivery_date",
-			label: __("Delivery Date (if not set)"),
-			fieldtype: "Date",
-			description: __("For units with no delivery date"),
 		},
 	],
 
