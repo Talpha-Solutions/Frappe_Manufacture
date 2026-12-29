@@ -1,0 +1,30 @@
+{
+ "content": null,
+ "creation": "2026-12-29 16:23:07.937918",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "calendar",
+ "idx": 0,
+ "modified": "2026-12-29 16:23:07.937918",
+ "modified_by": "Administrator",
+ "module": "Fitzgerald Manufacturing",
+ "name": "production-planner",
+ "owner": "Administrator",
+ "page_name": "production-planner",
+ "roles": [
+  {
+   "role": "Manufacturing User"
+  },
+  {
+   "role": "Manufacturing Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Production Planner"
+}
