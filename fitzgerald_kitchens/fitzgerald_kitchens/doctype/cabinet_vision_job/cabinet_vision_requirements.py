@@ -205,13 +205,21 @@ class Requirements:
 				break
 		thickness = (THICKNESS.findall(m.material_name) or [None])[-1]
 		label = _("Edging{0}").format(f" {thickness}mm" if thickness else "")
+		# no board to follow (e.g. doors bought in): the edging's own decor and thickness find its Item
+		by_name = None if board_row and board_row["item"] else _edging_item_for(m.material_name, thickness)
 		if not board_row:
-			self.add_row(m, None, label, _("Edging"), _("No board in {0} matches this edging.").format(m.room or "-"))
+			if by_name:
+				self.add_row(m, by_name, label, _("Edging (by its name)"))
+			else:
+				self.add_row(m, None, label, _("Edging"), _("No board in {0} matches this edging, and no edging Item is named like it.").format(m.room or "-"))
 			return
 		label = f"{label} - {board_row['label']}"
 		if not board_row["item"]:
-			self.add_row(m, None, label, _("Edging (follows {0})").format(board_row["label"]),
-			             _("Its board ({0}) has no Item yet.").format(board_row["cv_material"]))
+			if by_name:
+				self.add_row(m, by_name, label, _("Edging (by its name)"))
+			else:
+				self.add_row(m, None, label, _("Edging (follows {0})").format(board_row["label"]),
+				             _("Its board ({0}) has no Item yet.").format(board_row["cv_material"]))
 			return
 		item = _edging_item(board_row["item"], thickness)
 		note = "" if item else _("No edging Item found for {0}{1}; set the Item on the job's material line.").format(
@@ -418,8 +426,16 @@ def _edging_item(board_item: str, thickness: str | None) -> str | None:
 	"""The edging Item for a board Item: one in an edging group (or named as edging) with the board's
 	decor code (else its name's words), the right thickness first."""
 	board_name = frappe.db.get_value("Item", board_item, "item_name") or board_item
-	codes = _codes(f"{board_item} {board_name}")
-	words = _words(board_name)
+	return _edging_item_for(f"{board_item} {board_name}", thickness, words_of=board_name)
+
+
+def _edging_item_for(text: str, thickness: str | None, words_of: str | None = None) -> str | None:
+	"""The edging Item named like `text` (a board, or the edging's own Cabinet Vision name): its decor code,
+	else all its distinctive words (PVC - Cambrian Oak 2mm: Cambrian, Oak), the nearest thickness first."""
+	codes = _codes(text)
+	words = _words(words_of if words_of is not None else text)
+	if not codes and not words:
+		return None
 	candidates = frappe.db.sql(
 		"""select name, item_name from tabItem where disabled = 0 and has_variants = 0
 		and (item_group like %s or item_name like %s or item_name like %s or name like %s)""",
@@ -639,16 +655,34 @@ def _item_groups(data) -> dict:
 	                           fields=["name", "item_group"], as_list=True))
 
 
+# where a Cabinet Vision material type's Item is found (an Item Group whose name has this in it), for a
+# manifest row without an Item yet: its picker then offers only that kind
+MATERIAL_TYPE_GROUPS = {"Edge Banding": "Edg", "Sheet": "Board", "Door & Solid Stock": "Board", "Hinge": "Hardware",
+                        "Hinge Plate": "Hardware"}
+
+
+def _group_hint(row, cache: dict) -> str | None:
+	"""The Item Group a row's Item will come from: the spec line's, else its material type's."""
+	if row.get("picks_from_type") == "Item Group" and row.get("picks_from"):
+		return row["picks_from"]
+	part = MATERIAL_TYPE_GROUPS.get(row.get("material_type"))
+	if not part:
+		return None
+	if part not in cache:
+		cache[part] = frappe.db.get_value("Item Group", {"name": ["like", f"%{part}%"], "is_group": 0}, "name")
+	return cache[part]
+
+
 def _manifest_rows(group, item_groups) -> list[dict]:
 	"""A requirement group's rows as manifest rows, costed by each Item's default cost source."""
 	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest.pre_production_manifest import cost_row
 
-	rows = []
+	rows, hints = [], {}
 	for r in group["rows"]:
 		row = {
 			"section": r["section"], "tag": "MATERIAL", "label": r["label"][:140],
 			"subtitle": (r["cv_material"] if r["cv_material"] and r["cv_material"] != r["label"] else r["source"])[:140],
-			"item_group": item_groups.get(r["item"]), "item_code": r["item"], "qty": r["qty"], "qty_label": "QTY",
+			"item_group": item_groups.get(r["item"]) if r["item"] else _group_hint(r, hints), "item_code": r["item"], "qty": r["qty"], "qty_label": "QTY",
 			"remark": " ".join(filter(None, [r["note"], _("CV: {0} {1}").format(r["qty"], r["cv_unit"]) if r["cv_unit"] else ""])),
 		}
 		if r["item"]:
