@@ -96,8 +96,11 @@ def get_board(workstation_type: str | None = None, start: str | None = None, end
 		job_days = sum(sum(1 for d in days if c["start"] <= d <= (c["end"] or c["start"])) for c in jobs)
 		capacity = (s.production_capacity or 1) * len(days)
 		busiest = max((sum(1 for c in jobs if c["start"] <= d <= (c["end"] or c["start"])) for d in days), default=0)
-		machines.append({"name": s.name, "capacity": s.production_capacity or 1, "jobs": jobs, "job_days": job_days,
-		                 "available_days": capacity, "over": busiest > (s.production_capacity or 1)})
+		# its other planned jobs, outside the period (so a planned job never seems to vanish), nearest first
+		elsewhere = sorted((c for c in mine if c["workstation"] == s.name and c["start"] and not in_period(c)),
+		                   key=lambda c: (abs((getdate(c["start"]) - start).days), c["name"]))
+		machines.append({"name": s.name, "capacity": s.production_capacity or 1, "jobs": jobs, "elsewhere": elsewhere,
+		                 "job_days": job_days, "available_days": capacity, "over": busiest > (s.production_capacity or 1)})
 	_add_next_stage(mine, cards, stations, holidays)
 	return {"types": type_rows, "workstation_type": workstation_type, "start": str(start), "end": str(end), "days": days,
 	        "machines": machines, "jobs": sorted(mine, key=lambda c: (c["start"] or "9999", c["name"]))}
@@ -188,6 +191,8 @@ def move_job(job_card: str, start: str, workstation: str | None = None) -> dict:
 	old_end = (task and task.exp_end_date) or jc.expected_end_date or old_start
 	length = _working_days_between(old_start, old_end, holidays) if old_start else 1
 	day = getdate(start)
+	if day < getdate(today()):
+		frappe.throw(_("{0} is in the past: plan {1} from today on.").format(frappe.format(day, "Date"), job_card), title=_("Day has passed"))
 	while not _working(day, holidays):
 		day = add_days(day, 1)
 	end = _add_working(day, length - 1, holidays)

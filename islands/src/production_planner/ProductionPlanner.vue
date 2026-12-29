@@ -94,10 +94,11 @@ const sideJobs = computed(() => {
 	});
 });
 
-// where a dropped job goes: the day shown, or its own date if it's in the period, else the period's first working day
+// where a dropped job goes: its own date if that's in the period and not past, else the period's first working
+// day from today on (null: the period is over, nothing can be planned in it)
 function targetDay(job) {
-	const days = data.value?.days || [];
-	if (!days.length) return bounds.value.start;
+	const days = (data.value?.days || []).filter((d) => d >= today());
+	if (!days.length) return null;
 	if (job.start && job.start >= days[0] && job.start <= days[days.length - 1]) return job.start;
 	return days[0];
 }
@@ -117,6 +118,10 @@ async function plan(workstation) {
 	onDragEnd();
 	if (!job || (job.workstation || "") === (workstation || "") && (!workstation || job.start === targetDay(job))) return;
 	const start = workstation ? targetDay(job) : job.start || bounds.value.start;
+	if (!start) {
+		window.frappe.show_alert({ message: __("This period is over: move to today or later to plan."), indicator: "orange" });
+		return;
+	}
 	const res = await call(`${API}move_job`, { job_card: job.name, start, workstation: workstation || "" });
 	window.frappe.show_alert({
 		message: workstation
@@ -148,6 +153,11 @@ async function planNext({ close }) {
 	load();
 }
 const nextActions = [{ label: __("Plan it"), variant: "solid", onClick: planNext }];
+
+function goTo(job) {
+	if (period.value === "Range") period.value = "Week";
+	anchor.value = job.start;
+}
 
 const load_pct = (machine) => (machine.available_days ? Math.min(100, Math.round((100 * machine.job_days) / machine.available_days)) : 0);
 const openJob = (job) => route("Form", "Job Card", job.name);
@@ -271,6 +281,21 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 								<span class="truncate text-xs text-ink-gray-5">{{ nextLabel(job) }}</span>
 								<Button size="sm" variant="ghost" icon-right="lucide-arrow-right" :label="__('Plan {0}', [__(job.next.operation)])" @click.stop="openNext(job)" />
 							</div>
+						</div>
+						<div v-if="machine.elsewhere.length" class="border-t border-outline-gray-2 pt-2">
+							<div class="px-1 pb-1 text-xs text-ink-gray-5">{{ __("Also on this machine") }}</div>
+							<button
+								v-for="job in machine.elsewhere.slice(0, 6)"
+								:key="job.name"
+								type="button"
+								class="flex w-full items-center justify-between gap-2 rounded-4 px-2 py-1 text-left text-xs text-ink-gray-6 hover:bg-surface-gray-2"
+								:title="__('Show its week')"
+								@click="goTo(job)"
+							>
+								<span class="truncate">{{ job.unit ? `${__("Unit")} ${job.unit}` : job.project_name }} · {{ __(job.operation) }}</span>
+								<span class="shrink-0">{{ short(job.start) }}</span>
+							</button>
+							<div v-if="machine.elsewhere.length > 6" class="px-2 text-xs text-ink-gray-4">{{ __("and {0} more", [machine.elsewhere.length - 6]) }}</div>
 						</div>
 						<p v-if="!machine.jobs.length" class="py-6 text-center text-xs text-ink-gray-4">
 							{{ dragging ? __("Drop here to plan it on {0}", [machine.name]) : __("Nothing planned in this period") }}
