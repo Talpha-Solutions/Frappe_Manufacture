@@ -27,6 +27,10 @@ STANDARD_TASKS = [
 	("Fitting", 9, 1, None),
 	("Sign-off", 10, 1, None),
 ]
+# done once for a house or apartment, on its main fitted unit's project (its kitchen, or its first robe when it
+# has no kitchen): one survey, one drawing and one programme cover all its fitted units. The others only get
+# the factory and site tasks, and its Programming releases them all to production.
+HOUSE_TASK_TYPES = ("Survey", "Drawing", "Programming")
 PAINTED_DOORS_TASK = (
 	"Painted Doors", 4, 3,
 	"Doors painted (at Coolboy) while the carcasses are cut, edged and assembled; due back for Despatch.",

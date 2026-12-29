@@ -91,9 +91,26 @@ def lead_time(tasks, from_stage: str, to_stage: str, day) -> dict:
 	for t in tasks:
 		if t.type in (from_stage, to_stage) and t.status == "Completed" and t.completed_on:
 			done[t.project][t.type] = getdate(t.completed_on)
+	_from_house(done, from_stage)
 	days = [(d[to_stage] - d[from_stage]).days for d in done.values()
 	        if to_stage in d and from_stage in d and since <= d[to_stage] <= day and d[to_stage] >= d[from_stage]]
 	return {"days": round(sum(days) / len(days), 1) if days else None, "units": len(days)}
+
+
+def _from_house(done: dict, stage: str):
+	"""A fitted unit without its own `stage` (Survey, Drawing, Programming are done once per house, on its main
+	fitted unit) takes its house's: the earliest done by another fitted unit of the same Unit."""
+	missing = [p for p, d in done.items() if stage not in d]
+	if not missing:
+		return
+	house = dict(frappe.get_all("Project", filters={"name": ["in", list(done)]}, fields=["name", "fk_unit"], as_list=True))
+	first: dict[str, object] = {}
+	for p, d in done.items():
+		if stage in d and house.get(p):
+			first[house[p]] = min(first.get(house[p], d[stage]), d[stage])
+	for p in missing:
+		if house.get(p) in first:
+			done[p][stage] = first[house[p]]
 
 
 def cabinets_by_project(projects) -> dict:
@@ -196,7 +213,7 @@ def rough_cut_weeks(tasks, projects: dict, day, before: int = 4, after: int = 8)
 
 
 def production_ready(tasks, start, end) -> int:
-	"""Production readiness: fitted units whose final drawing was programmed (Programming done) in the week."""
+	"""Production readiness: houses whose final drawing was programmed (Programming done, once per house) in the week."""
 	return sum(1 for t in tasks if t.type == "Programming" and _done_in(t, start, end))
 
 

@@ -36,6 +36,7 @@ from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel
 	THIN,
 	_box_row,
 )
+from fitzgerald_kitchens.setup.project_templates import HOUSE_TASK_TYPES
 from fitzgerald_kitchens.setup.manifest_line_labels import resolve_label_category, resolve_manifest_linked_bom
 from fitzgerald_kitchens.setup.project_unit_fields import KITCHEN_PROJECT_TYPE, SITE_PROJECT_TYPE
 from fitzgerald_kitchens.workbook_import.naming import (
@@ -935,8 +936,9 @@ def _build_dated_unit_projects(tender: str) -> int:
 				for row in apt["rows"]:
 					for unit in row["units"]:
 						parent = None if row["project_type"] == main_type else main
+						# the first is the house's main fitted unit: it alone has the Survey, Drawing and Programming
 						project = _upsert_unit(doc, site, site_name, customer, code, apt, row, unit, parent, production, stats,
-						                       spec_sheets.get(apt.get("unit")))
+						                       spec_sheets.get(apt.get("unit")), is_main=not main)
 						if row["project_type"] == main_type and not main:
 							main = project
 						if unit["child"]:
@@ -1052,7 +1054,8 @@ def _expected_start_date(template: str | None, delivery_date: str | None) -> str
 	return None
 
 
-def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, parent_unit, production, stats, spec_sheet=None) -> str:
+def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, parent_unit, production, stats, spec_sheet=None,
+                 is_main=True) -> str:
 	"""One unit's project: Unit 101 | Robe | Site, or Robe 1 / Robe 2 when the apartment has two. It's on its
 	final manifest (from the unit's own Cabinet Vision drawing) once it has one, else on its type's."""
 	project_type = row["project_type"]
@@ -1095,6 +1098,8 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 			values["fk_effective_manifest"] = effective
 		frappe.db.set_value("Project", existing, values)
 		_apply_template_if_no_tasks(existing, template)
+		if not is_main:
+			_drop_house_tasks(existing)
 		schedule_unit_tasks(existing, delivery_date)
 		build_from_final_manifest(existing, unit.get("final"))
 		stats["updated"] += 1
@@ -1102,6 +1107,8 @@ def _upsert_unit(doc, site, site_name, customer, configuration, apt, row, unit, 
 	project = frappe.get_doc({"doctype": "Project", "status": "Open", "fk_effective_manifest": effective, **values,
 	                         **({"project_template": template} if template else {})})
 	project.insert()
+	if not is_main:
+		_drop_house_tasks(project.name)
 	schedule_unit_tasks(project.name, delivery_date)
 	build_from_final_manifest(project.name, unit.get("final"))
 	stats["created"] += 1
@@ -1128,6 +1135,14 @@ def _apply_template_if_no_tasks(project: str, template: str | None):
 	# project_template is set-only-once on the form; set it, then save to copy the tasks
 	frappe.db.set_value("Project", project, "project_template", template, update_modified=False)
 	frappe.get_doc("Project", project).save()
+
+
+def _drop_house_tasks(project: str):
+	"""A fitted unit that isn't its house's main one has no Survey, Drawing or Programming of its own: they're
+	done once for the house, on the main one's project. Only tasks nobody has started or booked time to go."""
+	for task in frappe.get_all("Task", filters={"project": project, "type": ["in", HOUSE_TASK_TYPES], "status": "Open"}, pluck="name"):
+		if not frappe.db.exists("Timesheet Detail", {"task": task}):
+			frappe.delete_doc("Task", task, ignore_permissions=True)
 
 
 def _holidays(company: str | None) -> set:
@@ -1195,19 +1210,22 @@ def schedule_unit_tasks(project: str, delivery_date=None) -> int:
 			anchor = add_days(anchor, 1)
 	else:
 		return 0
-	moved, ends = 0, []
+	moved, starts, ends = 0, [], []
 	for t in tasks:
 		start = _add_working_days(anchor, cint(t.start), holidays)
 		end = _add_working_days(start, max(cint(t.duration), 1) - 1, holidays)
 		if t.status != "Open":
+			starts.append(getdate(t.exp_start_date) if t.exp_start_date else start)
 			ends.append(getdate(t.exp_end_date) if t.exp_end_date else end)
 			continue
+		starts.append(start)
 		ends.append(end)
 		if (t.exp_start_date and getdate(t.exp_start_date)) == start and (t.exp_end_date and getdate(t.exp_end_date)) == end:
 			continue
 		frappe.db.set_value("Task", t.name, {"exp_start_date": start, "exp_end_date": end}, update_modified=False)
 		moved += 1
-	frappe.db.set_value("Project", project, {"expected_start_date": anchor, "expected_end_date": max(ends)}, update_modified=False)
+	# from its first task: a fitted unit without the house's tasks starts at Cut
+	frappe.db.set_value("Project", project, {"expected_start_date": min(starts), "expected_end_date": max(ends)}, update_modified=False)
 	return moved
 
 

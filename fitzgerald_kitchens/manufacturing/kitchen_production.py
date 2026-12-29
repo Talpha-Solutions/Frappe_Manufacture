@@ -88,8 +88,46 @@ def on_task_update(doc, method=None):
 		return
 	if doc.type == "Programming":
 		release_to_production(doc.project)
+		release_house(doc.project)
 	elif doc.type in STAGES and doc.get("fk_job_card"):
 		complete_stage(doc)
+
+
+def release_house(project: str) -> list[str]:
+	"""The house's other fitted units released with its main one: Survey, Drawing and Programming are done once
+	for a house, on its main fitted unit, and its Programming covers them all. A unit that can't be released
+	yet (no final manifest, nothing made in the factory) is said so and skipped; it never stops the
+	Programming being completed. Returns the Work Orders made."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import final_manifest_pending
+
+	house = frappe.db.get_value("Project", project, "fk_unit")
+	if not house:
+		return []
+	made = []
+	for other in frappe.get_all("Project", filters={"fk_unit": house, "name": ["!=", project], "status": ["!=", "Cancelled"]},
+	                            pluck="name", order_by="creation"):
+		# one with its own Programming (made before the house tasks moved to the main unit) waits for that
+		if frappe.db.exists("Task", {"project": other, "type": "Programming"}):
+			continue
+		p = _project(other)
+		if not FITTED_ITEMS.get(p.project_type) or not p.fk_pre_production_manifest or _released(p):
+			continue
+		if final_manifest_pending(other):
+			frappe.msgprint(_("{0} isn't released yet: it's still waiting for its final manifest.").format(frappe.bold(p.project_name)),
+			                indicator="orange", alert=True)
+			continue
+		if not _bom_lines(p.fk_pre_production_manifest):
+			frappe.msgprint(_("{0} has nothing made in the factory, so there's nothing to release.").format(frappe.bold(p.project_name)),
+			                indicator="blue", alert=True)
+			continue
+		frappe.db.savepoint("fk_release_house")
+		try:
+			made.append(release_to_production(other))
+		except Exception:
+			frappe.db.rollback(save_point="fk_release_house")
+			_flag(_("{0} couldn't be released to production; release it from its project.").format(frappe.bold(p.project_name)),
+			      f"Release {other} with its house")
+	return made
 
 
 def _project(project: str):
