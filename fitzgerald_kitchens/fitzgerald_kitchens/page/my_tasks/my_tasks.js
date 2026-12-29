@@ -287,20 +287,8 @@ class MyTasksPage {
 		}
 		const progress = Math.round(flt(task.progress));
 		const timer_active = !!task.timer_running || !!task.timer_paused;
-		// its completion settings: what it still needs, an upload for a required file, and Complete only when
-		// it isn't finished from its timer
+		// Complete only when it isn't finished from its timer (its checklist and uploads are on the card itself)
 		const timer_only = task.fk_completion === "Time tracking only";
-		const needs = task.requirements || [];
-		const needs_html = needs.length
-			? `<ul class="my-tasks-needs">${needs.map((r) => `<li class="${r.met ? "met" : ""}">${r.met ? "✓" : "○"} ${frappe.utils.escape_html(r.label)}</li>`).join("")}</ul>`
-			: "";
-		const drawing = task.fk_required_file === "Cabinet Vision drawing";
-		const drawing_done = needs.some((r) => r.key === "drawing" && r.met);
-		const upload_html = drawing
-			? `<button type="button" class="btn btn-default btn-sm btn-task-upload" data-kind="drawing"><i class="fa fa-upload"></i> ${drawing_done ? __("Replace Drawing") : __("Upload Drawing")}</button>`
-			: task.fk_required_file === "Any file"
-				? `<button type="button" class="btn btn-default btn-sm btn-task-upload" data-kind="file"><i class="fa fa-upload"></i> ${__("Upload File")}</button>`
-				: "";
 		const complete_html = timer_only
 			? `<span class="text-muted small">${__("Finished from its timer: Stop & Finish")}</span>`
 			: null;
@@ -316,15 +304,42 @@ class MyTasksPage {
 				<span class="my-tasks-progress-suffix">%</span>
 				<button type="button" class="btn btn-default btn-sm btn-task-progress-update">${__("Update")}</button>
 			</div>
-			${needs_html}
 			<div class="my-tasks-control-row my-tasks-action-row">
 				<button type="button" class="btn btn-default btn-sm btn-task-camera">
 					<i class="fa fa-video-camera"></i> ${__("Open Camera")}
 				</button>
-				${upload_html}
 				${complete_html ?? `<button type="button" class="btn btn-success btn-sm btn-task-complete" ${complete_disabled} title="${complete_title}">${__("Complete")}</button>`}
 			</div>
 		</div>`;
+	}
+
+	// the task's files, on the card itself: what it still needs before it's completed (its completion settings),
+	// Upload Drawing for the unit's Cabinet Vision drawing (it becomes the unit's own drawing), else Upload File
+	render_files_strip(task) {
+		if (["Completed", "Cancelled", "Template"].includes(task.status)) return "";
+		const needs = task.requirements || [];
+		const needs_html = needs.length
+			? `<ul class="my-tasks-needs">${needs.map((r) => `<li class="${r.met ? "met" : ""}">${r.met ? "✓" : "○"} ${frappe.utils.escape_html(r.label)}</li>`).join("")}</ul>`
+			: "";
+		const drawing = task.fk_required_file === "Cabinet Vision drawing";
+		const drawing_done = needs.some((r) => r.key === "drawing" && r.met);
+		const button = drawing
+			? `<button type="button" class="btn ${drawing_done ? "btn-default" : "btn-primary"} btn-sm btn-task-upload" data-kind="drawing"><i class="fa fa-upload"></i> ${drawing_done ? __("Replace Drawing") : __("Upload Drawing")}</button>`
+			: `<button type="button" class="btn btn-default btn-sm btn-task-upload" data-kind="file"><i class="fa fa-upload"></i> ${__("Upload File")}</button>`;
+		return `<div class="my-tasks-files">${needs_html}<div class="my-tasks-files-actions">${button}</div></div>`;
+	}
+
+	// the task's files, from its paperclip badge: opened in a new tab
+	show_task_files(task) {
+		frappe.xcall("fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion.get_task_files", { task: task.name }).then((files) => {
+			const esc = frappe.utils.escape_html;
+			frappe.msgprint({
+				title: __("Files: {0}", [task.subject]),
+				message: files.length
+					? `<ul class="list-unstyled">${files.map((f) => `<li style="padding: 4px 0;"><a href="${esc(f.file_url)}" target="_blank" rel="noopener"><i class="fa fa-paperclip"></i> ${esc(f.file_name || f.file_url)}</a> <span class="text-muted small">${frappe.datetime.comment_when(f.creation)}</span></li>`).join("")}</ul>`
+					: __("No files on this task yet."),
+			});
+		});
 	}
 
 	render_card_details_panel(task, body_html) {
@@ -597,7 +612,7 @@ class MyTasksPage {
 			const progress_class = progress > 0 || task.timer_running ? "" : "muted";
 			const file_count = flt(task.image_count) || 0;
 			const file_badge_html = file_count
-				? `<span class="my-tasks-file-badge" title="${frappe.utils.escape_html(__("Uploaded files"))}">
+				? `<span class="my-tasks-file-badge" role="button" style="cursor: pointer;" title="${frappe.utils.escape_html(__("Show the files"))}">
 						<i class="fa fa-paperclip" aria-hidden="true"></i>
 						${frappe.utils.escape_html(__("{0} files", [file_count]))}
 					</span>`
@@ -628,6 +643,7 @@ class MyTasksPage {
 						${file_badge_html}
 						<span class="my-tasks-progress-badge ${progress_class}">${frappe.utils.escape_html(progress_label)}</span>
 					</div>
+					${this.render_files_strip(task)}
 					${this.render_timer_block(task)}
 				</div>
 			`);
@@ -663,6 +679,7 @@ class MyTasksPage {
 				frappe.confirm(__("Stop the timer, book its time and complete this task?"), () => me.call_task_update("finish_task", task));
 			});
 			$card.find(".btn-task-upload").on("click", (e) => me.upload_for_task(task, $(e.currentTarget).attr("data-kind")));
+			$card.find(".my-tasks-file-badge").on("click", () => me.show_task_files(task));
 			$card.find(".btn-task-complete").on("click", function () {
 				if ($(this).prop("disabled")) {
 					frappe.show_alert({

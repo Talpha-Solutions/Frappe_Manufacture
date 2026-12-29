@@ -139,6 +139,14 @@ def get_task_requirements(task: str) -> list[dict]:
 	return requirements(doc)
 
 
+@frappe.whitelist()
+def get_task_files(task: str) -> list[dict]:
+	"""For My Tasks: the files on a task the user can see (everyone's uploads to it, not only their own)."""
+	frappe.get_doc("Task", task).check_permission("read")
+	return frappe.get_all("File", filters={"attached_to_doctype": "Task", "attached_to_name": task, "is_folder": 0},
+	                      fields=["file_name", "file_url", "creation"], order_by="creation desc", limit=50)
+
+
 def requirements_of(task_names: list[str]) -> dict:
 	"""For My Tasks: {task: [{key, label, met}]} of the tasks with any."""
 	tasks = frappe.get_all("Task", filters={"name": ["in", task_names or [""]]}, fields=["name", "project", *FIELDS])
