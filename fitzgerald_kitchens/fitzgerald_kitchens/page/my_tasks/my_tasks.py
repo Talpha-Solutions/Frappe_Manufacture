@@ -343,14 +343,24 @@ def _bucket_tasks(tasks: list[dict]) -> dict:
 
 
 def _sort_bucket_tasks(buckets: dict) -> None:
+	# what's being worked on comes first: a running timer, then a paused one, then a task in progress (a timer
+	# touches the task, so sorting on modified alone sank the running one to the bottom of its day)
+	def _active(task):
+		if task.get("timer_running"):
+			return 0
+		if task.get("timer_paused"):
+			return 1
+		return 2 if task.status == "Working" else 3
+
+	day = lambda value, empty: str(getdate(value)) if value else empty
+
 	def _start_sort_key(task):
-		start = task.exp_start_date or "9999-12-31"
-		return (start, task.exp_end_date or "9999-12-31", task.modified or "")
+		return (_active(task), day(task.exp_start_date, "9999-12-31"), day(task.exp_end_date, "9999-12-31"), task.name)
 
 	buckets["today"].sort(key=_start_sort_key)
 	buckets["upcoming"].sort(key=_start_sort_key)
 	buckets["overdue"].sort(
-		key=lambda task: (task.exp_end_date or "9999-12-31", task.exp_start_date or "", task.modified or "")
+		key=lambda task: (_active(task), day(task.exp_end_date, "9999-12-31"), day(task.exp_start_date, ""), task.name)
 	)
 
 
