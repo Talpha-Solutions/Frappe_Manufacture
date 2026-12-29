@@ -12,6 +12,7 @@ await buildIslands({
 		"fitzgerald_kitchens.manufacturing_dashboard": "src/manufacturing_dashboard/index.js",
 		"fitzgerald_kitchens.inventory_dashboard": "src/inventory_dashboard/index.js",
 		"fitzgerald_kitchens.overview_dashboard": "src/overview_dashboard/index.js",
+		"fitzgerald_kitchens.production_planner": "src/production_planner/index.js",
 	},
 	production: process.argv.includes("--production"),
 	watch: process.argv.includes("--watch"),

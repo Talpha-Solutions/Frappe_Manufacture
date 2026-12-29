@@ -1,14 +1,15 @@
 # Copyright (c) 2026, talpha solutions and contributors
 # For license information, please see license.txt
 
-"""Production Planner: the open Job Cards on the factory's machines, by working day. Each workstation type
-(Saw, Edge Bander, Drill, Assembly Bench...) is a band, each of its workstations a swim lane, with an
-Unassigned lane for Job Cards with no machine yet. Dragging a Job Card to a lane and a day plans it there:
-its workstation, and its dates (the Job Card's expected start and end, and its stage task's, with the task's
-people's ToDos) keep its length in working days.
+"""Production Planner (the production_planner island): a workstation type's open Job Cards planned onto its
+machines for a period (a day, a week or a range). The side panel lists the type's Job Cards (unit, fitted unit,
+pre-production plan, stage and delivery dates); each machine is a column of the jobs planned on it in the period,
+with its load against its capacity. Planning a Job Card on a machine sets its workstation and its dates (the Job
+Card's expected start and end, and its stage task's, with the task's people's ToDos), keeping its length in
+working days.
 
 A Job Card's days are its stage task's (the unit's schedule: a new delivery date moves them), else its own
-expected dates; its machine is the Job Card's. A day with more jobs on a machine than its production capacity
+expected dates; its machine is the Job Card's. A machine with more jobs on a day than its production capacity
 is over capacity, and a job planned to start before its unit's previous stage ends is out of order."""
 
 from datetime import datetime
@@ -59,49 +60,79 @@ def _working_days_between(start, end, holidays) -> int:
 
 
 @frappe.whitelist()
-def get_planner(start: str | None = None, weeks: int = 2) -> dict:
+def get_board(workstation_type: str | None = None, start: str | None = None, end: str | None = None) -> dict:
+	"""The planning board for a workstation type and a period: the types (with how many of their Job Cards
+	have no machine yet), its machines with the jobs planned on them in the period and their load, and all its
+	open Job Cards for the side panel (unit, fitted unit, pre-production plan, stage and delivery dates)."""
 	_check_access()
 	holidays = _holidays()
 	start = getdate(start or today())
-	start = add_days(start, -start.weekday())  # its week's Monday
-	weeks = min(max(int(weeks or 2), 1), 8)
+	end = max(getdate(end or start), start)
 	days = []
-	for i in range(weeks * 7):
-		day = add_days(start, i)
-		if day.weekday() < 5:
-			days.append({"date": str(day), "holiday": not _working(day, holidays)})
+	day = start
+	while day <= end and len(days) < 62:
+		if _working(day, holidays):
+			days.append(str(day))
+		day = add_days(day, 1)
 
+	cards = _open_job_cards()
 	types = [wt for _op, wt in OPERATIONS]
 	types += [t for t in frappe.get_all("Workstation Type", pluck="name", order_by="name") if t not in types]
 	stations = frappe.get_all("Workstation", filters={"disabled": 0}, fields=["name", "workstation_type", "production_capacity"],
 	                          order_by="creation asc")
-	bands = []
-	for wt in types:
-		lanes = [{"workstation": s.name, "capacity": s.production_capacity or 1} for s in stations if s.workstation_type == wt]
-		if lanes:
-			bands.append({"workstation_type": wt, "lanes": lanes})
+	type_rows = [{"workstation_type": t, "operation": next((op for op, wt in OPERATIONS if wt == t), None),
+	              "to_plan": sum(1 for c in cards if c["workstation_type"] == t and not c["workstation"]),
+	              "jobs": sum(1 for c in cards if c["workstation_type"] == t)}
+	             for t in types if any(s.workstation_type == t for s in stations)]
+	workstation_type = workstation_type or (type_rows[0]["workstation_type"] if type_rows else None)
+	mine = [c for c in cards if c["workstation_type"] == workstation_type]
+	in_period = lambda c: c["start"] and c["start"] <= str(end) and (c["end"] or c["start"]) >= str(start)
+	machines = []
+	for s in stations:
+		if s.workstation_type != workstation_type:
+			continue
+		jobs = sorted((c for c in mine if c["workstation"] == s.name and in_period(c)), key=lambda c: (c["start"], c["name"]))
+		# job-days on it in the period against what it can take (its capacity, each working day)
+		job_days = sum(sum(1 for d in days if c["start"] <= d <= (c["end"] or c["start"])) for c in jobs)
+		capacity = (s.production_capacity or 1) * len(days)
+		busiest = max((sum(1 for c in jobs if c["start"] <= d <= (c["end"] or c["start"])) for d in days), default=0)
+		machines.append({"name": s.name, "capacity": s.production_capacity or 1, "jobs": jobs, "job_days": job_days,
+		                 "available_days": capacity, "over": busiest > (s.production_capacity or 1)})
+	return {"types": type_rows, "workstation_type": workstation_type, "start": str(start), "end": str(end), "days": days,
+	        "machines": machines, "jobs": sorted(mine, key=lambda c: (c["start"] or "9999", c["name"]))}
 
+
+def _open_job_cards() -> list[dict]:
+	"""Every open Job Card: its machine, its days (its stage task's, else its own), its unit, fitted unit,
+	pre-production plan and delivery date; flagged when it starts before its unit's previous stage ends."""
 	cards = frappe.get_all("Job Card", filters={"docstatus": 0, "status": ["not in", ["Completed", "Cancelled"]]},
 	                       fields=["name", "operation", "workstation_type", "workstation", "expected_start_date", "expected_end_date",
 	                               "project", "work_order", "status"])
 	tasks = {t.fk_job_card: t for t in frappe.get_all("Task", filters={"fk_job_card": ["in", [c.name for c in cards] or [""]]},
-	                                                  fields=["name", "fk_job_card", "exp_start_date", "exp_end_date", "status"])}
+	                                                  fields=["name", "fk_job_card", "exp_start_date", "exp_end_date"])}
 	projects = {p.name: p for p in frappe.get_all("Project", filters={"name": ["in", list({c.project for c in cards if c.project}) or [""]]},
-	                                              fields=["name", "project_name", "project_type", "fk_house_number"])}
-	jobs = []
+	                                              fields=["name", "project_name", "project_type", "fk_house_number", "fk_unit"])}
+	units = {u.name: u for u in frappe.get_all("Unit", filters={"name": ["in", [p.fk_unit for p in projects.values() if p.fk_unit] or [""]]},
+	                                           fields=["name", "number", "pre_production_plan", "delivery_date"])}
+	plans = dict(frappe.get_all("Pre Production Plan", filters={"name": ["in", list({u.pre_production_plan for u in units.values()}) or [""]]},
+	                            fields=["name", "tender_name"], as_list=True))
+	out = []
 	for c in cards:
 		task = tasks.get(c.name)
-		job_start = getdate((task and task.exp_start_date) or c.expected_start_date) if ((task and task.exp_start_date) or c.expected_start_date) else None
-		job_end = getdate((task and task.exp_end_date) or c.expected_end_date or job_start) if job_start else None
+		first = (task and task.exp_start_date) or c.expected_start_date
+		last = (task and task.exp_end_date) or c.expected_end_date or first
 		p = projects.get(c.project) or frappe._dict()
-		jobs.append({
+		u = units.get(p.fk_unit) or frappe._dict()
+		out.append({
 			"name": c.name, "operation": c.operation, "workstation_type": c.workstation_type, "workstation": c.workstation,
-			"start": str(job_start) if job_start else None, "end": str(job_end) if job_end else None,
-			"project": c.project, "work_order": c.work_order, "status": c.status, "task": task.name if task else None,
-			"unit": p.fk_house_number, "project_type": p.project_type, "label": p.project_name or c.project,
+			"start": str(getdate(first)) if first else None, "end": str(getdate(last)) if last else None,
+			"project": c.project, "project_name": p.project_name, "fitted_unit": p.project_type, "unit": u.number or p.fk_house_number,
+			"unit_name": u.name, "plan": u.pre_production_plan, "plan_name": plans.get(u.pre_production_plan),
+			"delivery_date": str(u.delivery_date) if u.delivery_date else None, "work_order": c.work_order, "status": c.status,
+			"task": task.name if task else None,
 		})
-	_flag_out_of_order(jobs)
-	return {"start": str(start), "days": days, "bands": bands, "jobs": jobs}
+	_flag_out_of_order(out)
+	return out
 
 
 def _flag_out_of_order(jobs: list[dict]):
@@ -113,8 +144,8 @@ def _flag_out_of_order(jobs: list[dict]):
 	for stages in by_order.values():
 		stages.sort(key=lambda j: STAGE_ORDER.get(j["operation"], 99))
 		for prev, job in zip(stages, stages[1:]):
-			if getdate(job["start"]) < getdate(prev["end"]) and STAGE_ORDER.get(job["operation"], 99) > STAGE_ORDER.get(prev["operation"], 99):
-				job["out_of_order"] = _("starts before {0} ends ({1})").format(prev["operation"], prev["end"])
+			if getdate(job["start"]) < getdate(prev["end"] or prev["start"]) and STAGE_ORDER.get(job["operation"], 99) > STAGE_ORDER.get(prev["operation"], 99):
+				job["out_of_order"] = _("starts before {0} ends ({1})").format(_(prev["operation"]), prev["end"])
 
 
 @frappe.whitelist(methods=["POST"])

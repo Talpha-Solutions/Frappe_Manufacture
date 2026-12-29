@@ -5,7 +5,7 @@
  "doctype": "Page",
  "icon": "calendar",
  "idx": 0,
- "modified": "2026-12-29 16:23:07.937918",
+ "modified": "2026-12-29 16:33:13.973178",
  "modified_by": "Administrator",
  "module": "Fitzgerald Manufacturing",
  "name": "production-planner",
@@ -26,5 +26,7 @@
  "standard": "Yes",
  "style": null,
  "system_page": 0,
- "title": "Production Planner"
+ "title": "Production Planner",
+ "island": "fitzgerald_kitchens.production_planner",
+ "type": "Frappe UI"
 }
