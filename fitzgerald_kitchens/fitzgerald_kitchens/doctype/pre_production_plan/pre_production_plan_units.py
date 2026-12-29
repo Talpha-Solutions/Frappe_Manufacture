@@ -37,6 +37,7 @@ from fitzgerald_kitchens.fitzgerald_kitchens.utils.pre_production_manifest_excel
 	_box_row,
 )
 from fitzgerald_kitchens.setup.project_templates import HOUSE_TASK_TYPES
+from fitzgerald_kitchens.setup.task_assignment import update_todo_dates
 from fitzgerald_kitchens.setup.manifest_line_labels import resolve_label_category, resolve_manifest_linked_bom
 from fitzgerald_kitchens.setup.project_unit_fields import KITCHEN_PROJECT_TYPE, SITE_PROJECT_TYPE
 from fitzgerald_kitchens.workbook_import.naming import (
@@ -1142,6 +1143,8 @@ def _drop_house_tasks(project: str):
 	done once for the house, on the main one's project. Only tasks nobody has started or booked time to go."""
 	for task in frappe.get_all("Task", filters={"project": project, "type": ["in", HOUSE_TASK_TYPES], "status": "Open"}, pluck="name"):
 		if not frappe.db.exists("Timesheet Detail", {"task": task}):
+			# its ToDos go with it (it was assigned to its role's people when it was made)
+			frappe.db.delete("ToDo", {"reference_type": "Task", "reference_name": task})
 			frappe.delete_doc("Task", task, ignore_permissions=True)
 
 
@@ -1223,6 +1226,8 @@ def schedule_unit_tasks(project: str, delivery_date=None) -> int:
 		if (t.exp_start_date and getdate(t.exp_start_date)) == start and (t.exp_end_date and getdate(t.exp_end_date)) == end:
 			continue
 		frappe.db.set_value("Task", t.name, {"exp_start_date": start, "exp_end_date": end}, update_modified=False)
+		# its people's ToDos are due on its new end date
+		update_todo_dates(t.name, end)
 		moved += 1
 	# from its first task: a fitted unit without the house's tasks starts at Cut
 	frappe.db.set_value("Project", project, {"expected_start_date": min(starts), "expected_end_date": max(ends)}, update_modified=False)

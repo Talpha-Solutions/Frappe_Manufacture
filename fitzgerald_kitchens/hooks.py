@@ -165,15 +165,20 @@ doc_events = {
 		"before_submit": "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.despatch_material_request.validate_despatch_stock_entry_before_submit",
 	},
 	"User": {
-		# a task role (Saw Operator, Fitter...) given or taken away updates its Assignment Rule's users
+		# given a task role (Saw Operator, Fitter...), a user gets its open tasks; taken away, their ToDos for it go
 		"on_update": "fitzgerald_kitchens.setup.task_assignment.on_user_update",
 		"after_delete": "fitzgerald_kitchens.setup.task_assignment.on_user_update",
 	},
 	"Task": {
 		# early starts / late finishes stretch the project's expected dates instead of being refused
 		"before_validate": "fitzgerald_kitchens.fitzgerald_kitchens.custom.task.fit_project_dates",
-		# Programming completed releases the unit to production; Cut, Edge, Drill, Assembly complete its Job Cards
-		"on_update": "fitzgerald_kitchens.manufacturing.kitchen_production.on_task_update",
+		# Programming completed releases the unit to production; Cut, Edge, Drill, Assembly complete its Job Cards;
+		# an open unit task goes to everyone with its type's role (Saw Operator for Cut...)
+		"after_insert": "fitzgerald_kitchens.setup.task_assignment.assign_task",
+		"on_update": [
+			"fitzgerald_kitchens.manufacturing.kitchen_production.on_task_update",
+			"fitzgerald_kitchens.setup.task_assignment.assign_task",
+		],
 	},
 }
 
