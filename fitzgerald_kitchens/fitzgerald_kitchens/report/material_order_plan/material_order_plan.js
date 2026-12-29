@@ -50,6 +50,14 @@ frappe.query_reports["Material Order Plan"] = {
 			options: "Warehouse",
 			description: __("Stock counted from this warehouse (and those under it); all of the company's if blank"),
 		},
+		{
+			fieldname: "plan_from",
+			label: __("Plan From"),
+			fieldtype: "Select",
+			options: ["Type manifests", "Actual where surveyed"].join("\n"),
+			default: "Type manifests",
+			description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
+		},
 		{ fieldname: "as_on", label: __("As On"), fieldtype: "Date", default: frappe.datetime.get_today() },
 		{
 			fieldname: "default_delivery_date",
@@ -94,6 +102,9 @@ frappe.query_reports["Material Order Plan"] = {
 			const colour = MOP_STATUS_COLOURS[data.status] || "gray";
 			const marker = data.status === "Unmapped" ? " fk-unmapped" : "";
 			return `<span class="indicator-pill ${colour}${marker}" title="${frappe.utils.escape_html(MOP_STATUS_HELP[data.status] || "")}">${frappe.utils.escape_html(__(data.status))}</span>`;
+		}
+		if (column.fieldname === "change" && data && flt(data.change)) {
+			value = `<span style="color: var(--${flt(data.change) > 0 ? "red" : "green"}-600)">${flt(data.change) > 0 ? "+" : ""}${value}</span>`;
 		}
 		if (column.fieldname === "to_order" && data && flt(data.to_order) > 0) {
 			return `<b>${value}</b>`;

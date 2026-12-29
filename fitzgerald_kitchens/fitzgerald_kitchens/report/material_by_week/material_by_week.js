@@ -60,6 +60,10 @@ frappe.query_reports["Material by Week"] = {
 		{ fieldname: "manufacturing_days", label: __("Manufactured: Days Before Delivery"), fieldtype: "Int", default: 14 },
 		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
 		{
+			fieldname: "plan_from", label: __("Plan From"), fieldtype: "Select", options: ["Type manifests", "Actual where surveyed"].join("\n"),
+			default: "Type manifests", description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
+		},
+		{
 			fieldname: "default_delivery_date",
 			label: __("Delivery Date (if not set)"),
 			fieldtype: "Date",

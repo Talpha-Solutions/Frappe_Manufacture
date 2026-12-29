@@ -54,6 +54,10 @@ frappe.query_reports["Order Calendar"] = {
 			default: 14,
 		},
 		{ fieldname: "bought_in_days", label: __("Bought-in: Days Before Delivery"), fieldtype: "Int", default: 14 },
+		{
+			fieldname: "plan_from", label: __("Plan From"), fieldtype: "Select", options: ["Type manifests", "Actual where surveyed"].join("\n"),
+			default: "Type manifests", description: __("Actual: a unit surveyed and redrawn counts its own final manifest instead of its type's"),
+		},
 	],
 
 	formatter(value, row, column, data, default_formatter) {

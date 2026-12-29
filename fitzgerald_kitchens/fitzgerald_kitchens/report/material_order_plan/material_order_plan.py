@@ -5,7 +5,8 @@
 in the filter.
 
 Demand is each plan's type manifests x its units: each of a plan's Units brings its type's manifests and its
-delivery date (else its rough-cut planned one); a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
+delivery date (else its rough-cut planned one). Planning From "Actual where surveyed", a surveyed unit brings
+its own final manifests instead, and Change vs Type shows where that differs; a plan without Units counts each manifest x its Fitted Units for Tender, needed on the
 report's fallback delivery date. Manufactured items (Default Material Request Type "Manufacture") are
 exploded through their BOM and are needed a few days before delivery (for manufacturing); bought-in
 items are needed in the warehouse two weeks before delivery. Each item's need is covered earliest-first by stock, open purchase orders
@@ -29,6 +30,8 @@ from fitzgerald_kitchens.manufacturing.project_manifest import get_active_bom_no
 
 MANUFACTURE = "Manufacture"
 BOUGHT_IN_DAYS = 14
+# what a unit's demand comes from: always its type's manifests, or its own final ones once it's been surveyed
+TYPE_MANIFESTS, ACTUAL = "Type manifests", "Actual where surveyed"
 PLACEHOLDER_GROUP = "Placeholders"
 
 OVERDUE, ORDER_NOW, ORDER_SOON, LATER, COVERED = "Overdue", "Order Now", "Order Soon", "Later", "Covered"
@@ -46,7 +49,11 @@ def execute(filters=None):
 		statuses = frappe.parse_json(statuses) if statuses.startswith("[") else [statuses]
 	if statuses:
 		rows = [r for r in rows if r["status"] in statuses]
-	return get_columns(), rows, None, None, get_summary(rows)
+	return get_columns(_actual(filters)), rows, None, None, get_summary(rows)
+
+
+def _actual(filters) -> bool:
+	return filters.get("plan_from") == ACTUAL
 
 
 def get_plan(filters) -> list[dict]:
@@ -138,9 +145,39 @@ def get_plan(filters) -> list[dict]:
 		})
 
 	rows += _unmapped_rows(unmapped)
+	if _actual(filters):
+		rows += _changes(rows, filters)
 	rank = {s: i for i, s in enumerate(STATUS_ORDER)}
 	rows.sort(key=lambda r: (rank[r["status"]], r["order_by"] or getdate("2999-12-31"), r["item_code"] or "", r["item_name"] or ""))
 	return rows
+
+
+def _key(item_code, label, uom) -> tuple:
+	return ("item", item_code) if item_code else ("unmapped", label, uom or "")
+
+
+def _changes(rows: list[dict], filters) -> list[dict]:
+	"""Planning from the actual: each row's Change against what the type manifests alone need (+ where a
+	unit's survey drawing needs more), and a row for anything the type needs that no unit needs any more."""
+	type_need = defaultdict(float)
+	for d in get_demand(frappe._dict({**filters, "plan_from": TYPE_MANIFESTS, "with_unmapped": 1})):
+		type_need[_key(d["item_code"], d.get("unmapped"), d.get("uom"))] += flt(d["qty"])
+	seen = set()
+	for r in rows:
+		key = _key(r["item_code"], r["item_name"], r["uom"])
+		seen.add(key)
+		r["change"] = flt(flt(r["needed"]) - type_need.get(key, 0), 6)
+	gone = [k for k in type_need if k not in seen and type_need[k]]
+	items = _item_details({k[1] for k in gone if k[0] == "item"})
+	extra = []
+	for k in gone:
+		item = items.get(k[1]) if k[0] == "item" else None
+		if k[0] == "item" and not item:
+			continue
+		extra.append({"status": COVERED, "item_code": item.name if item else None, "item_name": item.item_name if item else k[1],
+		              "item_group": item.item_group if item else None, "uom": item.stock_uom if item else (k[2] or None),
+		              "needed": 0, "change": flt(-type_need[k], 6), "to_order": 0})
+	return extra
 
 
 def _unmapped_rows(lines: list[dict]) -> list[dict]:
@@ -170,6 +207,7 @@ def _unmapped_rows(lines: list[dict]) -> list[dict]:
 
 def get_demand(filters) -> list[dict]:
 	"""One line per item per unit: {item_code, qty (stock UOM), need_date, unit, units, plan}."""
+	actual = _actual(filters)
 	manufacturing_days = cint(filters.get("manufacturing_days") if filters.get("manufacturing_days") is not None else 14)
 	# bought-in material is in the warehouse two weeks before the unit's delivery (its rough-cut planned date
 	# until it has one); an Item's Lead Time in Days then moves its order date that much earlier
@@ -199,7 +237,8 @@ def get_demand(filters) -> list[dict]:
 			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
 				with_rows.add(r.parent)
 				number, delivery_date = dates[r.parent]
-				manifest = r.manifest
+				# the type's manifest; planning from the actual, the unit's own final one once it's been surveyed
+				manifest = (r.final_manifest if actual and r.final_manifest else None) or r.manifest
 				if manifest:
 					units.append((f"{plan}:{number}:{r.project_type}:{r.unit_no}", 1, plan, delivery_date or fallback,
 					              manifest_lines(manifest), manifest))
@@ -346,7 +385,7 @@ def _stock(item_codes: set, warehouse: str | None, company: str | None) -> dict:
 # ------------------------------------------------------------------ output
 
 
-def get_columns() -> list[dict]:
+def get_columns(actual: bool = False) -> list[dict]:
 	return [
 		{"fieldname": "status", "label": _("Status"), "fieldtype": "Data", "width": 120},
 		{"fieldname": "item_code", "label": _("Item"), "fieldtype": "Link", "options": "Item", "width": 200},
@@ -354,6 +393,8 @@ def get_columns() -> list[dict]:
 		{"fieldname": "item_group", "label": _("Item Group"), "fieldtype": "Link", "options": "Item Group", "width": 120},
 		{"fieldname": "uom", "label": _("UOM"), "fieldtype": "Link", "options": "UOM", "width": 80},
 		{"fieldname": "needed", "label": _("Needed"), "fieldtype": "Float", "width": 90},
+		# planning from the actual: needed against the type manifests alone
+		*([{"fieldname": "change", "label": _("Change vs Type"), "fieldtype": "Float", "width": 110}] if actual else []),
 		{"fieldname": "first_need", "label": _("First Needed"), "fieldtype": "Date", "width": 105},
 		{"fieldname": "runs_out_on", "label": _("Runs Out On"), "fieldtype": "Date", "width": 105},
 		{"fieldname": "lead_time_days", "label": _("Lead Days"), "fieldtype": "Int", "width": 80},
