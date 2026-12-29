@@ -98,8 +98,31 @@ def get_board(workstation_type: str | None = None, start: str | None = None, end
 		busiest = max((sum(1 for c in jobs if c["start"] <= d <= (c["end"] or c["start"])) for d in days), default=0)
 		machines.append({"name": s.name, "capacity": s.production_capacity or 1, "jobs": jobs, "job_days": job_days,
 		                 "available_days": capacity, "over": busiest > (s.production_capacity or 1)})
+	_add_next_stage(mine, cards, stations, holidays)
 	return {"types": type_rows, "workstation_type": workstation_type, "start": str(start), "end": str(end), "days": days,
 	        "machines": machines, "jobs": sorted(mine, key=lambda c: (c["start"] or "9999", c["name"]))}
+
+
+def _add_next_stage(jobs: list[dict], cards: list[dict], stations, holidays):
+	"""Each job's next stage on its Work Order (Cut -> Edge -> Drill -> Assembly), to plan from the same card:
+	its Job Card, where it's planned now, the machines it can go on, and a suggested day (its own, unless that's
+	before this job ends, else the next working day after this job ends)."""
+	by_order: dict[str, list] = {}
+	for c in cards:
+		if c["work_order"]:
+			by_order.setdefault(c["work_order"], []).append(c)
+	for job in jobs:
+		later = sorted((c for c in by_order.get(job["work_order"], []) if STAGE_ORDER.get(c["operation"], 99) > STAGE_ORDER.get(job["operation"], 99)),
+		               key=lambda c: STAGE_ORDER.get(c["operation"], 99))
+		if not later:
+			continue
+		nxt = later[0]
+		ends = job["end"] or job["start"]
+		# its own day when that's not before this job ends (Drill the same day as Edge), else the next working day
+		suggested = nxt["start"] if nxt["start"] and (not ends or nxt["start"] >= ends) else (str(_add_working(ends, 1, holidays)) if ends else None)
+		job["next"] = {"name": nxt["name"], "operation": nxt["operation"], "workstation_type": nxt["workstation_type"],
+		               "workstation": nxt["workstation"], "start": nxt["start"], "suggested": suggested,
+		               "machines": [s.name for s in stations if s.workstation_type == nxt["workstation_type"]]}
 
 
 def _open_job_cards() -> list[dict]:

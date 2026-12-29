@@ -7,7 +7,7 @@
 // machine. Its stage task (and its people's ToDos) move with it. Reads and writes
 // fitzgerald_kitchens.manufacturing.planner.
 import { computed, onMounted, ref, watch } from "vue";
-import { Badge, Button, DatePicker, TabButtons, TextInput } from "frappe-ui";
+import { Badge, Button, DatePicker, Dialog, Select, TabButtons, TextInput } from "frappe-ui";
 
 import { __, call, route } from "../desk.js";
 
@@ -127,6 +127,28 @@ async function plan(workstation) {
 	load();
 }
 
+// the job's next stage (Cut -> Edge -> Drill -> Assembly), planned from the same card: its machine (the only
+// one already picked, e.g. the Skipper) and its day
+const next = ref({ open: false, job: null, machine: "", date: "" });
+function openNext(job) {
+	const n = job.next;
+	next.value = { open: true, job, machine: n.workstation || (n.machines.length === 1 ? n.machines[0] : ""), date: n.suggested || n.start || bounds.value.start };
+}
+const nextLabel = (job) => {
+	const n = job.next;
+	if (!n) return "";
+	return n.workstation ? __("{0}: {1} · {2}", [__(n.operation), n.workstation, short(n.start)]) : __("{0}: not on a machine yet", [__(n.operation)]);
+};
+async function planNext({ close }) {
+	const { job, machine, date } = next.value;
+	if (!machine) return window.frappe.throw(__("Pick the {0} machine.", [__(job.next.operation)]));
+	const res = await call(`${API}move_job`, { job_card: job.next.name, start: date, workstation: machine });
+	window.frappe.show_alert({ message: __("{0} planned on {1}, {2}", [`${__(job.next.operation)} · ${job.unit ? `${__("Unit")} ${job.unit}` : job.project_name}`, machine, short(res.start)]), indicator: "green" });
+	close();
+	load();
+}
+const nextActions = [{ label: __("Plan it"), variant: "solid", onClick: planNext }];
+
 const load_pct = (machine) => (machine.available_days ? Math.min(100, Math.round((100 * machine.job_days) / machine.available_days)) : 0);
 const openJob = (job) => route("Form", "Job Card", job.name);
 const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
@@ -189,6 +211,10 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 							<button type="button" class="text-ink-gray-5 hover:underline" @click="openJob(job)">{{ job.name }}</button>
 						</div>
 						<div v-if="job.out_of_order" class="mt-1 text-xs text-ink-red-4">⚠ {{ job.out_of_order }}</div>
+						<div v-if="job.next" class="mt-2 flex items-center justify-between gap-2 border-t border-outline-gray-1 pt-2">
+							<span class="truncate text-xs text-ink-gray-5">{{ nextLabel(job) }}</span>
+							<Button size="sm" variant="ghost" icon-right="lucide-arrow-right" :label="__('Plan {0}', [__(job.next.operation)])" @click.stop="openNext(job)" />
+						</div>
 					</div>
 					<p v-if="!sideJobs.length && !loading" class="py-8 text-center text-sm text-ink-gray-5">
 						{{ show === "To plan" ? __("Nothing to plan for this type.") : __("No open Job Cards for this type.") }}
@@ -241,6 +267,10 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 							</div>
 							<div class="truncate text-xs text-ink-gray-5">{{ job.plan_name || job.plan }} · {{ job.name }}</div>
 							<div v-if="job.out_of_order" class="mt-1 text-xs text-ink-red-4">⚠ {{ job.out_of_order }}</div>
+							<div v-if="job.next" class="mt-2 flex items-center justify-between gap-2 border-t border-outline-gray-1 pt-2">
+								<span class="truncate text-xs text-ink-gray-5">{{ nextLabel(job) }}</span>
+								<Button size="sm" variant="ghost" icon-right="lucide-arrow-right" :label="__('Plan {0}', [__(job.next.operation)])" @click.stop="openNext(job)" />
+							</div>
 						</div>
 						<p v-if="!machine.jobs.length" class="py-6 text-center text-xs text-ink-gray-4">
 							{{ dragging ? __("Drop here to plan it on {0}", [machine.name]) : __("Nothing planned in this period") }}
@@ -250,5 +280,22 @@ const openUnit = (job) => job.unit_name && route("Form", "Unit", job.unit_name);
 				<p v-if="data && !data.machines.length" class="m-auto text-sm text-ink-gray-5">{{ __("No workstations of this type.") }}</p>
 			</div>
 		</div>
+
+		<Dialog
+			v-model:open="next.open"
+			:title="next.job ? __('Plan {0} for {1}', [__(next.job.next.operation), next.job.unit ? `${__('Unit')} ${next.job.unit} · ${__(next.job.fitted_unit || '')}` : next.job.project_name]) : ''"
+			:message="next.job ? __('After {0} ({1}), {2}.', [__(next.job.operation), next.job.workstation || __('not on a machine'), short(next.job.end || next.job.start)]) : ''"
+			:actions="nextActions"
+		>
+			<div v-if="next.job" class="flex flex-col gap-3">
+				<Select
+					v-model="next.machine"
+					:label="__('Machine')"
+					:options="next.job.next.machines.map((name) => ({ label: name, value: name }))"
+					:placeholder="__('Pick a {0}', [__(next.job.next.workstation_type)])"
+				/>
+				<DatePicker v-model="next.date" :label="__('Day')" />
+			</div>
+		</Dialog>
 	</div>
 </template>
