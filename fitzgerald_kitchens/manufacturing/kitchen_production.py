@@ -25,6 +25,7 @@ Stock bookkeeping never stops the floor: a Job Card or stock entry that can't go
 order, materials not in stock) is left as a draft, logged and flagged, and the task still completes.
 """
 
+import re
 from contextlib import contextmanager
 
 import frappe
@@ -493,7 +494,71 @@ def make_unit(work_order: str) -> str | None:
 		frappe.db.rollback(save_point="fk_submit")
 		_flag(_("Assembly is done. Stock entry {0} (the unit made, its materials used) is saved as a draft: it couldn't be "
 		        "submitted, usually because materials aren't in stock yet.").format(entry.name), f"Manufacture entry {entry.name}")
+		return entry.name
+	# what the factory hands on is the unit's pieces: the kitchen split into them straight away
+	split_into_pieces(work_order, entry)
 	return entry.name
+
+
+def _face_area(size: str | None) -> float:
+	"""Roughly the board a piece is made of, from its size ("W × H × D"): a cabinet (a box, every side over 25mm)
+	its back, two sides, top and bottom; a panel, filler or plinth (one side its thickness) its face."""
+	dims = [flt(x) for x in re.split(r"[x×X]", size or "") if flt(x) > 0]
+	if len(dims) == 3 and min(dims) > 25:
+		w, h, d = dims
+		return w * h + 2 * h * d + 2 * w * d
+	dims = sorted(dims)
+	return dims[-1] * dims[-2] if len(dims) >= 2 else 0.0
+
+
+def split_into_pieces(work_order: str, made) -> str | None:
+	"""The unit's Fitted Kitchen repacked into its pieces (the Delivery Manifest lines with their own Item: cabinets,
+	fillers, panels...), each valued by its share of the board (its size: a cabinet's box, a panel's face) in the
+	kitchen's value, so the shares add up to it
+	and nothing is written off; Finished Goods then holds the pieces, not a kitchen. A unit it can't be done for
+	(no labelled pieces with Items) stays a Fitted Kitchen and is flagged. Returns the Repack entry."""
+	wo = frappe.db.get_value("Work Order", work_order, ["production_item", "project", "fg_warehouse", "company"], as_dict=True)
+	fg = next((r for r in made.items if r.is_finished_item and r.item_code == wo.production_item and r.t_warehouse), None)
+	manifest = frappe.db.get_value("Delivery Manifest", {"project": wo.project}, "name") if wo.project else None
+	lines = frappe.get_all("Delivery Manifest Line", filters={"parent": manifest, "parenttype": "Delivery Manifest", "item": ["is", "set"]},
+	                       fields=["item", "size"], order_by="idx") if manifest else []
+	if not fg or not lines:
+		if fg:
+			_flag(_("{0} is made, but it has no labelled pieces with Items to split it into, so it stays in stock as a {1}.").format(
+				frappe.bold(wo.project), wo.production_item), f"Pieces for {work_order}")
+		return None
+	value = flt(fg.basic_amount) or flt(fg.amount)
+	by_item, areas = {}, {}
+	for l in lines:
+		by_item[l.item] = by_item.get(l.item, 0) + 1
+		areas[l.item] = areas.get(l.item, 0) + (_face_area(l.size) or 1)
+	total_area = sum(areas.values())
+	items = list(by_item)
+	rows, given = [], 0.0
+	for i, code in enumerate(items):
+		# the last piece takes what rounding leaves, so the pieces add up to the kitchen exactly
+		amount = flt(value * areas[code] / total_area, 2) if i < len(items) - 1 else flt(value - given, 2)
+		given += amount
+		rows.append({"item_code": code, "qty": by_item[code], "t_warehouse": fg.t_warehouse, "is_finished_item": 1,
+		             "set_basic_rate_manually": 1, "basic_rate": flt(amount / by_item[code], 6)})
+	assembly = frappe.db.get_value("Task", {"project": wo.project, "type": STAGES[-1]}, "name")
+	frappe.db.savepoint("fk_pieces")
+	try:
+		repack = frappe.get_doc({
+			"doctype": "Stock Entry", "stock_entry_type": "Repack", "purpose": "Repack", "company": wo.company, "project": wo.project,
+			"fk_task": assembly,
+			"remarks": _("{0} made by {1}, split into its {2} pieces for despatch.").format(wo.production_item, work_order, len(lines)),
+			"items": [{"item_code": wo.production_item, "qty": flt(fg.qty), "s_warehouse": fg.t_warehouse}, *rows],
+		})
+		repack.flags.ignore_permissions = True
+		repack.insert()
+		repack.submit()
+	except Exception:
+		frappe.db.rollback(save_point="fk_pieces")
+		_flag(_("{0} is made, but it couldn't be split into its pieces, so it stays in stock as a {1}.").format(
+			frappe.bold(wo.project), wo.production_item), f"Pieces for {work_order}")
+		return None
+	return repack.name
 
 
 def _use_what_was_moved(entry, work_order: str):
