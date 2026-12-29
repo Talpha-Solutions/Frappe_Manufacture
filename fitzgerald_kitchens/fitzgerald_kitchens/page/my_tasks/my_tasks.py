@@ -474,6 +474,12 @@ def get_my_tasks_dashboard(project: str | None = None):
 			"timer_expected_hours": getattr(task, "timer_expected_hours", None),
 			"total_logged_hours": getattr(task, "total_logged_hours", 0),
 			"timesheet_logs": getattr(task, "timesheet_logs", []) or [],
+			# how it's completed and what it still needs (its completion settings), and the unit it's for
+			"fk_completion": task.get("fk_completion"),
+			"fk_required_file": task.get("fk_required_file"),
+			"requirements": task.get("requirements") or [],
+			"unit": task.get("unit"),
+			"unit_number": task.get("unit_number"),
 		}
 
 	return {
