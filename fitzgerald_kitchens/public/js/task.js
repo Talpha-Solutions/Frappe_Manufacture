@@ -4,8 +4,58 @@ frappe.ui.form.on('Task', {
 	refresh: function(frm) {
 		setup_uploader_tab(frm);
 		setup_label_scans_tab(frm);
+		show_completion_needs(frm);
 	}
 });
+
+// what the task still needs before it's completed (its Completion settings), and the upload for a required file
+const TASK_COMPLETION = "fitzgerald_kitchens.fitzgerald_kitchens.utils.task_completion";
+
+function show_completion_needs(frm) {
+	if (frm.is_new() || frm.doc.is_template || ["Completed", "Cancelled"].includes(frm.doc.status)) return;
+	const required = frm.doc.fk_required_file;
+	if (required) {
+		const drawing = required === "Cabinet Vision drawing";
+		frm.add_custom_button(drawing ? __("Upload Drawing") : __("Upload File"), () => upload_required_file(frm, drawing));
+	}
+	frappe.call({ method: `${TASK_COMPLETION}.get_task_requirements`, args: { task: frm.doc.name } }).then((r) => {
+		const needs = r.message || [];
+		if (!needs.length) return;
+		const missing = needs.filter((n) => !n.met);
+		frm.set_intro(
+			`<b>${missing.length ? __("Before it's completed") : __("Ready to complete")}:</b> ` +
+				needs.map((n) => `${n.met ? "✓" : "○"} ${frappe.utils.escape_html(n.label)}`).join(" &nbsp; "),
+			missing.length ? "orange" : "green"
+		);
+	});
+}
+
+function upload_required_file(frm, drawing) {
+	new frappe.ui.FileUploader({
+		doctype: "Task",
+		docname: frm.doc.name,
+		restrictions: drawing ? { allowed_file_types: [".xlsx", ".json", ".txt"] } : {},
+		on_success: (file) => {
+			if (!drawing) return frm.reload_doc();
+			// the unit's own Cabinet Vision drawing: imported, its final manifests made
+			frappe.call({
+				method: `${TASK_COMPLETION}.upload_task_drawing`,
+				args: { task: frm.doc.name, file_url: file.file_url },
+				freeze: true,
+				freeze_message: __("Importing the drawing..."),
+			}).then((r) => {
+				const res = r.message || {};
+				frappe.show_alert({
+					message: res.manifests_error
+						? __("Drawing {0} imported, but its manifests couldn't be made: {1}", [res.job, res.manifests_error])
+						: __("Drawing {0} imported: {1} manifests made.", [res.job, res.manifests_made || 0]),
+					indicator: res.manifests_error ? "orange" : "green",
+				}, 10);
+				frm.reload_doc();
+			});
+		},
+	});
+}
 
 function setup_uploader_tab(frm) {
 	if (!frm.get_field('custom_uploader_target')) return;

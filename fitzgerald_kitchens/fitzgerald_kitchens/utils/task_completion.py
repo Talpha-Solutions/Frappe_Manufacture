@@ -131,6 +131,14 @@ def upload_task_drawing(task: str, file_url: str) -> dict:
 	return result
 
 
+@frappe.whitelist()
+def get_task_requirements(task: str) -> list[dict]:
+	"""For the Task form: what it still needs before it's completed."""
+	doc = frappe.get_doc("Task", task)
+	doc.check_permission("read")
+	return requirements(doc)
+
+
 def requirements_of(task_names: list[str]) -> dict:
 	"""For My Tasks: {task: [{key, label, met}]} of the tasks with any."""
 	tasks = frappe.get_all("Task", filters={"name": ["in", task_names or [""]]}, fields=["name", "project", *FIELDS])

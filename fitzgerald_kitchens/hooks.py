@@ -343,6 +343,7 @@ fixtures = [
 					"Task-dependencies_tab-fieldtype",
 					"Task-more_info_tab-fieldtype",
 					"Task-main-field_order",
+					"Project Template Task-subject-columns",
 					"Task-max_attachments",
 					"Task-sb_depends_on-fieldtype",
 					"Task-sb_more_info-fieldtype",
