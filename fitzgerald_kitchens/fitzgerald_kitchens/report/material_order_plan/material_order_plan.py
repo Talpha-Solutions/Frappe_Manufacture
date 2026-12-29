@@ -420,9 +420,30 @@ def get_summary(rows: list[dict]) -> list[dict]:
 	        for s, colour in cards if count[s] or s not in (UNMAPPED, NO_BOM, NO_DATE)]
 
 
+# units bought in any amount (a length, an area, a volume, a weight); every other unit is bought whole
+CONTINUOUS_UOMS = {"meter", "metre", "m", "mtr", "sq m", "square meter", "square metre", "m2", "litre", "liter", "l", "kg", "kilogram", "gram", "g"}
+
+
+def _purchase_qty(item, stock_qty: float) -> tuple[str, float, float]:
+	"""(unit, qty, conversion factor) to buy `stock_qty` in: the Item's Purchase UOM (43.2 m of edging bought by
+	the 300 m Box: 1 Box), rounded up to whole units unless it's a measure (7.26 Sheets: 8; 12.5 m stays 12.5 m)."""
+	uom, factor = item.stock_uom, 1.0
+	if item.purchase_uom and item.purchase_uom != item.stock_uom:
+		f = flt(frappe.db.get_value("UOM Conversion Detail", {"parent": item.name, "parenttype": "Item", "uom": item.purchase_uom},
+		                            "conversion_factor"))
+		if f > 0:
+			uom, factor = item.purchase_uom, f
+	qty = stock_qty / factor
+	# boards, boxes, rolls, pieces are bought whole (the BOM may use part of a sheet; the supplier sells sheets)
+	if (uom or "").strip().lower() not in CONTINUOUS_UOMS or cint(frappe.get_cached_value("UOM", uom, "must_be_whole_number")):
+		qty = math.ceil(qty - 1e-9)
+	return uom, flt(qty, 6), factor
+
+
 @frappe.whitelist()
 def create_material_request(filters: str | dict, items: str | list) -> str:
-	"""A draft Purchase Material Request for the chosen rows: [{item_code, qty, schedule_date}]."""
+	"""A draft Purchase Material Request for the chosen rows: [{item_code, qty, schedule_date}], each in the Item's
+	purchase unit, rounded up to whole units."""
 	frappe.has_permission("Material Request", "create", throw=True)
 	filters = frappe._dict(frappe.parse_json(filters) or {})
 	items = frappe.parse_json(items) or []
@@ -437,10 +458,11 @@ def create_material_request(filters: str | dict, items: str | list) -> str:
 	today = getdate(nowdate())
 	lines = []
 	for row in items:
-		item = frappe.db.get_value("Item", row.get("item_code"), ["name", "is_stock_item", "item_group", "stock_uom"], as_dict=True)
+		item = frappe.db.get_value("Item", row.get("item_code"), ["name", "is_stock_item", "item_group", "stock_uom", "purchase_uom"], as_dict=True)
 		if not item or not item.is_stock_item or item.item_group == PLACEHOLDER_GROUP or flt(row.get("qty")) <= 0:
 			continue
-		lines.append({"item_code": item.name, "qty": flt(row["qty"]), "uom": item.stock_uom, "warehouse": warehouse,
+		uom, qty, factor = _purchase_qty(item, flt(row["qty"]))
+		lines.append({"item_code": item.name, "qty": qty, "uom": uom, "conversion_factor": factor, "warehouse": warehouse,
 		              "schedule_date": max(getdate(row.get("schedule_date") or today), today)})
 	if not lines:
 		frappe.throw(_("None of the chosen rows can be ordered (placeholders and non-stock items are left out)."))
