@@ -710,7 +710,13 @@ const PPM_BUILDER_STYLE = `
 		.fk-ppm-warn { color: var(--orange-600, #c2410c); }
 		.fk-ppm-ok { color: var(--green-600, #16a34a); }
 		.fk-ppm-empty { padding: 40px 20px; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: var(--border-radius-md); }
-		.fk-ppm-card { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--fg-color); margin-bottom: var(--margin-lg); overflow: hidden; }
+		.fk-ppm-card { border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--fg-color); margin-bottom: var(--margin-lg); }
+		/* not overflow: hidden (it cut the Item dropdown off at the card's edge): the corners are rounded on
+		   the card's first and last parts instead, and a card being edited sits above the next one */
+		.fk-ppm-card > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+		.fk-ppm-card > :last-child, .fk-ppm-card > .fk-ppm-lines:last-child > .fk-ppm-row:last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+		.fk-ppm-card:focus-within { position: relative; z-index: 3; }
+		.fk-ppm-row:focus-within { position: relative; z-index: 2; }
 		.fk-ppm-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px; background: var(--subtle-fg); border-bottom: 1px solid var(--border-color); font-weight: var(--weight-semibold); color: var(--heading-color); }
 		.fk-ppm-count { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-muted); margin-left: 6px; }
 		.fk-ppm-subtotal { font-variant-numeric: tabular-nums; }
