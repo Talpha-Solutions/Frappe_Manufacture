@@ -289,8 +289,11 @@ class MyTasksPage {
 		const timer_active = !!task.timer_running || !!task.timer_paused;
 		// Complete only when it isn't finished from its timer (its checklist and uploads are on the card itself)
 		const timer_only = task.fk_completion === "Time tracking only";
+		// finished from its timer: Stop & Finish while it runs; once stopped, Finish (it needs time booked on it)
 		const complete_html = timer_only
-			? `<span class="text-muted small">${__("Finished from its timer: Stop & Finish")}</span>`
+			? timer_active
+				? `<span class="text-muted small">${__("Finish it with Stop & Finish")}</span>`
+				: `<button type="button" class="btn btn-success btn-sm btn-task-complete" title="${frappe.utils.escape_html(__("Finish it with the time booked on it"))}">${__("Finish")}</button>`
 			: null;
 		const complete_disabled = timer_active ? "disabled" : "";
 		const complete_title = timer_active
