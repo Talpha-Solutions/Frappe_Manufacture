@@ -624,7 +624,7 @@ def make_manifests(job: str) -> dict:
 		doc.update({"project_type": project_type, "fitted_unit_type": unit, "tender_name": group["title"], "cabinet_vision_job": job})
 		if count:
 			doc.kitchens_to_tender = count
-		doc.set("rows", _manifest_rows(group, item_groups))
+		doc.set("rows", _manifest_rows(group, item_groups, hand_picked(group["manifest"])))
 		doc.save()
 		if unit:
 			frappe.db.set_value("Fitted Unit Type", unit, "manifest", doc.name)
@@ -673,15 +673,42 @@ def _group_hint(row, cache: dict) -> str | None:
 	return cache[part]
 
 
-def _manifest_rows(group, item_groups) -> list[dict]:
-	"""A requirement group's rows as manifest rows, costed by each Item's default cost source."""
+def _row_key(section, label, subtitle) -> tuple:
+	return ((section or "").strip(), (label or "").strip().lower(), (subtitle or "").strip().lower())
+
+
+def hand_picked(*manifests) -> dict:
+	"""{(section, label, subtitle): Item} picked on these manifests' lines (the first manifest's win): kept when
+	the manifest is made again, and taken by a unit's own manifest from its type's, for lines Requirements
+	leaves without an Item."""
+	picked = {}
+	for manifest in reversed([m for m in manifests if m]):
+		for r in frappe.get_all("Pre Production Manifest Row", filters={"parent": manifest, "parenttype": "Pre Production Manifest",
+		                                                                 "item_code": ["is", "set"]},
+		                        fields=["section", "label", "subtitle", "item_code"], order_by="idx desc"):
+			picked[_row_key(r.section, r.label, r.subtitle)] = r.item_code
+	return picked
+
+
+def _manifest_rows(group, item_groups, picked: dict | None = None) -> list[dict]:
+	"""A requirement group's rows as manifest rows, costed by each Item's default cost source. A line without an
+	Item (or with only a guessed edging) takes the one picked by hand on the manifest (or its type's) for the
+	same line."""
 	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_manifest.pre_production_manifest import cost_row
 
 	rows, hints = [], {}
 	for r in group["rows"]:
+		subtitle = (r["cv_material"] if r["cv_material"] and r["cv_material"] != r["label"] else r["source"])[:140]
+		# an edging's Item is a guess (from its board or its name): one picked by hand wins over it
+		guessed = r["item"] and r["source"].startswith(_("Edging"))
+		if (not r["item"] or guessed) and picked:
+			kept = picked.get(_row_key(r["section"], r["label"][:140], subtitle))
+			if kept and frappe.db.exists("Item", {"name": kept, "disabled": 0}):
+				r = {**r, "item": kept, "note": " ".join(filter(None, [r["note"], _("Picked on the manifest.")])), "flagged": False}
+				item_groups.setdefault(kept, frappe.db.get_value("Item", kept, "item_group"))
 		row = {
 			"section": r["section"], "tag": "MATERIAL", "label": r["label"][:140],
-			"subtitle": (r["cv_material"] if r["cv_material"] and r["cv_material"] != r["label"] else r["source"])[:140],
+			"subtitle": subtitle,
 			"item_group": item_groups.get(r["item"]) if r["item"] else _group_hint(r, hints), "item_code": r["item"], "qty": r["qty"], "qty_label": "QTY",
 			"remark": " ".join(filter(None, [r["note"], _("CV: {0} {1}").format(r["qty"], r["cv_unit"]) if r["cv_unit"] else ""])),
 		}
@@ -716,7 +743,7 @@ def _make_unit_manifests(job_doc, data) -> dict:
 		doc.update({"pre_production_plan": job_doc.pre_production_plan, "unit": unit.name, "fitted_unit_type": fitted,
 		            "project_type": project_type, "tender_name": group["title"], "cabinet_vision_job": job_doc.name,
 		            "kitchens_to_tender": len(rows) or 1})
-		doc.set("rows", _manifest_rows(group, item_groups))
+		doc.set("rows", _manifest_rows(group, item_groups, hand_picked(group["manifest"], type_manifest)))
 		doc.save()
 		for r in rows:
 			r.final_manifest = doc.name
