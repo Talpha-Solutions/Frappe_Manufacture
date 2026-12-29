@@ -73,6 +73,10 @@ def after_install():
 	from fitzgerald_kitchens.setup.cabinet_vision_rules import ensure_cabinet_vision_rules
 
 	ensure_cabinet_vision_rules()
+	from fitzgerald_kitchens.setup.task_assignment import ensure_task_assignment
+
+	# a role per task type, and its Assignment Rule on Task
+	ensure_task_assignment()
 	patch_project_website_list()
 	patch_project_website_tasks()
 
