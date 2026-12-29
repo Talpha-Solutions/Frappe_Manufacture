@@ -240,7 +240,7 @@ const props = defineProps({
 	version: { type: Number, default: 0 },
 	saveErrors: { type: Array, default: null },
 });
-// `ready` hands the page what it needs at Save and Create Projects; `dirty` says the units changed
+// `ready` hands the page what it needs at Save; `dirty` says the units changed
 const emit = defineEmits(["ready", "dirty"]);
 
 const STATUS = { key: "status", label: __("Status") };
@@ -372,7 +372,8 @@ function setCell(apt, col, value) {
 
 function syncOf(apt) {
 	const s = SYNC[apt.sync];
-	if (!s || (!props.data?.tender?.project && apt.sync !== "edited")) return null;
+	// before the plan has any projects, only edits and units waiting on a Delivery Date are worth a badge
+	if (!s || (!props.data?.tender?.project && !["edited", "undated"].includes(apt.sync))) return null;
 	return { colour: s.colour, label: __(s.label) };
 }
 

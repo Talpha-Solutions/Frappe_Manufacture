@@ -10,6 +10,7 @@ export const SYNC = {
 	changed: { label: "To sync", colour: "orange" },
 	synced: { label: "In sync", colour: "green" },
 	edited: { label: "Edited", colour: "purple" },
+	undated: { label: "No date", colour: "gray" },
 };
 
 export function natural(a, b) {

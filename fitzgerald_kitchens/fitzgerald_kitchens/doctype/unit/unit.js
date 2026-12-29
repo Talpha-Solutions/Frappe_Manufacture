@@ -55,7 +55,7 @@ function render_unit_progress(frm) {
 	const requested = frm.doc.name;
 	const esc = frappe.utils.escape_html;
 	if (!(frm.doc.manifests || []).some((r) => r.project)) {
-		$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("No projects yet: they're made by Create Projects on the plan's unit editor.")}</div>`);
+		$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("No projects yet: they're made once the unit has a Delivery Date and its manifests.")}</div>`);
 		return;
 	}
 	$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("Loading...")}</div>`);

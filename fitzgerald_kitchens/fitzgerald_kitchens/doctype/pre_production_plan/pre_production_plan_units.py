@@ -456,7 +456,7 @@ def save_unit_editor(tender: str, apartments: str | list, settings: str | dict |
 
 @frappe.whitelist()
 def preview_units(tender: str) -> dict:
-	"""What Create Projects would build from the Units table, with errors and warnings."""
+	"""What the Units table makes into projects (each unit once it has a Delivery Date), with errors and warnings."""
 	doc = _get_tender(tender, "read")
 	plan = _plan(doc, _table_rows(doc), _site_name(doc), where=_where_apartment)
 	status = "Failed" if plan["errors"] else "Ready" if _stored_rows(doc) else "Not Started"
@@ -617,7 +617,7 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	"""Group the unit rows into apartments and check them; the same checks for the table and the file."""
 	errors, warnings = [], []
 	manifests = {m.name: m for m in _tender_manifests(doc.name)}
-	# no rows is fine here (the page can be saved empty); Create Projects checks for units itself
+	# no rows is fine here (the page can be saved empty)
 	known = {n.upper(): n for n in type_names(doc.name).values()}
 	for r in rows:
 		typed = " ".join(cstr(r.get("unit_type")).split())
@@ -690,7 +690,7 @@ def _plan(doc, rows: list[dict], site_name: str, where) -> dict:
 	warnings += count_warnings
 	waiting = sorted({apt["type"] for apt in apartments.values() if not apt["rows"] and apt["type"]})
 	if waiting:
-		warnings.append(_("No manifests yet for {0}: import each type's Cabinet Vision drawing and make its manifests before creating projects.").format(
+		warnings.append(_("No manifests yet for {0}: import each type's Cabinet Vision drawing and make its manifests: its units get their projects after that.").format(
 			", ".join(frappe.bold(t) for t in waiting)))
 	new_types = sorted({apt["type"] for apt in apartments.values() if apt["type"] and apt["type"].upper() not in known})
 	if new_types:
@@ -759,7 +759,7 @@ def _allocation(manifests, apartments: dict) -> list[dict]:
 def _sync_state(site: str | None, site_name: str, apartments: dict) -> dict:
 	"""Compare each apartment's units with their projects on the site: new, changed (and what) or in
 	sync; and list the site's unit projects no unit has any more."""
-	counts = {"new": 0, "changed": 0, "synced": 0}
+	counts = {"new": 0, "changed": 0, "synced": 0, "undated": 0}
 	projects = _unit_projects(site) if site else []
 	left = _match_projects(apartments.values(), projects)
 	by_name = {p.name: p for p in projects}
@@ -788,7 +788,8 @@ def _sync_state(site: str | None, site_name: str, apartments: dict) -> dict:
 		# the apartment's main fitted unit (rows are kitchen first) decides whether it's new
 		main = next(iter(apt["rows"].values()), None)
 		if main and not by_name.get(main["units"][0].get("match")):
-			apt["sync"], apt["changes"] = "new", []
+			# its projects are made once it has a Delivery Date
+			apt["sync"], apt["changes"] = ("new" if apt.get("delivery_date") else "undated"), []
 		elif missing or changes:
 			apt["sync"], apt["changes"] = "changed", changes + [_("{0} to create").format(_(label)) for label in missing]
 		else:
@@ -828,35 +829,22 @@ def _match_projects(apartments, projects: list) -> list:
 # ---------------------------------------------------------------- create
 
 
-@frappe.whitelist()
-def create_unit_projects(tender: str):
-	doc = _get_tender(tender, "write")
-	if not doc.company:
-		frappe.throw(_("Set the Company on the Tender Units page first."))
-	if not frappe.has_permission("Project", "create"):
-		frappe.throw(_("You need permission to create Projects."), frappe.PermissionError)
-	if doc.party_type == "Lead" and not frappe.has_permission("Customer", "create"):
-		frappe.throw(_("The party is a Lead; converting it to a Customer needs permission to create Customers."), frappe.PermissionError)
-	if doc.unit_import_status == "Creating":
-		frappe.throw(_("The projects are already being created."))
-	if not _stored_rows(doc):
-		frappe.throw(_("There are no units yet. Add them on the Tender Units page, or upload the workbook there."))
-	waiting = fill_type_manifests(doc)
-	if waiting:
-		frappe.throw(_("No manifests yet for {0}: import each type's Cabinet Vision drawing and make its manifests first.").format(
-			", ".join(frappe.bold(t) for t in waiting)), title=_("Manifests needed"))
-	if preview_units(doc.name)["errors"]:
-		frappe.throw(_("Fix the errors in the preview first."))
+BUILD_UNIT_PROJECTS = "fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units.build_unit_projects"
 
-	frappe.db.set_value("Pre Production Plan", doc.name, {"unit_import_status": "Creating", "unit_import_summary": ""}, update_modified=False)
-	frappe.db.commit()
-	frappe.enqueue(
-		"fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units.build_unit_projects",
-		queue="long",
-		timeout=3600,
-		tender=doc.name,
-		now=frappe.flags.in_test,
-	)
+
+def queue_unit_projects(plan: str) -> bool:
+	"""Make the projects of the plan's units that have a Delivery Date (and bring those already made up to date),
+	in the background: one job per plan at a time, however many Units a save touches. False when the plan has
+	no Company yet, so nothing can be made."""
+	if not frappe.db.get_value("Pre Production Plan", plan, "company"):
+		return False
+	queued = frappe.flags.fk_unit_projects_queued = frappe.flags.fk_unit_projects_queued or set()
+	if plan in queued:
+		return True
+	queued.add(plan)
+	frappe.enqueue(BUILD_UNIT_PROJECTS, queue="long", timeout=3600, job_id=f"fk_unit_projects::{plan}", deduplicate=True,
+	               enqueue_after_commit=True, tender=plan, now=frappe.flags.in_test)
+	return True
 
 
 def fill_type_manifests(doc) -> list[str]:
@@ -883,28 +871,46 @@ def fill_type_manifests(doc) -> list[str]:
 
 
 def build_unit_projects(tender: str):
-	"""Background job: create (or update) the site, apartment types and apartment projects."""
+	"""Background job: make the projects of the plan's units that have a Delivery Date, and update those
+	already made whose unit has changed. A unit dated while this runs is picked up by another round."""
+	for _round in range(3):
+		if not _build_dated_unit_projects(tender):
+			break
+
+
+def _build_dated_unit_projects(tender: str) -> int:
+	"""One round of build_unit_projects. Returns how many apartments it worked on."""
 	doc = frappe.get_doc("Pre Production Plan", tender)
+	if not doc.company:
+		return 0
+	site_name = _site_name(doc)
+	# _plan also matches each unit to its project on the site (unit["match"]) and says what's to sync
+	plan = _plan(doc, _table_rows(doc), site_name, where=_where_apartment)
+	# dated units without their projects, and units whose projects no longer match them
+	todo = [a for a in plan["apartments"] if a["rows"] and a.get("sync") in ("new", "changed")]
+	if not todo:
+		return 0
 	stats = {"configurations": 0, "manifests": 0, "created": 0, "updated": 0, "on_final": 0, "kept_amended": []}
+	frappe.db.set_value("Pre Production Plan", doc.name, {"unit_import_status": "Creating", "unit_import_summary": ""}, update_modified=False)
+	frappe.db.commit()
 	try:
-		site_name = _site_name(doc)
-		# _plan also matches each unit to its project on the site (unit["match"]), when the site exists
-		plan = _plan(doc, _table_rows(doc), site_name, where=_where_apartment)
 		if plan["errors"]:
 			raise frappe.ValidationError("\n".join(plan["errors"]))
 		customer = _party_customer(doc)
 		site = _ensure_site(doc, site_name, customer)
-		spec_sheets = _unit_spec_sheets([a.get("unit") for a in plan["apartments"]])
-		total, done = max(1, len(plan["apartments"])), 0
+		spec_sheets = _unit_spec_sheets([a.get("unit") for a in todo])
+		total, done = len(todo), 0
 
 		for apt_type in plan["types"]:
+			apartments = [a for a in todo if a["type"] == apt_type["code"]]
+			if not apartments:
+				continue
 			code = build_configuration_code(apt_type["code"], site_name)
 			_ensure_configuration(code, apt_type["code"], site_name)
 			production = {
 				m["manifest"]: _upsert_production_manifest(apt_type["code"], site_name, code, m["manifest"], m["project_type"], stats)
 				for m in apt_type["manifests"]
 			}
-			apartments = [a for a in plan["apartments"] if a["type"] == apt_type["code"]]
 			# the type's configuration points at the manifests of its first apartment
 			first = {r["project_type"]: r["manifest"] for r in apartments[0]["rows"]}
 			slots = {CONFIGURATION_SLOT[pt]: production[m] for pt, m in first.items() if pt in CONFIGURATION_SLOT}
@@ -927,18 +933,18 @@ def build_unit_projects(tender: str):
 							frappe.db.set_value("Unit Manifest", unit["child"], "project", project, update_modified=False)
 				done += 1
 				if done % 10 == 0 or done == total:
-					frappe.publish_progress(done * 100 / total, title=_("Creating unit projects"), doctype="Pre Production Plan", docname=doc.name,
+					frappe.publish_progress(done * 100 / total, title=_("Making unit projects"), doctype="Pre Production Plan", docname=doc.name,
 					                        description=_("{0} of {1} apartments").format(done, total))
 			frappe.db.commit()
 
-		summary = _(
-			"Site {0}: {1} unit projects created, {2} updated; {3} apartment types and {4} manifests set up. {5} on their final manifest."
-		).format(site, stats["created"], stats["updated"], stats["configurations"], stats["manifests"], stats["on_final"])
+		summary = _("Site {0}: {1} unit projects created, {2} updated. {3} on their final manifest.").format(
+			site, stats["created"], stats["updated"], stats["on_final"])
 		if stats["kept_amended"]:
 			summary += " " + _("Kept the hand-amended manifest of {0}; see the comment on each.").format(", ".join(stats["kept_amended"]))
 		frappe.db.set_value("Pre Production Plan", doc.name, {"unit_import_status": "Completed", "unit_import_summary": summary, "project": site}, update_modified=False)
 		frappe.db.commit()
 		frappe.publish_realtime("tender_units_done", {"tender": doc.name, "ok": True, "site": site, "summary": summary}, user=frappe.session.user)
+		return total
 	except Exception:
 		frappe.db.rollback()
 		frappe.db.set_value("Pre Production Plan", tender, {"unit_import_status": "Failed", "unit_import_summary": frappe.get_traceback()[-4000:]}, update_modified=False)

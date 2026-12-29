@@ -3,7 +3,7 @@
 
 """Unit: one house or apartment on a Pre Production Plan (the schedule of accommodation): its number, where
 it is, its Unit Type (so its spec sheet), when it's due, and a row per fitted unit it gets (Kitchen, Robe 1,
-Robe 2, Utility...) with that row's manifest and, once Create Projects has run, its project. It keeps its
+Robe 2, Utility...) with that row's manifest and, once the unit has a Delivery Date, its project. It keeps its
 own Cabinet Vision drawings (the one after its site survey). The Tender Units page edits a plan's Units."""
 
 import frappe
@@ -51,11 +51,27 @@ class Unit(Document):
 			reschedule_unit_projects(self)
 			# and its row on the plan's rough-cut schedule shows it as the actual date (it takes over from the planned one)
 			frappe.db.set_value("Pre Production Plan Schedule", {"unit": self.name}, "delivery_date", self.delivery_date, update_modified=False)
+		self._queue_projects()
 		# the type's Units count; the Tender Units page saves many at once and refreshes once itself
 		if not self.flags.from_unit_editor:
 			from fitzgerald_kitchens.fitzgerald_kitchens.doctype.unit_type.unit_type import refresh_unit_types
 
 			refresh_unit_types(self.pre_production_plan)
+
+	def _queue_projects(self):
+		"""A unit gets its projects once it has a Delivery Date (none before: the rough-cut schedule plans its
+		materials until then). Any save of a dated unit, or of one that already has projects, queues its
+		plan's job, which makes what's missing and brings changed projects up to date."""
+		has_projects = any(r.project for r in self.manifests)
+		if not (self.delivery_date or has_projects):
+			return
+		from fitzgerald_kitchens.fitzgerald_kitchens.doctype.pre_production_plan.pre_production_plan_units import queue_unit_projects
+
+		if not queue_unit_projects(self.pre_production_plan):
+			frappe.msgprint(_("Unit {0} gets its projects once Pre Production Plan {1} has a Company.").format(
+				frappe.bold(self.number), self.pre_production_plan), alert=True)
+		elif not has_projects and self.manifests and not self.flags.from_unit_editor:
+			frappe.msgprint(_("Making unit {0}'s projects in the background.").format(frappe.bold(self.number)), alert=True)
 
 	def after_delete(self):
 		if not self.flags.from_unit_editor:

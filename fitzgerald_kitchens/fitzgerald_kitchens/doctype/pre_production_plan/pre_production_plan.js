@@ -138,7 +138,7 @@ function units_actions_html(p, frm) {
 	let status;
 	if (frm.doc.unit_import_status === "Creating") status = `<span class="indicator-pill orange">${__("Creating projects…")}</span>`;
 	else if (frm.doc.unit_import_status === "Failed" && created) status = `<span class="indicator-pill red">${__("Last sync failed")}</span>`;
-	else if (!created) status = `<span class="indicator-pill gray">${__("Projects not created yet")}</span>`;
+	else if (!created) status = `<span class="indicator-pill gray">${__("No projects yet: a unit gets them once it has a Delivery Date")}</span>`;
 	else if (!pending) status = `<span class="indicator-pill green">${__("All apartments in sync")}</span>`;
 	else status = `<span class="indicator-pill orange">${__("{0} to sync", [pending])}</span>`;
 

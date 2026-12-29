@@ -56,7 +56,7 @@ class TenderUnits {
 			data: this.data || null,
 			version: this.version,
 			saveErrors: this.save_errors || null,
-			// what the editor hands back: its units and checks, read at Save and Create Projects
+			// what the editor hands back: its units and checks, read at Save
 			onReady: (editor) => (this.editor = editor),
 			onDirty: () => this.set_dirty(true),
 		};
@@ -185,26 +185,20 @@ class TenderUnits {
 		const pending = (this.data.sync?.new || 0) + (this.data.sync?.changed || 0);
 		if (t.status === "Creating") return [__("Creating projects…"), "orange"];
 		if (t.status === "Failed" && t.project) return [__("Last sync failed"), "red"];
-		if (!t.project) return [__("Projects not created yet"), "gray"];
+		if (!t.project) return [__("No projects yet: a unit gets them once it has a Delivery Date"), "gray"];
 		return pending ? [__("{0} to sync", [pending]), "orange"] : [__("All in sync"), "green"];
 	}
 
 	update_actions() {
 		const t = this.data?.tender;
 		this.page.btn_primary.toggle(!!t?.can_write);
-		this.page.remove_inner_button(__("Create Projects"));
-		this.page.remove_inner_button(__("Sync Projects"));
 		this.page.remove_inner_button(__("View Site Project"));
 		if (!t) return;
-		const pending = (this.data.sync?.new || 0) + (this.data.sync?.changed || 0);
-		if (t.can_create_projects && t.status !== "Creating" && (!t.project || pending || this.dirty)) {
-			const label = t.project ? __("Sync Projects") : __("Create Projects");
-			this.page.add_inner_button(label, () => this.create_projects(!!t.project));
-		}
+		// no Create Projects: saving a unit with a Delivery Date makes its projects in the background
 		if (t.project) this.page.add_inner_button(__("View Site Project"), () => frappe.set_route("Form", "Project", t.project));
 	}
 
-	// ------------------------------------------------------------ save and projects
+	// ------------------------------------------------------------ save
 
 	save(after) {
 		if (!this.data || !this.editor) return;
@@ -233,36 +227,7 @@ class TenderUnits {
 		});
 	}
 
-	create_projects(syncing) {
-		if (!this.editor) return;
-		// the page can be saved with no units, but there's nothing to create from it
-		if (!this.editor.count()) return frappe.msgprint(__("Add the units first: there are none to create projects for."));
-		const { issues, counts } = this.editor.checks();
-		if (issues.length) {
-			return frappe.msgprint({ title: __("Fix these first"), indicator: "red", message: `<ul>${issues.map((i) => `<li>${frappe.utils.escape_html(i)}</li>`).join("")}</ul>` });
-		}
-		const off = counts.filter((c) => !c.ok).map((c) => `<li>${c.text}</li>`).join("");
-		const go = () => frappe.confirm(
-			(off ? `<p><b>${__("These don't match the plan:")}</b></p><ul>${off}</ul><p>${__("Go ahead anyway?")}</p>` : "") +
-			(syncing
-				? __("Update the projects to match these units, and create projects for new ones? Projects for units no longer here are kept.")
-				: __("Create the site, unit types and unit projects from these units?")),
-			() => frappe.call({
-				method: `${TU_METHOD}.create_unit_projects`,
-				args: { tender: this.data.tender.name },
-				freeze: true,
-				freeze_message: __("Starting..."),
-				callback: () => {
-					frappe.show_alert({ message: __("Working on the unit projects. This page updates when it's done."), indicator: "blue" });
-					this.load();
-				},
-			})
-		);
-		if (this.dirty) frappe.confirm(__("Save your changes first?"), () => this.save(go));
-		else go();
-	}
-
-	// ------------------------------------------------------------ the plan's settings for Create Projects
+	// ------------------------------------------------------------ the plan's settings for the unit projects
 
 	// Site Name and Company come from the plan and are shown, not changed, here; each spec sheet sets
 	// the project template its units' projects get
