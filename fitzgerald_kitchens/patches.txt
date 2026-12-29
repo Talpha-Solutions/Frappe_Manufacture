@@ -96,3 +96,4 @@ fitzgerald_kitchens.patches.v1_0.add_task_assignment_rules
 fitzgerald_kitchens.patches.v1_0.assign_tasks_to_whole_role
 fitzgerald_kitchens.patches.v1_0.task_roles_on_templates
 fitzgerald_kitchens.patches.v1_0.task_completion_settings #2 copy onto every open task
+fitzgerald_kitchens.patches.v1_0.cabinet_items_and_categories

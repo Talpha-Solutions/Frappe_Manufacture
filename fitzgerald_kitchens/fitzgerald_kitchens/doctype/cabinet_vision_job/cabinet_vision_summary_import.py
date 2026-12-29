@@ -167,26 +167,39 @@ def _read_tables(workbook, out: dict, materials: dict):
 				                                    get(r, "width"), get(r, "height"), get(r, "depth"), get(r, "catalog")))
 
 
-def _cabinet_row(room, number, name, width, height, depth, catalog) -> dict:
-	lowered = name.lower()
+def classify(name: str, width=0, height=0, depth=0, room: str | None = None) -> tuple[str, str]:
+	"""(category, cabinet type) of a Cabinets sheet row, by its name and its size: the sheet names cabinets by
+	their codes (B40, BE90R, WH900...), so a box (every side over 25mm, at least 250mm deep) is a cabinet; an
+	18mm piece is a panel; a row with no size, or in an accessories room, is an appliance or accessory. Tall from 1800mm high, Wall up to
+	400mm deep, else Base."""
+	lowered = (name or "").lower()
+	width, height, depth = flt(width), flt(height), flt(depth)
+	# an accessories room's rows (appliances, bags of fittings) carry placeholder sizes
+	if "accessor" in (room or "").lower():
+		return "Other", "Other"
 	if re.search(r"worktop|upstand|splashback", lowered):
 		category = "Worktop"
-	elif "plinth" in lowered:
+	elif re.search(r"plinth|kick", lowered):
 		category = "Toe Kick"
 	elif "filler" in lowered:
 		category = "Filler"
-	elif re.search(r"\bunit\b|drawer|robe|sink unit", lowered):
+	elif re.search(r"\bdoor\b|gable|panel|strap|cover|\bend\b", lowered):
+		category = "Other"  # a panel, door or end
+	elif re.search(r"\bunit\b|drawer|robe|sink unit", lowered) or (min(width, height, depth) > 25 and depth >= 250):
 		category = "Cabinet"
 	else:
-		category = "Other"  # gables, panels, accessories, appliances
+		category = "Other"  # appliances, accessories
 	if category != "Cabinet":
-		cabinet_type = "Other"
-	elif "wall" in lowered:
-		cabinet_type = "Wall"
-	elif re.search(r"tall|robe", lowered):
-		cabinet_type = "Tall"
-	else:
-		cabinet_type = "Base"
+		return category, "Other"
+	if "robe" in lowered or height >= 1800:
+		return category, "Tall"
+	if "wall" in lowered or (depth and depth <= 400):
+		return category, "Wall"
+	return category, "Base"
+
+
+def _cabinet_row(room, number, name, width, height, depth, catalog) -> dict:
+	category, cabinet_type = classify(name, width, height, depth, room)
 	return {"room": room, "cv_cabinet_id": int(flt(number)) or None, "cabinet_name": name, "category": category,
 	        "cabinet_type": cabinet_type, "catalog": catalog, "qty": 1,
 	        "width_mm": flt(width), "height_mm": flt(height), "depth_mm": flt(depth)}

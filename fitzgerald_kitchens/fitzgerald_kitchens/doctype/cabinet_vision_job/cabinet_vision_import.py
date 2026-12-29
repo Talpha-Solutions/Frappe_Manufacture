@@ -72,6 +72,10 @@ def import_job(job: str) -> dict:
 			counts = import_summary(doc)
 		else:
 			counts = _import(doc, read_export(doc.export_file))
+		# an Item for each cabinet and piece, before its manifests and labels are made from it
+		from fitzgerald_kitchens.fitzgerald_kitchens.utils.cabinet_items import ensure_cabinet_items
+
+		counts["cabinet_items"] = ensure_cabinet_items(job)
 	except Exception:
 		frappe.db.rollback()
 		frappe.db.set_value("Cabinet Vision Job", job, {"import_status": "Failed", "imported_on": now_datetime()})
