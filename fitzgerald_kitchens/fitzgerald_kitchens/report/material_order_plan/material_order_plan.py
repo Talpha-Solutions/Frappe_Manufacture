@@ -63,6 +63,11 @@ def get_plan(filters) -> list[dict]:
 	demand = [d for d in demand if d["item_code"]]
 	items = _item_details({d["item_code"] for d in demand})
 	stock = _stock(set(items), filters.get("warehouse"), filters.get("company"))
+	# stock this plan's own released units have reserved (their Work Orders) is theirs: their need is in the
+	# demand already, so it isn't taken off what's available as well
+	for item_code, qty in _reserved_by_plans(_plans(filters), set(items)).items():
+		if item_code in stock:
+			stock[item_code]["available"] += qty
 	window_end = add_days(as_on, 7 * cint(filters.get("window_weeks") or 4))
 
 	by_item = defaultdict(list)
@@ -359,6 +364,22 @@ def _item_details(item_codes: set) -> dict:
 	for i in items.values():
 		i.must_be_whole_number = i.stock_uom in whole
 	return items
+
+
+def _reserved_by_plans(plans: list[str], item_codes: set) -> dict:
+	"""Per item: what the plans' units' open Work Orders have reserved and not used yet."""
+	if not plans or not item_codes:
+		return {}
+	rows = frappe.db.sql(
+		"""select woi.item_code, sum(greatest(woi.required_qty - ifnull(woi.consumed_qty, 0), 0)) as qty
+		from `tabWork Order Item` woi
+		join `tabWork Order` wo on wo.name = woi.parent and wo.docstatus = 1 and wo.status not in ('Completed', 'Stopped', 'Closed', 'Cancelled')
+		join `tabProject` p on p.name = wo.project
+		join `tabUnit` u on u.name = p.fk_unit and u.pre_production_plan in %(plans)s
+		where woi.item_code in %(items)s
+		group by woi.item_code""",
+		{"plans": tuple(plans), "items": tuple(item_codes)}, as_dict=True)
+	return {r.item_code: flt(r.qty) for r in rows}
 
 
 def _stock(item_codes: set, warehouse: str | None, company: str | None) -> dict:
