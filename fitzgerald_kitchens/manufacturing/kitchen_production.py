@@ -25,6 +25,8 @@ Stock bookkeeping never stops the floor: a Job Card or stock entry that can't go
 order, materials not in stock) is left as a draft, logged and flagged, and the task still completes.
 """
 
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, get_datetime, now_datetime, time_diff_in_seconds
@@ -86,11 +88,17 @@ def on_task_update(doc, method=None):
 	Job Card (and Assembly makes the unit)."""
 	if not doc.project or doc.status != "Completed" or not doc.has_value_changed("status"):
 		return
-	if doc.type == "Programming":
-		release_to_production(doc.project)
-		release_house(doc.project)
-	elif doc.type in STAGES and doc.get("fk_job_card"):
-		complete_stage(doc)
+	# the BOM, Work Order, Job Cards and stock entries are the system's part of completing the task, not the
+	# person's: a designer completing Programming, or a machinist Cut, has no rights on them, and needn't
+	with as_system():
+		if doc.type == "Programming":
+			work_order = release_to_production(doc.project)
+			release_house(doc.project)
+			if work_order:
+				frappe.get_doc("Work Order", work_order).add_comment(
+					"Info", _("Released by {0} completing {1}.").format(frappe.utils.get_fullname(doc.modified_by), doc.name))
+		elif doc.type in STAGES and doc.get("fk_job_card"):
+			complete_stage(doc)
 
 
 def release_house(project: str) -> list[str]:
@@ -128,6 +136,20 @@ def release_house(project: str) -> list[str]:
 			_flag(_("{0} couldn't be released to production; release it from its project.").format(frappe.bold(p.project_name)),
 			      f"Release {other} with its house")
 	return made
+
+
+@contextmanager
+def as_system():
+	"""Run as Administrator, then back to the user (whose name is kept on the task that did it)."""
+	user = frappe.session.user
+	if user == "Administrator":
+		yield
+		return
+	frappe.set_user("Administrator")
+	try:
+		yield
+	finally:
+		frappe.set_user(user)
 
 
 def _project(project: str):
