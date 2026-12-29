@@ -69,10 +69,29 @@ class CabinetVisionJob(Document):
 
 @frappe.whitelist()
 def import_export_file(job: str) -> dict:
-	"""Build the job's rooms, cabinets, parts and materials from its attached export."""
+	"""Build the job's rooms, cabinets, parts and materials from its attached export, then its manifests."""
 	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_import import import_job
 
-	return import_job(job)
+	result = import_job(job)
+	return {**result, **auto_manifests(job)}
+
+
+def auto_manifests(job: str) -> dict:
+	"""The manifests made from a drawing as soon as it's imported (what Create Manifests does): the type's for
+	a type's drawing, the unit's final ones for a unit's own. Lines without an Item go in as they are, shown
+	as Unmapped, to be mapped in Requirements later (then Update Manifests). If they can't be made, the
+	import still stands and it says why."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_requirements import make_manifests
+
+	frappe.db.savepoint("fk_auto_manifests")
+	try:
+		made = make_manifests(job)
+	except Exception as e:
+		frappe.db.rollback(save_point="fk_auto_manifests")
+		frappe.log_error(title=f"Manifests from {job}", message=frappe.get_traceback())
+		frappe.clear_last_message()
+		return {"manifests_made": 0, "manifests_error": str(e) or _("see the Error Log")}
+	return {"manifests_made": len(made.get("manifests") or []), "flagged": made.get("flagged") or 0}
 
 
 @frappe.whitelist()
@@ -137,7 +156,7 @@ def _job_from_file(attached_to: str, attached_name: str, plan: str, unit_type: s
 	from fitzgerald_kitchens.fitzgerald_kitchens.doctype.cabinet_vision_job.cabinet_vision_import import import_job
 
 	result = import_job(job.name)
-	return {"job": job.name, **result}
+	return {"job": job.name, **result, **auto_manifests(job.name)}
 
 
 def _job_rows(filters: dict) -> list:

@@ -184,7 +184,16 @@ function unit_type_cv_html(frm, { jobs = [], fitted_units = [], can_create }) {
 					<tbody>${unit_rows}</tbody>
 				</table>
 			</div>
-			${fitted_units.some((u) => !u.manifest) ? `<div class="fk-ut-note">${__("Open the drawing and click Requirements to make the manifests.")}</div>` : ""}` : ""}`;
+			${fitted_units.some((u) => !u.manifest) ? `<div class="fk-ut-note">${__("Open the drawing and click Requirements, then Create Manifests.")}</div>` : ""}` : ""}`;
+}
+
+function cv_upload_alert(res) {
+	// the drawing's import, and the manifests made from it straight away
+	let message = __("{0}: {1} material lines imported", [res.job, res.materials || 0]);
+	if (res.manifests_error) message += ". " + __("The manifests couldn't be made ({0}): open the drawing and click Requirements.", [res.manifests_error]);
+	else if (res.manifests_made) message += ", " + __("{0} manifests made", [res.manifests_made]) +
+		(res.flagged ? ". " + __("{0} lines need an Item: map them in the drawing's Requirements.", [res.flagged]) : ".");
+	frappe.show_alert({ message, indicator: res.manifests_error || res.flagged ? "orange" : "green" }, 12);
 }
 
 // the file goes on the unit type, then becomes a Cabinet Vision job for it, imported straight away
@@ -201,7 +210,7 @@ function upload_unit_type_cv(frm) {
 				freeze_message: __("Importing from Cabinet Vision..."),
 				callback: (r) => {
 					const res = r.message || {};
-					frappe.show_alert({ message: __("{0}: {1} material lines imported.", [res.job, res.materials || 0]), indicator: "green" }, 8);
+					cv_upload_alert(res);
 					frm.reload_doc();
 				},
 				error: () => render_unit_type_cabinet_vision(frm),

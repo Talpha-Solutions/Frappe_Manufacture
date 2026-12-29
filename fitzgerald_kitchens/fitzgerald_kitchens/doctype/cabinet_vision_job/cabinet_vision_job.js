@@ -61,7 +61,12 @@ function import_export(frm) {
 			})
 			.then((r) => {
 				frm.reload_doc();
-				if (r.message) frappe.show_alert({ message: r.message.summary, indicator: "green" }, 8);
+				const res = r.message;
+				if (!res) return;
+				let message = res.summary;
+				if (res.manifests_error) message += " " + __("The manifests couldn't be made ({0}): click Requirements.", [res.manifests_error]);
+				else if (res.manifests_made) message += " " + __("{0} manifests made.", [res.manifests_made]);
+				frappe.show_alert({ message, indicator: res.manifests_error ? "orange" : "green" }, 10);
 			});
 
 	if (frm.doc.import_status === "Imported") {
