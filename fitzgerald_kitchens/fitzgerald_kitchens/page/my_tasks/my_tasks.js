@@ -749,37 +749,13 @@ class MyTasksPage {
 				frappe.confirm(question, () => this.call_task_update(method, task));
 				return;
 			}
-			const dialog = new frappe.ui.Dialog({
+			fitzgerald_kitchens.material_sheet.open({
 				title: __("Material used: {0}", [__(data.stage)]),
-				size: "large",
-				fields: [
-					{
-						fieldtype: "HTML",
-						options: `<p class="text-muted small">${__("Change each quantity to what was really used, and add anything else used. It comes out of {0} onto {1}.", [frappe.utils.escape_html(data.from || ""), frappe.utils.escape_html(data.to || __("the factory floor"))])}</p>`,
-					},
-					{
-						fieldname: "materials",
-						fieldtype: "Table",
-						cannot_add_rows: false,
-						in_place_edit: true,
-						data: data.lines.map((l) => ({ item_code: l.item_code, item_name: l.item_name, planned: l.planned, qty: l.qty, uom: l.uom })),
-						fields: [
-							{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1, columns: 4,
-								get_query: () => ({ filters: { is_stock_item: 1, disabled: 0 } }) },
-							{ fieldname: "planned", fieldtype: "Float", label: __("Planned"), in_list_view: 1, read_only: 1, columns: 2 },
-							{ fieldname: "qty", fieldtype: "Float", label: __("Used"), in_list_view: 1, reqd: 1, columns: 2 },
-							{ fieldname: "uom", fieldtype: "Data", label: __("Unit"), in_list_view: 1, read_only: 1, columns: 2 },
-						],
-					},
-				],
-				primary_action_label: __("Complete"),
-				primary_action: (values) => {
-					const materials = (values.materials || []).filter((m) => m.item_code).map((m) => ({ item_code: m.item_code, qty: flt(m.qty) }));
-					dialog.hide();
-					this.call_task_update(method, task, { materials: JSON.stringify(materials) });
-				},
+				intro: __("Set each to what was really used, and add anything else. It comes out of {0} onto {1}.", [data.from || "", data.to || __("the factory floor")]),
+				lines: data.lines.map((l) => ({ item_code: l.item_code, item_name: l.item_name, planned: l.planned, qty: l.qty, uom: l.uom })),
+				primary_label: __("Complete"),
+				on_submit: (materials) => this.call_task_update(method, task, { materials: JSON.stringify(materials) }),
 			});
-			dialog.show();
 		});
 	}
 

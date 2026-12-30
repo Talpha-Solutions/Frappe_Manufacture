@@ -638,30 +638,13 @@ class TaskScanPage {
 	}
 
 	ask_materials(qr_text, info) {
-		const d = new frappe.ui.Dialog({
+		fitzgerald_kitchens.material_sheet.open({
 			title: __("Material used on {0}", [info.code]),
-			fields: [
-				{ fieldtype: "HTML", options: `<div class="text-muted small">${frappe.utils.escape_html(info.name || "")}. ${__("Enter what went on this cabinet; leave the rest at 0.")}</div>` },
-				{
-					fieldname: "materials",
-					fieldtype: "Table",
-					cannot_delete_all_rows: false,
-					in_place_edit: true,
-					data: info.lines,
-					fields: [
-						{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, columns: 5 },
-						{ fieldname: "qty", fieldtype: "Float", label: __("Used"), in_list_view: 1, columns: 2 },
-						{ fieldname: "uom", fieldtype: "Data", label: __("Unit"), in_list_view: 1, read_only: 1, columns: 2 },
-					],
-				},
-			],
-			primary_action_label: __("Save scan"),
-			primary_action: (values) => {
-				d.hide();
-				this.record_scan(qr_text, (values.materials || []).filter((m) => m.item_code && flt(m.qty) > 0));
-			},
+			intro: __("{0}: tap + for each one fitted. Leave the rest at 0.", [info.name || info.code]),
+			lines: info.lines,
+			primary_label: __("Save scan"),
+			on_submit: (materials) => this.record_scan(qr_text, materials),
 		});
-		d.show();
 	}
 
 	record_scan(qr_text, materials) {

@@ -28,7 +28,11 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/fitzgerald_kitchens/css/fitzgerald_kitchens.css"
-app_include_js = "/assets/fitzgerald_kitchens/js/project_sidebar.js"
+app_include_js = [
+	"/assets/fitzgerald_kitchens/js/project_sidebar.js",
+	# the phone-friendly "material used" form (My Tasks, the Assembly scan page)
+	"/assets/fitzgerald_kitchens/js/material_sheet.js",
+]
 
 # include js, css files in header of web template
 web_include_css = "/assets/fitzgerald_kitchens/css/portal_sidebar.css"
