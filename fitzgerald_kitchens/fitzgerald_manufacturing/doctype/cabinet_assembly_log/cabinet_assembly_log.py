@@ -3,7 +3,7 @@
 
 """Cabinet Assembly Log: one cabinet of a unit (a Delivery Manifest line, by its label code) being assembled.
 Cabinet makers clock on, pause, resume and clock off on the Cabinet Assembly page; each stretch is a session.
-Working minutes leave out breaks and time after the shift (shift.working_minutes). When every cabinet of the
+Working minutes leave out breaks and time outside the maker's shift (Shift Type: shift.working_minutes). When every cabinet of the
 unit is done, its Assembly task completes (manufacturing/cabinet_assembly.py)."""
 
 import frappe
@@ -23,7 +23,7 @@ class CabinetAssemblyLog(Document):
 			             title=_("Already logged"))
 		total = 0.0
 		for s in self.sessions:
-			s.working_minutes = working_minutes(s.from_time, s.to_time) if s.to_time else 0
+			s.working_minutes = working_minutes(s.from_time, s.to_time, s.employee) if s.to_time else 0
 			total += s.working_minutes
 		self.working_minutes = round(total, 2)
 		starts = [get_datetime(s.from_time) for s in self.sessions if s.from_time]

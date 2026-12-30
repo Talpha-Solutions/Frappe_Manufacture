@@ -23,7 +23,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime
 
-from fitzgerald_kitchens.manufacturing.shift import BREAKS, SHIFT_END, SHIFT_START, is_break, working_minutes, working_periods
+from fitzgerald_kitchens.manufacturing.shift import is_break, shift_bounds, shift_summary, working_minutes, working_periods
 
 ACCESS_ROLES = frozenset({"My Tasks User", "Manufacturing User", "Manufacturing Manager", "System Manager", "Administrator"})
 # the Delivery Manifest lines assembled one by one (panels, worktops, appliances aren't)
@@ -156,7 +156,7 @@ def _session_minutes(log, at) -> float:
 	"""A log's working minutes so far, its open session counted up to `at`."""
 	total = 0.0
 	for s in log.get("sessions") or []:
-		total += working_minutes(s.from_time, s.to_time or at)
+		total += working_minutes(s.from_time, s.to_time or at, s.employee)
 	return round(total, 2)
 
 
@@ -208,13 +208,7 @@ def get_kitchen(project: str, employee: str | None = None) -> dict:
 	        "task_status": task.status if task else None, "cabinets": cabinets, "total": len(cabinets), "done": done,
 	        "progress": round(done / len(cabinets) * 100) if cabinets else 0,
 	        "current": _log_state(frappe.get_doc("Cabinet Assembly Log", current), at) if current else None,
-	        "employee": me, "on_break": is_break(at), "server_now": str(at), "shift": _shift()}
-
-
-def _shift() -> dict:
-	"""The shift for the page's live timer (it counts the way working_minutes does)."""
-	hm = lambda t: t.strftime("%H:%M")
-	return {"start": hm(SHIFT_START), "end": hm(SHIFT_END), "breaks": [[hm(a), hm(b)] for a, b in BREAKS]}
+	        "employee": me, "on_break": is_break(at, me), "server_now": str(at), "shift": shift_summary(me, at)}
 
 
 @frappe.whitelist()
@@ -424,11 +418,11 @@ def _merge(intervals: list[tuple]) -> list[tuple]:
 	return out
 
 
-def _working_parts(start: datetime, end: datetime) -> list[tuple]:
-	"""The parts of a stretch that fall in working periods (the same rule as working_minutes)."""
-	parts, day = [], start.date()
+def _working_parts(start: datetime, end: datetime, employee: str | None = None) -> list[tuple]:
+	"""The parts of a stretch that fall in the person's working periods (the same rule as working_minutes)."""
+	parts, day = [], start.date() - timedelta(days=1)
 	while day <= end.date():
-		for p_start, p_end in working_periods(day):
+		for p_start, p_end in working_periods(day, employee):
 			s, e = max(start, p_start), min(end, p_end)
 			if e > s:
 				parts.append((s, e))
@@ -452,13 +446,15 @@ def _free(start: datetime, end: datetime, blocked: list[tuple]) -> list[tuple]:
 	return out
 
 
-def _after_shift_windows(start: datetime):
-	"""Time outside the shift from `start` on: each evening from the shift's end to the next morning's start."""
+def _after_shift_windows(start: datetime, employee: str | None = None):
+	"""Time outside the person's shift from `start` on: each gap from a shift's end to the next one's start."""
 	day = start.date() - timedelta(days=1)
-	while True:
-		w_start = datetime.combine(day, SHIFT_END)
-		w_end = datetime.combine(day + timedelta(days=1), SHIFT_START)
-		if w_end > start:
+	for _ in range(370):
+		today, tomorrow = shift_bounds(day, employee), shift_bounds(day + timedelta(days=1), employee)
+		if not today or not tomorrow:
+			return  # no shift: there's no time outside it
+		w_start, w_end = today[1], tomorrow[0]
+		if w_end > start and w_end > w_start:
 			yield max(w_start, start), w_end
 		day += timedelta(days=1)
 
@@ -493,7 +489,7 @@ def time_logs_for_task(task: str) -> list[dict]:
 	pieces = []
 	for (employee, label), stretches in by_piece.items():
 		for start, end in _merge(stretches):
-			pieces.extend((employee, s, e, label) for s, e in _working_parts(start, end))
+			pieces.extend((employee, s, e, label) for s, e in _working_parts(start, end, employee))
 	if not pieces:
 		return []
 	pieces.sort(key=lambda p: (p[1], p[0] or ""))
@@ -517,7 +513,7 @@ def time_logs_for_task(task: str) -> list[dict]:
 		# the rest after the shift, in the first free time
 		if left > timedelta(0):
 			blocked = _merge(placed + busy.get(employee, []))
-			for w_start, w_end in _after_shift_windows(start):
+			for w_start, w_end in _after_shift_windows(start, employee):
 				for s, e in _free(w_start, w_end, blocked):
 					take = min(e - s, left)
 					logs.append({"employee": employee, "from_time": s, "to_time": s + take, "piece": label})

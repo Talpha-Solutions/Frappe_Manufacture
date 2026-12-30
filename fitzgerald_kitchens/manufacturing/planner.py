@@ -19,7 +19,7 @@ from frappe import _
 from frappe.utils import add_days, getdate, today
 
 from fitzgerald_kitchens.manufacturing.kitchen_production import OPERATIONS
-from fitzgerald_kitchens.manufacturing.shift import SHIFT_END, SHIFT_START
+from fitzgerald_kitchens.manufacturing.shift import shift_bounds
 
 PLANNER_ROLES = {"Manufacturing Manager", "Manufacturing User", "System Manager"}
 STAGE_ORDER = {op: i for i, (op, _wt) in enumerate(OPERATIONS)}
@@ -202,8 +202,9 @@ def move_job(job_card: str, start: str, workstation: str | None = None, days: in
 	end = _add_working(day, length - 1, holidays)
 	frappe.db.set_value("Job Card", job_card, {
 		"workstation": workstation or None,
-		"expected_start_date": datetime.combine(day, SHIFT_START),
-		"expected_end_date": datetime.combine(end, SHIFT_END),
+		# the factory's shift (Shift Type), else the whole day
+		"expected_start_date": (shift_bounds(day) or (datetime.combine(day, datetime.min.time()),))[0],
+		"expected_end_date": (shift_bounds(end) or (None, datetime.combine(end, datetime.max.time().replace(microsecond=0))))[1],
 	})
 	if task:
 		frappe.db.set_value("Task", task.name, {"exp_start_date": day, "exp_end_date": end})

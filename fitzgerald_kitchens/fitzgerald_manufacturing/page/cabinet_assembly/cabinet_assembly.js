@@ -446,7 +446,10 @@ class CabinetAssemblyPage {
 		const state = this.shift_state(this.now());
 		const $badge = this.$wrapper.find(".cab-asm-shift-badge");
 		$badge.removeClass("is-break is-off is-on");
-		if (state === "working") {
+		if (state === "working" && this.in_overtime(this.now())) {
+			// outside the shift's hours, counted as overtime (its Shift Type allows it)
+			$badge.addClass("is-on").text(__("Overtime"));
+		} else if (state === "working") {
 			$badge.addClass("is-on").text(__("Shift on"));
 		} else if (state === "break") {
 			$badge.addClass("is-break").text(__("Break"));
@@ -604,6 +607,20 @@ class CabinetAssemblyPage {
 		}
 		out.push([at(start), at(shift.end)]);
 		return out;
+	}
+
+	in_overtime(moment) {
+		const shift = this.data?.shift;
+		if (!shift?.overtime || !shift.shift_start) {
+			return false;
+		}
+		const at = (hm) => {
+			const [h, m] = hm.split(":").map(Number);
+			const d = new Date(moment);
+			d.setHours(h, m, 0, 0);
+			return d;
+		};
+		return moment < at(shift.shift_start) || moment >= at(shift.shift_end);
 	}
 
 	shift_state(moment) {
