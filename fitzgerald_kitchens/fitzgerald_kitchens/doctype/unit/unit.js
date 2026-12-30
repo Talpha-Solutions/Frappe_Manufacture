@@ -272,7 +272,7 @@ function upload_unit_cv(frm) {
 
 // ---------------------------------------------------------------- Production
 // Each fitted unit's factory story: where it is, each stage (who, when, hours, machine, material, Job Card), its
-// cost against budget, what happened to the stock in words, and its pieces.
+// cost against budget, and its pieces.
 
 function render_unit_production(frm) {
 	const field = frm.fields_dict.production_html;
@@ -331,11 +331,6 @@ function render_unit_production(frm) {
 					</div>
 					${!c.labour_cost && c.labour_hours ? `<div class="text-muted small">${__("Labour shows €0 until costing rates are set for the activities or employees.")}</div>` : ""}`
 					: `<div class="text-muted">${__("No Work Order yet: it's made when Programming is completed.")}</div>`;
-				const story = u.story.length
-					? `<ul class="fk-prod-story">${u.story
-							.map((s) => `<li><span class="text-muted">${date(s.date)}</span> ${esc(s.text)} · <b>${money(s.value)}</b> <span class="small">${entries(s.entries)}</span></li>`)
-							.join("")}</ul>`
-					: `<div class="text-muted">${__("No stock has moved for it yet.")}</div>`;
 				const pieces = u.pieces.length
 					? u.pieces
 							.map((p) => `<div class="fk-prod-piece">${link("Task", p.task, __(p.stage))}<div class="fk-prod-bar"><span style="width:${p.total ? Math.round((p.scanned / p.total) * 100) : 0}%"></span></div><div class="small">${__("{0} of {1} scanned", [p.scanned, p.total])}</div></div>`)
@@ -356,7 +351,6 @@ function render_unit_production(frm) {
 						<div><div class="fk-prod-sub">${__("Cost")}</div>${cost}</div>
 						<div><div class="fk-prod-sub">${__("Pieces")}</div>${pieces || `<div class="text-muted">${__("No pieces yet.")}</div>`}${stock}</div>
 					</div>
-					<div class="fk-prod-sub">${__("What happened to the stock")}</div>${story}
 				</div>`;
 			});
 			$wrapper.html(`
@@ -376,8 +370,6 @@ function render_unit_production(frm) {
 					.fk-prod-piece { margin-bottom: 8px; }
 					.fk-prod-bar { height: 6px; background: var(--gray-200); border-radius: 3px; margin: 4px 0 2px; overflow: hidden; }
 					.fk-prod-bar span { display: block; height: 100%; background: var(--green-500); }
-					.fk-prod-story { padding-left: 18px; margin: 0; }
-					.fk-prod-story li { margin-bottom: 4px; }
 				</style>
 				${cards.join("") || `<div class="text-muted">${__("No projects found.")}</div>`}`);
 		},
