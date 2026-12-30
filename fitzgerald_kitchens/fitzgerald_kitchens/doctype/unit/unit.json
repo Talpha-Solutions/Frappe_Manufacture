@@ -27,9 +27,12 @@
   "manifest_lines_html",
   "section_cabinet_vision",
   "cabinet_vision_html",
-  "connections_tab",
+  "production_tab",
   "section_progress",
-  "progress_html"
+  "progress_html",
+  "section_production",
+  "production_html",
+  "connections_tab"
  ],
  "fields": [
   {
@@ -170,6 +173,22 @@
    "fieldname": "progress_html",
    "fieldtype": "HTML",
    "label": "Progress HTML"
+  },
+  {
+   "fieldname": "production_tab",
+   "fieldtype": "Tab Break",
+   "label": "Production"
+  },
+  {
+   "fieldname": "section_production",
+   "fieldtype": "Section Break",
+   "label": "Factory, Cost & Pieces",
+   "depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "production_html",
+   "fieldtype": "HTML",
+   "label": "Production HTML"
   }
  ],
  "grid_page_length": 50,
@@ -196,7 +215,7 @@
    "group": "Cabinet Vision"
   }
  ],
- "modified": "2026-12-29 15:51:21.254027",
+ "modified": "2026-12-30 15:40:25.314018",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Unit",

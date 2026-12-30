@@ -231,3 +231,134 @@ def get_unit_progress(unit: str) -> dict:
 			"next": nxt,
 		})
 	return {"projects": out, "can_read": True}
+
+
+# ---------------------------------------------------------------- Production tab
+
+PRODUCTION_STAGES = ["Cut", "Edge", "Drill", "Assembly"]
+SCAN_STAGES = ["Assembly", "Despatch", "Delivery"]
+
+
+@frappe.whitelist()
+def get_unit_production(unit: str) -> dict:
+	"""The Production tab of a Unit: for each of its fitted units (Kitchen, Robe 1...) where it is, each factory
+	stage (who, when, hours, machine, material, Job Card), its cost against budget, what happened to the stock in
+	plain words, and its pieces (scanned at each stage, and where they are)."""
+	doc = frappe.get_doc("Unit", unit)
+	doc.check_permission("read")
+	out = []
+	for row in doc.manifests:
+		if row.project and frappe.db.exists("Project", row.project):
+			out.append(_fitted_unit_production(row.project))
+	return {"fitted_units": out}
+
+
+def _fitted_unit_production(project: str) -> dict:
+	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import get_task_label_scan_state
+	from fitzgerald_kitchens.fitzgerald_kitchens.report.kitchen_cost_vs_budget.kitchen_cost_vs_budget import _made_on, _row
+
+	p = frappe.db.get_value("Project", project, ["name", "project_name", "project_type", "status", "fk_unit"], as_dict=True)
+	parts = [s.strip() for s in (p.project_name or "").split("|")]
+	label = parts[1] if len(parts) > 2 else (p.project_type or p.name)
+	tasks = frappe.get_all("Task", filters={"project": project, "status": ["not in", ["Cancelled", "Template"]]},
+	                       fields=["name", "type", "status", "completed_on", "exp_start_date", "exp_end_date", "fk_job_card", "modified_by"])
+	by_type = {t.type: t for t in tasks}
+	wo = frappe.db.get_value("Work Order", {"project": project, "docstatus": 1},
+	                         ["name", "project", "status", "bom_no", "qty", "produced_qty", "production_item"], as_dict=True)
+
+	# who worked on each task, and how long (submitted and draft timesheets)
+	who, hours = {}, {}
+	for l in frappe.db.sql("""select td.task, td.hours, ts.employee_name from `tabTimesheet Detail` td
+		join `tabTimesheet` ts on ts.name = td.parent where ts.docstatus < 2 and td.project = %s""", project, as_dict=True):
+		who.setdefault(l.task, set()).add(l.employee_name)
+		hours[l.task] = hours.get(l.task, 0) + (l.hours or 0)
+
+	# stock moved for each stage (Material Transfer onto the factory floor, linked to its task)
+	moved = {}
+	for se in frappe.get_all("Stock Entry", filters={"project": project, "docstatus": 1, "purpose": "Material Transfer"},
+	                         fields=["name", "fk_task", "total_outgoing_value", "posting_date"], order_by="posting_date, creation"):
+		stage = next((t.type for t in tasks if t.name == se.fk_task), None) or "Other"
+		m = moved.setdefault(stage, {"value": 0.0, "entries": [], "date": se.posting_date})
+		m["value"] += se.total_outgoing_value or 0
+		m["entries"].append(se.name)
+
+	stages = []
+	for stage in PRODUCTION_STAGES:
+		t = by_type.get(stage)
+		if not t:
+			continue
+		jc = frappe.db.get_value("Job Card", t.fk_job_card, ["name", "workstation", "status", "total_time_in_mins"], as_dict=True) if t.fk_job_card else None
+		stages.append({
+			"stage": stage, "task": t.name, "status": t.status, "completed_on": t.completed_on,
+			"who": ", ".join(sorted(who.get(t.name, []))), "hours": round(hours.get(t.name, 0), 2),
+			"machine": jc.workstation if jc else None, "job_card": jc.name if jc else None, "job_card_status": jc.status if jc else None,
+			"material": round(moved.get(stage, {}).get("value", 0), 2), "entries": moved.get(stage, {}).get("entries", []),
+		})
+
+	cost, story, made = None, [], None
+	if wo:
+		made = _made_on([wo.name]).get(wo.name)
+		cost = _row(wo, p, frappe._dict(), "Made" if wo.status == "Completed" else "In Production", made)
+		cost = {k: cost[k] for k in ("budget", "actual", "variance", "variance_pct", "material", "labour_hours", "labour_cost", "machine_cost")}
+		story = _stock_story(project, wo, moved)
+
+	pieces = []
+	for stage in SCAN_STAGES:
+		t = by_type.get(stage)
+		if t:
+			s = get_task_label_scan_state(t.name)
+			pieces.append({"stage": stage, "task": t.name, "scanned": s.get("scanned", 0), "total": s.get("total_labels", 0)})
+	in_stock = frappe.db.sql("""select sle.warehouse, sum(sle.actual_qty) qty from `tabStock Ledger Entry` sle
+		join `tabItem` i on i.name = sle.item_code where sle.project = %s and sle.is_cancelled = 0 and i.item_group = 'Cabinet Part'
+		group by sle.warehouse having sum(sle.actual_qty) > 0""", project, as_dict=True)
+
+	return {
+		"project": project, "label": label, "status": _where(by_type, wo, made),
+		"pending_final": final_manifest_pending(project),
+		"work_order": wo.name if wo else None, "work_order_status": wo.status if wo else None, "made_on": made,
+		"stages": stages, "cost": cost, "story": story, "pieces": pieces,
+		"in_stock": [{"warehouse": r.warehouse, "qty": r.qty} for r in in_stock],
+	}
+
+
+def _where(by_type: dict, wo, made) -> str:
+	"""Where the fitted unit is, in words."""
+	for stage in ("Sign-off", "Fitting", "Delivery", "Despatch"):
+		t = by_type.get(stage)
+		if t and t.status == "Completed":
+			return _("Signed off") if stage == "Sign-off" else _("{0} done").format(_(stage))
+	if made:
+		return _("Made, ready for despatch")
+	if wo:
+		current = next((s for s in PRODUCTION_STAGES if by_type.get(s) and by_type[s].status != "Completed"), None)
+		return _("In production: {0}").format(_(current)) if current else _("In production")
+	for stage in ("Programming", "Drawing", "Survey"):
+		t = by_type.get(stage)
+		if t and t.status == "Completed":
+			return _("{0} done").format(_(stage))
+	return _("Not started")
+
+
+def _stock_story(project: str, wo, moved: dict) -> list[dict]:
+	"""What happened to the stock for it, in order and in words."""
+	story = []
+	words = {"Cut": _("Boards moved to the factory floor for cutting"), "Edge": _("Edging moved to the factory floor"),
+	         "Drill": _("Drilling material moved to the factory floor")}
+	for stage in PRODUCTION_STAGES + ["Other"]:
+		m = moved.get(stage)
+		if not m:
+			continue
+		if stage == "Assembly":
+			text = _("Hardware moved to the floor as {0} cabinets were scanned").format(len(m["entries"]))
+		else:
+			text = words.get(stage, _("Material moved to the factory floor"))
+		story.append({"date": m["date"], "text": text, "value": round(m["value"], 2), "entries": m["entries"]})
+	for se in frappe.get_all("Stock Entry", filters={"project": project, "docstatus": 1, "purpose": ["in", ["Manufacture", "Repack"]]},
+	                         fields=["name", "purpose", "posting_date", "total_incoming_value"], order_by="posting_date, creation"):
+		if se.purpose == "Manufacture":
+			text = _("{0} made from everything on the floor").format(wo.production_item)
+		else:
+			count = frappe.db.sql("select sum(qty) from `tabStock Entry Detail` where parent = %s and t_warehouse is not null and t_warehouse != ''", se.name)[0][0] or 0
+			text = _("Split into its {0} pieces, now in stock for despatch").format(int(count))
+		story.append({"date": se.posting_date, "text": text, "value": round(se.total_incoming_value or 0, 2), "entries": [se.name]})
+	return story

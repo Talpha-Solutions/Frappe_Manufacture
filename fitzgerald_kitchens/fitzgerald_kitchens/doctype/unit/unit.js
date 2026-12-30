@@ -21,6 +21,7 @@ frappe.ui.form.on("Unit", {
 		render_unit_cabinet_vision(frm);
 		render_unit_manifest_lines(frm);
 		render_unit_progress(frm);
+		render_unit_production(frm);
 	},
 });
 
@@ -265,5 +266,120 @@ function upload_unit_cv(frm) {
 				},
 				error: () => render_unit_cabinet_vision(frm),
 			}),
+	});
+}
+
+
+// ---------------------------------------------------------------- Production
+// Each fitted unit's factory story: where it is, each stage (who, when, hours, machine, material, Job Card), its
+// cost against budget, what happened to the stock in words, and its pieces.
+
+function render_unit_production(frm) {
+	const field = frm.fields_dict.production_html;
+	if (!field || frm.is_new()) return;
+	const $wrapper = field.$wrapper;
+	const requested = frm.doc.name;
+	const esc = frappe.utils.escape_html;
+	if (!(frm.doc.manifests || []).some((r) => r.project)) {
+		$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("Nothing in production yet: projects are made once the unit has a Delivery Date.")}</div>`);
+		return;
+	}
+	$wrapper.html(`<div class="text-muted" style="padding: 8px 0;">${__("Loading...")}</div>`);
+	frappe.call({
+		method: `${UNIT_METHOD}.get_unit_production`,
+		args: { unit: requested },
+		callback(r) {
+			if (requested !== frm.doc.name) return;
+			const units = (r.message || {}).fitted_units || [];
+			const money = (v) => format_currency(v || 0);
+			const date = (d) => (d ? frappe.datetime.str_to_user(String(d).slice(0, 10)) : "");
+			const link = (doctype, name, text) =>
+				name ? `<a href="/app/${frappe.router.slug(doctype)}/${encodeURIComponent(name)}">${esc(text || name)}</a>` : "";
+			const entries = (list) =>
+				list.length === 1
+					? link("Stock Entry", list[0], __("1 entry"))
+					: list.length
+					? `<a href="/app/stock-entry?name=${encodeURIComponent(JSON.stringify(["in", list]))}">${__("{0} entries", [list.length])}</a>`
+					: "";
+			const pill = (status) => {
+				const colour = { Completed: "green", Working: "orange", Open: "gray", Overdue: "red" }[status] || "gray";
+				return `<span class="indicator-pill ${colour}">${esc(__(status || ""))}</span>`;
+			};
+
+			const cards = units.map((u) => {
+				const stage_rows = u.stages
+					.map(
+						(s) => `<tr>
+							<td><b>${esc(__(s.stage))}</b></td>
+							<td>${pill(s.status)}${s.completed_on ? `<div class="text-muted small">${date(s.completed_on)}</div>` : ""}</td>
+							<td>${esc(s.who || "—")}</td>
+							<td class="text-right">${s.hours ? s.hours.toFixed(2) + " h" : "—"}</td>
+							<td>${esc(s.machine || "—")}</td>
+							<td class="text-right">${s.material ? money(s.material) : "—"}${s.entries.length ? `<div class="small">${entries(s.entries)}</div>` : ""}</td>
+							<td>${link("Job Card", s.job_card) || "—"}</td>
+						</tr>`
+					)
+					.join("");
+				const c = u.cost;
+				const cost = c
+					? `<div class="fk-prod-cost">
+						<div><div class="fk-prod-k">${__("Budget")}</div><div class="fk-prod-v">${money(c.budget)}</div></div>
+						<div><div class="fk-prod-k">${__("Actual so far")}</div><div class="fk-prod-v">${money(c.actual)}</div></div>
+						<div><div class="fk-prod-k">${__("Variance")}</div><div class="fk-prod-v" style="color:${c.variance > 0 ? "var(--red-600)" : "var(--green-600)"}">${money(c.variance)}${c.variance_pct != null ? ` (${c.variance_pct.toFixed(1)}%)` : ""}</div></div>
+						<div><div class="fk-prod-k">${__("Material")}</div><div class="fk-prod-v">${money(c.material)}</div></div>
+						<div><div class="fk-prod-k">${__("Labour")}</div><div class="fk-prod-v">${c.labour_hours.toFixed(2)} h · ${money(c.labour_cost)}</div></div>
+					</div>
+					${!c.labour_cost && c.labour_hours ? `<div class="text-muted small">${__("Labour shows €0 until costing rates are set for the activities or employees.")}</div>` : ""}`
+					: `<div class="text-muted">${__("No Work Order yet: it's made when Programming is completed.")}</div>`;
+				const story = u.story.length
+					? `<ul class="fk-prod-story">${u.story
+							.map((s) => `<li><span class="text-muted">${date(s.date)}</span> ${esc(s.text)} · <b>${money(s.value)}</b> <span class="small">${entries(s.entries)}</span></li>`)
+							.join("")}</ul>`
+					: `<div class="text-muted">${__("No stock has moved for it yet.")}</div>`;
+				const pieces = u.pieces.length
+					? u.pieces
+							.map((p) => `<div class="fk-prod-piece">${link("Task", p.task, __(p.stage))}<div class="fk-prod-bar"><span style="width:${p.total ? Math.round((p.scanned / p.total) * 100) : 0}%"></span></div><div class="small">${__("{0} of {1} scanned", [p.scanned, p.total])}</div></div>`)
+							.join("")
+					: "";
+				const stock = u.in_stock.length
+					? `<div class="small text-muted" style="margin-top:6px">${__("In stock now")}: ${u.in_stock.map((s) => `${esc(s.warehouse)} × ${s.qty}`).join(", ")}</div>`
+					: "";
+				return `<div class="fk-prod-card">
+					<div class="fk-prod-head">
+						<div><span class="fk-prod-title">${link("Project", u.project, u.label)}</span>
+							${u.pending_final ? `<span class="indicator-pill orange">${__("Waiting for final drawing")}</span>` : ""}</div>
+						<div><span class="indicator-pill blue">${esc(u.status)}</span>
+							${u.work_order ? `<span class="small" style="margin-left:6px">${link("Work Order", u.work_order)} · ${esc(__(u.work_order_status))}</span>` : ""}</div>
+					</div>
+					${stage_rows ? `<table class="fk-prod-table"><thead><tr><th>${__("Stage")}</th><th>${__("Status")}</th><th>${__("Who")}</th><th class="text-right">${__("Time")}</th><th>${__("Machine")}</th><th class="text-right">${__("Material")}</th><th>${__("Job Card")}</th></tr></thead><tbody>${stage_rows}</tbody></table>` : ""}
+					<div class="fk-prod-grid">
+						<div><div class="fk-prod-sub">${__("Cost")}</div>${cost}</div>
+						<div><div class="fk-prod-sub">${__("Pieces")}</div>${pieces || `<div class="text-muted">${__("No pieces yet.")}</div>`}${stock}</div>
+					</div>
+					<div class="fk-prod-sub">${__("What happened to the stock")}</div>${story}
+				</div>`;
+			});
+			$wrapper.html(`
+				<style>
+					.fk-prod-card { border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+					.fk-prod-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+					.fk-prod-title { font-size: var(--text-lg); font-weight: var(--weight-semibold); margin-right: 8px; }
+					.fk-prod-table { width: 100%; margin-bottom: 12px; }
+					.fk-prod-table th { font-size: var(--text-sm); color: var(--text-muted); font-weight: var(--weight-regular); padding: 6px 8px; border-bottom: 1px solid var(--border-color); }
+					.fk-prod-table td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+					.fk-prod-grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 12px; }
+					@media (max-width: 768px) { .fk-prod-grid { grid-template-columns: 1fr; } }
+					.fk-prod-sub { font-size: var(--text-sm); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 8px; }
+					.fk-prod-cost { display: flex; flex-wrap: wrap; gap: 18px; }
+					.fk-prod-k { font-size: var(--text-sm); color: var(--text-muted); }
+					.fk-prod-v { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+					.fk-prod-piece { margin-bottom: 8px; }
+					.fk-prod-bar { height: 6px; background: var(--gray-200); border-radius: 3px; margin: 4px 0 2px; overflow: hidden; }
+					.fk-prod-bar span { display: block; height: 100%; background: var(--green-500); }
+					.fk-prod-story { padding-left: 18px; margin: 0; }
+					.fk-prod-story li { margin-bottom: 4px; }
+				</style>
+				${cards.join("") || `<div class="text-muted">${__("No projects found.")}</div>`}`);
+		},
 	});
 }
