@@ -437,8 +437,7 @@ def complete_stage(task):
 		jc.set("time_logs", [])
 		for log in logs:
 			jc.append("time_logs", {"employee": log.get("employee"), "from_time": log["from_time"], "to_time": log["to_time"],
-			                        "time_in_mins": flt(time_diff_in_seconds(log["to_time"], log["from_time"])) / 60, "completed_qty": 0,
-			                        "fk_piece": log.get("piece")})
+			                        "time_in_mins": flt(time_diff_in_seconds(log["to_time"], log["from_time"])) / 60, "completed_qty": 0})
 		if not jc.time_logs:
 			# completed without time booked: a zero-length log carries the completed quantity
 			moment = now_datetime()
@@ -486,10 +485,20 @@ def _move_stage_materials(task):
 
 
 # where a stage's time is booked besides My Tasks timesheets: each returns the task's time as
-# [{"employee", "from_time", "to_time", "workstation" (optional)}] (e.g. each cabinet's clock-on for Assembly)
-TIME_SOURCES = [
-	"fitzgerald_kitchens.manufacturing.cabinet_assembly.time_logs_for_task",
-]
+# [{"employee", "from_time", "to_time", "workstation" (optional)}]. None at present: all time is booked in My Tasks
+TIME_SOURCES: list[str] = []
+
+# how many units' Job Cards can run on an Assembly workstation at once (benches in use at the same time)
+ASSEMBLY_CAPACITY = 20
+
+
+def ensure_assembly_capacity(capacity: int = ASSEMBLY_CAPACITY):
+	"""Let several units' Assembly Job Cards overlap on the Assembly workstation(s): each Assembly Bench
+	workstation's production capacity raised to `capacity` (a higher one already set is kept). ERPNext otherwise
+	refuses a workstation's time logs that overlap another Job Card's."""
+	for ws in frappe.get_all("Workstation", filters={"workstation_type": "Assembly Bench"}, fields=["name", "production_capacity"]):
+		if cint(ws.production_capacity) < capacity:
+			frappe.db.set_value("Workstation", ws.name, "production_capacity", capacity)
 
 
 def stage_time_logs(task: str) -> list[dict]:
@@ -553,9 +562,8 @@ def _face_area(size: str | None) -> float:
 def _hardware_by_item(project: str, item_of_label: dict) -> dict:
 	"""{piece Item: value of the material its cabinets' makers reported using on them}."""
 	out = {}
-	logs = frappe.get_all("Cabinet Assembly Log", filters={"project": project, "stock_entry": ["is", "set"]}, fields=["label_code", "stock_entry"])
-	# or reported as each cabinet was scanned on the Assembly task's Scan page
-	logs += frappe.get_all("Task Label Scan Log", filters={"project": project, "status": "Scanned", "stock_entry": ["is", "set"]},
+	# reported as each cabinet was scanned on the Assembly task's Scan page
+	logs = frappe.get_all("Task Label Scan Log", filters={"project": project, "status": "Scanned", "stock_entry": ["is", "set"]},
 	                       fields=["item_instance_code as label_code", "stock_entry"])
 	seen = set()
 	for log in logs:

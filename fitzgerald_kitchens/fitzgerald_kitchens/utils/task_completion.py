@@ -4,8 +4,8 @@
 """How a task is completed, set on each Project Template task row and copied onto the tasks made from it:
 
 - Completion: "Complete button" (Complete is shown), "Time tracking only" (no Complete: it's finished from
-  its timer with Stop & Finish, so its time is always booked) or "Cabinet scans" (Assembly: the cabinet makers
-  scan each cabinet in Cabinet Assembly, and it completes itself when every cabinet of the unit is done).
+  its timer with Stop & Finish, so its time is always booked) or "Cabinet scans" (Assembly: each piece's label is
+  scanned on the task's Scan page, a cabinet's material entered as it's scanned; the last scan completes it).
 - File Required: "Any file" attached to the task, or the unit's "Cabinet Vision drawing" (uploaded from the
   task with Upload Drawing: it becomes the unit's own drawing, which makes its final manifests).
 - Photo Required: at least one photo (Open Camera) on the task.
@@ -25,7 +25,7 @@ IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif")
 DEFAULTS_BY_TYPE = {
 	"Drawing": {"fk_required_file": CV_DRAWING},
 	**{stage: {"fk_completion": TIME_TRACKING} for stage in ("Cut", "Edge", "Drill")},
-	# the cabinet makers scan each cabinet (Cabinet Assembly); the last one done completes it
+	# each piece's label scanned on the task's Scan page; the last scan completes it
 	"Assembly": {"fk_completion": CABINET_SCANS},
 }
 
@@ -81,7 +81,7 @@ def has_photo(task_name: str) -> bool:
 
 
 def has_time(task_name: str) -> bool:
-	"""Time booked on it: a timesheet line, or another time source's (a cabinet's scans in Cabinet Assembly)."""
+	"""Time booked on it: a timesheet line, or another time source's (kitchen_production.TIME_SOURCES)."""
 	if frappe.db.sql(
 		"""select 1 from `tabTimesheet Detail` d join `tabTimesheet` t on t.name = d.parent
 		where d.task = %s and t.docstatus < 2 and d.hours > 0 limit 1""", task_name):
@@ -98,18 +98,11 @@ def has_time(task_name: str) -> bool:
 
 
 def cabinets_done(task) -> tuple[int, int]:
-	"""(done, total): the unit's pieces scanned for its Assembly task, on the task's Scan page (My Tasks) or done
-	in Cabinet Assembly, whichever is further on."""
+	"""(done, total): the unit's pieces scanned for its Assembly task on the task's Scan page (My Tasks)."""
 	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import get_task_label_scan_state
-	from fitzgerald_kitchens.manufacturing.cabinet_assembly import _cabinet_lines, _manifest
 
 	state = get_task_label_scan_state(task.name) if task.get("name") else {}
-	by_label = (state.get("scanned", 0), state.get("total_labels", 0))
-	codes = {l.label_code for l in _cabinet_lines(_manifest(task.get("project")))} if task.get("project") else set()
-	done = set(frappe.get_all("Cabinet Assembly Log", filters={"task": task.name, "status": "Done"}, pluck="label_code"))
-	by_log = (len(codes & done), len(codes))
-	ratio = lambda d: d[0] / d[1] if d[1] else 0
-	return by_label if by_label[1] and ratio(by_label) >= ratio(by_log) else by_log
+	return state.get("scanned", 0), state.get("total_labels", 0)
 
 
 def requirements(task) -> list[dict]:

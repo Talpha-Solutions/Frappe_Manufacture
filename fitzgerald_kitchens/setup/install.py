@@ -59,13 +59,13 @@ def after_install():
 	from fitzgerald_kitchens.manufacturing.kitchen_production import ensure_manufacturing_setup
 
 	ensure_manufacturing_setup()
-	from fitzgerald_kitchens.manufacturing.cabinet_assembly import ensure_assembly_capacity
+	from fitzgerald_kitchens.manufacturing.kitchen_production import ensure_assembly_capacity
 
-	# several units are assembled at once on the one Assembly workstation
+	# several units are assembled at once on the Assembly workstations
 	ensure_assembly_capacity()
 	from fitzgerald_kitchens.manufacturing.shift import ensure_factory_shift
 
-	# the factory's shift (and its breaks) as a Shift Type: Cabinet Assembly's timers count by it
+	# the factory's shift (and its breaks) as a Shift Type: the Production Planner's days follow it
 	ensure_factory_shift()
 	ensure_projects_settings_fields()
 	ensure_project_bom_fields()

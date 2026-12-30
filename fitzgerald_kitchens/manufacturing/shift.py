@@ -3,7 +3,7 @@
 
 """Working time, from the shifts set up in the system (HR > Shift Type), not from code. A person's shift on a
 day is their active Shift Assignment, else their Employee's Default Shift, else the "Factory Shift"; its start
-and end, and its Breaks (a table added to Shift Type). A running timer (a cabinet being assembled) counts only
+and end, and its Breaks (a table added to Shift Type). A running timer counts only
 the shift with its breaks cut out: working_minutes() is the one place that rule lives, so every timer measures
 time the same way. A shift that Allows Overtime (its tick on Shift Type) counts time outside it too, as
 overtime: only its breaks are left out. A night shift (ending before it starts) runs over midnight. With no

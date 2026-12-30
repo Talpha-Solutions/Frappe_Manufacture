@@ -289,11 +289,11 @@ class MyTasksPage {
 		const timer_active = !!task.timer_running || !!task.timer_paused;
 		// Complete only when it isn't finished from its timer (its checklist and uploads are on the card itself)
 		const timer_only = task.fk_completion === "Time tracking only";
-		// done by scanning cabinets: it completes itself when every cabinet is done
+		// done by scanning its pieces (Scan): the last scan completes it
 		const cabinets = (task.requirements || []).find((r) => r.key === "cabinets");
 		if (task.fk_completion === "Cabinet scans") {
 			return `<div class="my-tasks-task-controls"><div class="my-tasks-control-row">
-				<span class="text-muted small">${cabinets ? __("{0} of {1} pieces done: it completes when the last one is scanned done in Cabinet Assembly.", [cabinets.done, cabinets.total]) : __("Done by scanning cabinets in Cabinet Assembly.")}</span>
+				<span class="text-muted small">${cabinets ? __("{0} of {1} pieces scanned: press Scan; the last scan completes it.", [cabinets.done, cabinets.total]) : __("Done by scanning each piece's label: press Scan.")}</span>
 			</div></div>`;
 		}
 		// finished from its timer: Stop & Finish while it runs; once stopped, Finish (it needs time booked on it)
@@ -691,10 +691,6 @@ class MyTasksPage {
 			});
 			$card.find(".btn-task-finish").on("click", () => me.complete_with_materials(task, "finish_task", __("Stop the timer, book its time and complete this task?")));
 			$card.find(".btn-task-upload").on("click", (e) => me.upload_for_task(task, $(e.currentTarget).attr("data-kind")));
-			$card.find(".btn-task-cabinets").on("click", () => {
-				frappe.route_options = { project: task.project };
-				frappe.set_route("cabinet-assembly");
-			});
 			$card.find(".my-tasks-file-badge").on("click", () => me.show_task_files(task));
 			$card.find(".btn-task-complete").on("click", function () {
 				if ($(this).prop("disabled")) {
