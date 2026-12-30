@@ -1,7 +1,8 @@
 // Copyright (c) 2026, talpha solutions and contributors
 // For license information, please see license.txt
 
-// Cabinet makers clock on to a cabinet (scan or pick its label), pause, resume and clock off with a photo
+// Cabinet makers scan a piece's label to start it and scan it again to finish it (or pick it and use the
+// buttons): they can pause and resume, and finishing takes a photo
 // and, if need be, an issue. The timer counts working time only: breaks and time outside the shift don't count.
 
 const CAB_ASM_API = "fitzgerald_kitchens.manufacturing.cabinet_assembly.";
@@ -184,9 +185,9 @@ class CabinetAssemblyPage {
 		if (!this.project) {
 			this.data = null;
 			this.render();
-			return;
+			return Promise.resolve();
 		}
-		frappe.call({
+		return frappe.call({
 			method: CAB_ASM_API + "get_kitchen",
 			args: { project: this.project, employee: this.employee || null },
 			freeze: !quiet,
@@ -231,10 +232,29 @@ class CabinetAssemblyPage {
 				this.project = info.project;
 				this.selected = info.label_code;
 				localStorage.setItem(CAB_ASM_PROJECT_KEY, this.project);
-				frappe.show_alert({ message: __("{0}: {1}", [info.label_code, info.cabinet]), indicator: "blue" });
-				this.refresh();
+				this.refresh().then(() => this.scanned(info));
 			},
 		});
+	}
+
+	// a scan starts the piece, and scanning it again finishes it: not started (or paused) clocks on, working
+	// clocks off (the photo and, for a cabinet, the material used)
+	scanned(info) {
+		const cab = this.focus();
+		if (!cab) {
+			frappe.show_alert({ message: __("{0}: {1}", [info.label_code, info.cabinet]), indicator: "blue" });
+			return;
+		}
+		const mine = !cab.employee || cab.employee === this.employee;
+		if (cab.status === "Done") {
+			frappe.show_alert({ message: __("{0} is already done.", [cab.label_code]), indicator: "orange" });
+		} else if (cab.status === "Working" && mine) {
+			this.clock_off();
+		} else if (cab.status === "Working") {
+			frappe.show_alert({ message: __("{0} is being worked on by {1}.", [cab.label_code, cab.employee_name || cab.employee]), indicator: "orange" });
+		} else {
+			this.clock_on();
+		}
 	}
 
 	// ------------------------------------------------------------ actions
