@@ -387,3 +387,12 @@
 		font-size: 44px;
 	}
 }
+
+/* the list shows progress only: pieces are started and finished by scanning */
+.cab-asm-check-row {
+	cursor: default;
+}
+.cab-asm-kitchen-name {
+	font-weight: 600;
+	padding: 6px 0;
+}

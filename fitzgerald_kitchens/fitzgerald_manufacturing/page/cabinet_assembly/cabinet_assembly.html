@@ -14,7 +14,7 @@
 			</div>
 			<div class="col-sm-6">
 				<div class="cab-asm-meta-label">{{ __("Kitchen") }}</div>
-				<select class="form-control cab-asm-kitchen-select"></select>
+				<div class="cab-asm-kitchen-name"></div>
 			</div>
 		</div>
 	</div>
@@ -27,11 +27,11 @@
 		</div>
 		<input type="text" class="form-control cab-asm-scan-input" autocomplete="off"
 			placeholder="{{ __("Scan or type a label, then Enter") }}">
-		<button type="button" class="btn btn-dark cab-asm-scan-go">{{ __("Find") }}</button>
+		<button type="button" class="btn btn-dark cab-asm-scan-go">{{ __("Go") }}</button>
 	</div>
 
 	<div class="cab-asm-focus-card">
-		<div class="cab-asm-focus-empty text-muted">{{ __("No cabinet picked yet.") }}</div>
+		<div class="cab-asm-focus-empty text-muted">{{ __("Scan a label to start.") }}</div>
 		<div class="cab-asm-focus-body">
 			<div class="cab-asm-focus-top">
 				<div>
@@ -48,9 +48,7 @@
 			<div class="cab-asm-focus-who text-muted"></div>
 			<div class="cab-asm-focus-done"></div>
 			<div class="cab-asm-buttons">
-				<button type="button" class="btn cab-asm-btn cab-asm-btn-on">{{ __("Clock On") }}</button>
 				<button type="button" class="btn cab-asm-btn cab-asm-btn-pause">{{ __("Pause") }}</button>
-				<button type="button" class="btn cab-asm-btn cab-asm-btn-off">{{ __("Clock Off") }}</button>
 			</div>
 		</div>
 	</div>

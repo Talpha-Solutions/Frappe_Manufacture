@@ -111,21 +111,8 @@ class CabinetAssemblyPage {
 			}
 		});
 
-		this.$wrapper.find(".cab-asm-kitchen-select").on("change", function () {
-			me.project = $(this).val() || "";
-			me.selected = null;
-			localStorage.setItem(CAB_ASM_PROJECT_KEY, me.project);
-			me.refresh();
-		});
-
-		this.$wrapper.on("click", ".cab-asm-check-row", function () {
-			me.selected = $(this).data("label");
-			me.render();
-		});
-
-		this.$wrapper.find(".cab-asm-btn-on").on("click", () => me.clock_on());
+		// pieces are started and finished by scanning only: the list shows progress, it isn't for picking
 		this.$wrapper.find(".cab-asm-btn-pause").on("click", () => me.pause());
-		this.$wrapper.find(".cab-asm-btn-off").on("click", () => me.clock_off());
 	}
 
 	start_timers() {
@@ -163,22 +150,12 @@ class CabinetAssemblyPage {
 	}
 
 	render_kitchen_select() {
-		const $select = this.$wrapper.find(".cab-asm-kitchen-select").empty();
-		$select.append(`<option value="">${__("Pick a kitchen")}</option>`);
-		const listed = new Set();
-		for (const k of this.kitchens || []) {
-			listed.add(k.project);
-			$select.append(
-				$("<option>")
-					.val(k.project)
-					.text(`${k.kitchen} (${k.done}/${k.total})`)
-			);
-		}
-		// a kitchen reached by scanning that isn't in the list (e.g. just completed)
-		if (this.project && !listed.has(this.project) && this.data?.project === this.project) {
-			$select.append($("<option>").val(this.project).text(this.data.kitchen));
-		}
-		$select.val(this.project || "");
+		// the kitchen isn't picked: it's the one of the label scanned (or of the task the page was opened from)
+		const d = this.data && this.data.project === this.project ? this.data : null;
+		this.$wrapper
+			.find(".cab-asm-kitchen-name")
+			.text(d ? `${d.kitchen} (${d.done}/${d.total})` : __("Scan a label"))
+			.toggleClass("text-muted", !d);
 	}
 
 	refresh(quiet) {
@@ -469,10 +446,8 @@ class CabinetAssemblyPage {
 			const msg = current
 				? __("You're on {0} ({1}, {2}).", [current.label_code, current.kitchen, __(current.status)])
 				: this.project
-				? __("Pick a cabinet below, or scan its label.")
-				: this.kitchens && !this.kitchens.length
-				? __("No kitchens are waiting for assembly. A kitchen shows here once it's released to production (its Programming task completed) and its Delivery Manifest has cabinets.")
-				: __("Pick a kitchen, or scan a cabinet's label.");
+				? __("Scan a label to start that piece. Scan it again when it's finished.")
+				: __("Scan a label to start.");
 			$card.find(".cab-asm-focus-empty").text(msg);
 			return;
 		}
@@ -507,9 +482,12 @@ class CabinetAssemblyPage {
 			}
 		}
 		const done = status === "Done" || this.data?.task_status === "Completed";
-		$card.find(".cab-asm-btn-on").toggle(!done && status !== "Working").text(status === "Paused" ? __("Resume") : __("Clock On"));
-		$card.find(".cab-asm-btn-pause").toggle(status === "Working");
-		$card.find(".cab-asm-btn-off").toggle(status === "Working" || status === "Paused");
+		$card.find(".cab-asm-btn-pause").toggle(status === "Working" && !done);
+		if (!done && (status === "Working" || status === "Paused")) {
+			$card.find(".cab-asm-focus-who").append(
+				$("<div>").text(status === "Working" ? __("Scan the label again when it's finished.") : __("Scan the label to carry on."))
+			);
+		}
 		this.tick();
 	}
 
