@@ -354,6 +354,23 @@ function render_unit_production(frm) {
 						<tfoot><tr><td colspan="5" class="text-right"><b>${__("Net difference")}</b></td><td class="text-right" style="color:${usage_total > 0 ? "var(--red-600)" : "var(--green-600)"}"><b>${usage_total > 0 ? "+" : ""}${money(usage_total)}</b></td></tr></tfoot></table>
 						<div class="text-muted small" style="margin:-6px 0 12px">${__("A stage not done yet shows 0 used. Red: more than planned; green: less.")}</div>`
 					: "";
+				const times = u.piece_times || [];
+				const mins = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${flt(m, 1)} min`);
+				const avg = (list) => (list.length ? list.reduce((t, x) => t + x.minutes, 0) / list.length : 0);
+				const cabs = times.filter((t) => t.cabinet), others = times.filter((t) => !t.cabinet);
+				const piece_times = times.length
+					? `<div class="fk-prod-sub">${__("Assembly time per piece")}</div>
+						<div class="fk-prod-cost" style="margin-bottom:8px">
+							<div><div class="fk-prod-k">${__("Cabinets")}</div><div class="fk-prod-v">${cabs.length ? mins(avg(cabs)) + " " + __("avg") : "—"}</div><div class="small text-muted">${__("{0} cabinets · {1}", [cabs.length, mins(cabs.reduce((t, x) => t + x.minutes, 0))])}</div></div>
+							<div><div class="fk-prod-k">${__("Other pieces")}</div><div class="fk-prod-v">${others.length ? mins(avg(others)) + " " + __("avg") : "—"}</div><div class="small text-muted">${__("{0} pieces · {1}", [others.length, mins(others.reduce((t, x) => t + x.minutes, 0))])}</div></div>
+						</div>
+						<details style="margin-bottom:12px"><summary class="small">${__("Show every piece")}</summary>
+							<table class="fk-prod-table"><thead><tr><th>${__("Piece")}</th><th></th><th>${__("Who")}</th><th>${__("Scanned")}</th><th class="text-right">${__("Time")}</th></tr></thead><tbody>
+							${times.map((t) => `<tr><td><b>${esc(t.code.split("-").pop())}</b> ${esc(t.name || "")}</td><td class="small text-muted">${t.cabinet ? __("Cabinet") : __("Panel / other")}</td><td>${esc(t.who)}</td><td class="small">${frappe.datetime.str_to_user(String(t.at)).slice(0, 16)}</td><td class="text-right">${t.minutes ? mins(t.minutes) : "—"}</td></tr>`).join("")}
+							</tbody></table>
+							<div class="text-muted small">${__("A piece's time runs from the maker's previous scan (or starting the timer) to this scan, counting only while the timer ran.")}</div>
+						</details>`
+					: "";
 				const pieces = u.pieces.length
 					? u.pieces
 							.map((p) => `<div class="fk-prod-piece">${link("Task", p.task, __(p.stage))}<div class="fk-prod-bar"><span style="width:${p.total ? Math.round((p.scanned / p.total) * 100) : 0}%"></span></div><div class="small">${__("{0} of {1} scanned", [p.scanned, p.total])}</div></div>`)
@@ -371,6 +388,7 @@ function render_unit_production(frm) {
 					</div>
 					${stage_rows ? `<table class="fk-prod-table"><thead><tr><th>${__("Stage")}</th><th>${__("Status")}</th><th>${__("Who")}</th><th class="text-right">${__("Time")}</th><th>${__("Machine")}</th><th class="text-right">${__("Material")}</th><th>${__("Job Card")}</th></tr></thead><tbody>${stage_rows}</tbody></table>` : ""}
 					${usage}
+					${piece_times}
 					<div class="fk-prod-grid">
 						<div><div class="fk-prod-sub">${__("Cost")}</div>${cost}</div>
 						<div><div class="fk-prod-sub">${__("Pieces")}</div>${pieces || `<div class="text-muted">${__("No pieces yet.")}</div>`}${stock}</div>

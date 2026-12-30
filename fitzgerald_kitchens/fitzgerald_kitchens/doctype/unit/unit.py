@@ -296,6 +296,7 @@ def _fitted_unit_production(project: str) -> dict:
 		})
 
 	usage = _usage(project, wo, tasks) if wo else []
+	piece_times = _piece_times(project, by_type.get("Assembly"))
 	cost, made = None, None
 	if wo:
 		made = _made_on([wo.name]).get(wo.name)
@@ -316,7 +317,7 @@ def _fitted_unit_production(project: str) -> dict:
 		"project": project, "label": label, "status": _where(by_type, wo, made),
 		"pending_final": final_manifest_pending(project),
 		"work_order": wo.name if wo else None, "work_order_status": wo.status if wo else None, "made_on": made,
-		"stages": stages, "cost": cost, "pieces": pieces, "usage": usage,
+		"stages": stages, "cost": cost, "pieces": pieces, "usage": usage, "piece_times": piece_times,
 		"in_stock": [{"warehouse": r.warehouse, "qty": r.qty} for r in in_stock],
 	}
 
@@ -368,3 +369,21 @@ def _usage(project: str, wo, tasks) -> list[dict]:
 		out.append({**row, "difference": round(diff, 3), "difference_value": round(diff * rate, 2),
 		            "pct": round(diff / row["planned"] * 100, 1) if row["planned"] else None})
 	return sorted(out, key=lambda r: (order.get(r["stage"], 99), r["item_code"]))
+
+
+def _piece_times(project: str, assembly) -> list[dict]:
+	"""Each piece's Assembly time, from its scan (time since the maker's previous scan, while the timer ran)."""
+	if not assembly:
+		return []
+	from fitzgerald_kitchens.setup.project_qr_labels import expand_manifest_item_instances
+
+	category = {r["item_instance_code"]: r.get("category") for r in expand_manifest_item_instances(project)}
+	names = {}
+	out = []
+	for l in frappe.get_all("Task Label Scan Log", filters={"task": assembly.name, "status": "Scanned"},
+	                        fields=["item_instance_code", "item_name", "scanned_by", "scan_datetime", "piece_minutes"], order_by="scan_datetime"):
+		if l.scanned_by not in names:
+			names[l.scanned_by] = frappe.db.get_value("User", l.scanned_by, "full_name") or l.scanned_by
+		out.append({"code": l.item_instance_code, "name": l.item_name, "cabinet": category.get(l.item_instance_code) == "Cabinet",
+		            "minutes": l.piece_minutes or 0, "who": names[l.scanned_by], "at": l.scan_datetime})
+	return out

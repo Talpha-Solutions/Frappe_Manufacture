@@ -166,6 +166,10 @@ def scan_task_label(task: str, qr_text: str, materials: str | list | None = None
 				stock_entry = move_to_floor(frappe.get_doc("Task", task), used,
 				                            note=_("Material used on {0} ({1}) by {2}.").format(piece["code"], piece["name"], who))
 	result = record_task_label_scan(task, qr_text)
+	if piece:
+		log = frappe.db.get_value("Task Label Scan Log", {"task": task, "item_instance_code": piece["code"], "status": "Scanned"}, "name")
+		if log:
+			set_piece_time(log)
 	if piece and (used or stock_entry):
 		log = frappe.db.get_value("Task Label Scan Log", {"task": task, "item_instance_code": piece["code"], "status": "Scanned"}, "name")
 		if log:
@@ -221,3 +225,34 @@ def get_scan_materials(task: str, qr_text: str) -> dict:
 	lines = planned_lines(frappe.get_doc("Task", task))
 	return {"ask": True, "code": piece["code"], "name": piece["name"],
 	        "lines": [{"item_code": l["item_code"], "item_name": l["item_name"], "qty": 0, "uom": l["uom"]} for l in lines]}
+
+
+def set_piece_time(log: str) -> float | None:
+	"""An Assembly scan's time on its piece: from the maker's previous scan on the task (or when their timer started,
+	for their first piece) to this scan, counting only while their timer ran (pauses left out). Saved on the log."""
+	from frappe.utils import get_datetime, now_datetime
+
+	row = frappe.db.get_value("Task Label Scan Log", log, ["name", "task", "scanned_by", "scan_datetime"], as_dict=True)
+	if not row or not row.scan_datetime:
+		return None
+	at = get_datetime(row.scan_datetime)
+	employee = frappe.db.get_value("Employee", {"user_id": row.scanned_by}, "name")
+	sessions = frappe.db.sql(
+		"""select td.from_time, td.to_time from `tabTimesheet Detail` td join `tabTimesheet` ts on ts.name = td.parent
+		where td.task = %s and ts.docstatus < 2 and ts.employee = %s and td.from_time is not null order by td.from_time""",
+		(row.task, employee), as_dict=True) if employee else []
+	previous = frappe.db.sql(
+		"""select max(scan_datetime) from `tabTask Label Scan Log` where task = %s and scanned_by = %s and status = 'Scanned'
+		and scan_datetime < %s and name != %s""", (row.task, row.scanned_by, at, row.name))[0][0]
+	start = get_datetime(previous) if previous else (get_datetime(sessions[0].from_time) if sessions else None)
+	if not start or start >= at:
+		return None
+	seconds = 0.0
+	for s in sessions:
+		s_from, s_to = get_datetime(s.from_time), get_datetime(s.to_time) if s.to_time else now_datetime()
+		overlap = (min(at, s_to) - max(start, s_from)).total_seconds()
+		if overlap > 0:
+			seconds += overlap
+	minutes = round(seconds / 60, 1) if sessions else round((at - start).total_seconds() / 60, 1)
+	frappe.db.set_value("Task Label Scan Log", row.name, {"piece_started": start, "piece_minutes": minutes}, update_modified=False)
+	return minutes

@@ -102,3 +102,4 @@ fitzgerald_kitchens.patches.v1_0.assembly_by_cabinet_scans
 fitzgerald_kitchens.patches.v1_0.cabinet_items_are_stock
 fitzgerald_kitchens.patches.v1_0.kitchen_cost_report_and_unit_status
 fitzgerald_kitchens.patches.v1_0.remove_cabinet_assembly
+fitzgerald_kitchens.patches.v1_0.assembly_piece_times

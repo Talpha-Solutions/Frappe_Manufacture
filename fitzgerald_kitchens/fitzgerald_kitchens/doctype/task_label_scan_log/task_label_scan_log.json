@@ -17,6 +17,8 @@
   "qr_text",
   "scanned_by",
   "scan_datetime",
+  "piece_started",
+  "piece_minutes",
   "section_materials",
   "materials",
   "stock_entry"
@@ -117,12 +119,28 @@
    "label": "Stock Entry",
    "options": "Stock Entry",
    "read_only": 1
+  },
+  {
+   "fieldname": "piece_started",
+   "fieldtype": "Datetime",
+   "label": "Piece Started",
+   "read_only": 1,
+   "description": "Assembly: when work on this piece began (the maker's previous scan, or their timer starting)"
+  },
+  {
+   "fieldname": "piece_minutes",
+   "fieldtype": "Float",
+   "label": "Minutes on Piece",
+   "read_only": 1,
+   "in_list_view": 1,
+   "precision": "1",
+   "description": "Assembly: time from the maker's previous scan (or timer start) to this one, counting only while the timer ran"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-30 13:42:52.488106",
+ "modified": "2026-12-30 16:22:45.720079",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Task Label Scan Log",
