@@ -88,17 +88,22 @@ def get_data(filters):
 	return data
 
 
+def _worked_in_period(start, end, fallback, filters) -> bool:
+	"""Whether work fell in the report's period: the actual start-end when there is one (work done), else the
+	planned / created date. Planned dates alone left out work done ahead of plan (or in an earlier year)."""
+	from_date, to_date = getdate(filters.from_date), getdate(filters.to_date)
+	if start:
+		return getdate(start) <= to_date and getdate(end or start) >= from_date
+	return from_date <= getdate(fallback) <= to_date
+
+
 def _filter_projects_by_date(projects, filters):
-	from_date = getdate(filters.from_date)
-	to_date = getdate(filters.to_date)
-	filtered = []
-
-	for project in projects:
-		reference_date = getdate(project.expected_start_date or project.creation)
-		if from_date <= reference_date <= to_date:
-			filtered.append(project)
-
-	return filtered
+	actual = {p.name: p for p in frappe.get_all("Project", filters={"name": ["in", [p.name for p in projects] or [""]]},
+	                                              fields=["name", "actual_start_date", "actual_end_date"])}
+	return [p for p in projects if _worked_in_period(actual.get(p.name, {}).get("actual_start_date"),
+	                                                    actual.get(p.name, {}).get("actual_end_date"),
+	                                                    p.expected_start_date or p.creation, filters)
+	        or frappe.db.exists("Work Order", {"project": p.name, "docstatus": 1, "actual_start_date": ["between", [filters.from_date, filters.to_date]]})]
 
 
 def _get_work_order_metrics(project_names, filters):
@@ -113,7 +118,7 @@ def _get_work_order_metrics(project_names, filters):
 	work_orders = frappe.get_all(
 		"Work Order",
 		filters=work_order_filters,
-		fields=["name", "project", "planned_start_date", "creation", "status"],
+		fields=["name", "project", "planned_start_date", "creation", "status", "actual_start_date", "actual_end_date"],
 	)
 
 	work_orders = _filter_work_orders_by_date(work_orders, filters)
@@ -147,13 +152,11 @@ def _get_work_order_metrics(project_names, filters):
 
 
 def _filter_work_orders_by_date(work_orders, filters):
-	from_date = getdate(filters.from_date)
-	to_date = getdate(filters.to_date)
 	filtered = []
 
 	for work_order in work_orders:
-		reference_date = getdate(work_order.planned_start_date or work_order.creation)
-		if from_date <= reference_date <= to_date:
+		if _worked_in_period(work_order.actual_start_date, work_order.actual_end_date,
+		                     work_order.planned_start_date or work_order.creation, filters):
 			filtered.append(work_order)
 
 	return filtered

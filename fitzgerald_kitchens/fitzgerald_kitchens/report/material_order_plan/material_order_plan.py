@@ -222,6 +222,7 @@ def get_demand(filters) -> list[dict]:
 	units = []  # (unit key, units it stands for, plan, delivery date, [(item_code, qty, uom, bom)], manifest)
 	plans = _plans(filters)
 	planned = planned_delivery_dates(plans)
+	made = made_projects()
 	lines_of: dict[str, list] = {}
 
 	def manifest_lines(manifest):
@@ -239,8 +240,10 @@ def get_demand(filters) -> list[dict]:
 			dates = {u.name: (u.number, u.delivery_date or planned.get(u.name)) for u in plan_units}
 			with_rows = set()
 			for r in frappe.get_all("Unit Manifest", filters={"parenttype": "Unit", "parent": ["in", list(dates)]},
-			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest"]):
+			                        fields=["parent", "project_type", "unit_no", "manifest", "final_manifest", "project"]):
 				with_rows.add(r.parent)
+				if r.project and r.project in made:
+					continue  # its kitchen / wardrobe is made: its material's been used, it needs none
 				number, delivery_date = dates[r.parent]
 				# the type's manifest; planning from the actual, the unit's own final one once it's been surveyed
 				manifest = (r.final_manifest if actual and r.final_manifest else None) or r.manifest
@@ -364,6 +367,12 @@ def _item_details(item_codes: set) -> dict:
 	for i in items.values():
 		i.must_be_whole_number = i.stock_uom in whole
 	return items
+
+
+def made_projects() -> set:
+	"""Fitted-unit projects whose kitchen / wardrobe is made (its Work Order completed): they need no material."""
+	return set(frappe.get_all("Work Order", filters={"docstatus": 1, "status": "Completed", "project": ["is", "set"]},
+	                          pluck="project", distinct=True))
 
 
 def _reserved_by_plans(plans: list[str], item_codes: set) -> dict:

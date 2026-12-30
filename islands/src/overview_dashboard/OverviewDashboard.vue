@@ -93,7 +93,7 @@ const open = {
 	task: (name) => route("Form", "Task", name),
 	alert: (a) => (a.doctype ? route("Form", a.doctype, a.name) : route("query-report", "Material Order Plan")),
 	timeline: () => route("query-report", "Project Actual Timeline"),
-	cost: () => route("query-report", "Production Cost Summary"),
+	cost: () => route("query-report", "Kitchen Cost vs Budget"),
 };
 
 onMounted(load);

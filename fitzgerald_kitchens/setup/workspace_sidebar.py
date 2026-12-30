@@ -81,8 +81,8 @@ PROJECT_PRODUCTION_TIME_SUMMARY_ITEM = {
 }
 
 MANUFACTURING_COST_SUMMARY_ITEM = {
-	"label": "Production Cost Summary",
-	"link_to": "Production Cost Summary",
+	"label": "Kitchen Cost vs Budget",
+	"link_to": "Kitchen Cost vs Budget",
 	"link_type": "Report",
 	"type": "Link",
 	"child": 1,

@@ -127,6 +127,34 @@ def on_task_update(doc, method=None):
 					"Info", _("Released by {0} completing {1}.").format(frappe.utils.get_fullname(doc.modified_by), doc.name))
 		elif doc.type in STAGES and doc.get("fk_job_card"):
 			complete_stage(doc)
+	if doc.type in ("Programming", "Delivery"):
+		advance_unit_status(doc.project)
+
+
+UNIT_STATUS_ORDER = ["Planned", "Surveyed", "In Production", "Delivered"]
+
+
+def advance_unit_status(project: str) -> str | None:
+	"""The house / apartment's status moved on from its fitted units: In Production once any of them is released
+	(has a Work Order), Delivered once every one's Delivery task is completed. Never moved back (a status set by
+	hand that's further on stays). Returns the new status, if it changed."""
+	unit = frappe.db.get_value("Project", project, "fk_unit")
+	if not unit:
+		return None
+	projects = frappe.get_all("Project", filters={"fk_unit": unit, "status": ["!=", "Cancelled"]}, pluck="name")
+	deliveries = frappe.get_all("Task", filters={"project": ["in", projects], "type": "Delivery"}, fields=["status"])
+	if deliveries and all(t.status == "Completed" for t in deliveries):
+		target = "Delivered"
+	elif frappe.db.exists("Work Order", {"project": ["in", projects], "docstatus": 1}):
+		target = "In Production"
+	else:
+		return None
+	current = frappe.db.get_value("Unit", unit, "status") or "Planned"
+	rank = lambda s: UNIT_STATUS_ORDER.index(s) if s in UNIT_STATUS_ORDER else 0
+	if rank(target) <= rank(current):
+		return None
+	frappe.db.set_value("Unit", unit, "status", target)
+	return target
 
 
 def release_house(project: str) -> list[str]:

@@ -192,8 +192,8 @@
    "indent": 0,
    "is_default_module": 0,
    "keep_closed": 0,
-   "label": "Production Cost",
-   "link_to": "Production Cost Summary",
+   "label": "Kitchen Cost",
+   "link_to": "Kitchen Cost vs Budget",
    "link_type": "Report",
    "open_in_new_tab": 0,
    "show_arrow": 0,
@@ -232,7 +232,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-18 04:21:08.326870",
+ "modified": "2026-12-30 15:04:32.725146",
  "modified_by": "Administrator",
  "module": "Overview",
  "name": "Overview",
