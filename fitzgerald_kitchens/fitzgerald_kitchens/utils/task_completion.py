@@ -98,12 +98,18 @@ def has_time(task_name: str) -> bool:
 
 
 def cabinets_done(task) -> tuple[int, int]:
-	"""(done, total): the unit's cabinets scanned done in Cabinet Assembly for its Assembly task."""
+	"""(done, total): the unit's pieces scanned for its Assembly task, on the task's Scan page (My Tasks) or done
+	in Cabinet Assembly, whichever is further on."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import get_task_label_scan_state
 	from fitzgerald_kitchens.manufacturing.cabinet_assembly import _cabinet_lines, _manifest
 
+	state = get_task_label_scan_state(task.name) if task.get("name") else {}
+	by_label = (state.get("scanned", 0), state.get("total_labels", 0))
 	codes = {l.label_code for l in _cabinet_lines(_manifest(task.get("project")))} if task.get("project") else set()
 	done = set(frappe.get_all("Cabinet Assembly Log", filters={"task": task.name, "status": "Done"}, pluck="label_code"))
-	return len(codes & done), len(codes)
+	by_log = (len(codes & done), len(codes))
+	ratio = lambda d: d[0] / d[1] if d[1] else 0
+	return by_label if by_label[1] and ratio(by_label) >= ratio(by_log) else by_log
 
 
 def requirements(task) -> list[dict]:
@@ -118,7 +124,7 @@ def requirements(task) -> list[dict]:
 		out.append({"key": "photo", "label": _("A photo taken"), "met": has_photo(task.name)})
 	if task.get("fk_completion") == CABINET_SCANS:
 		done, total = cabinets_done(task)
-		out.append({"key": "cabinets", "label": _("Every piece scanned done in Cabinet Assembly ({0} of {1})").format(done, total),
+		out.append({"key": "cabinets", "label": _("Every piece scanned ({0} of {1})").format(done, total),
 		            "met": bool(total) and done >= total, "done": done, "total": total})
 	if task.get("fk_requires_time") or task.get("fk_completion") == TIME_TRACKING:
 		out.append({"key": "time", "label": _("Time booked on it"), "met": has_time(task.name)})

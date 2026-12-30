@@ -622,10 +622,52 @@ class TaskScanPage {
 			frappe.msgprint(__("Open this page from a task to scan labels."));
 			return;
 		}
+		// Assembly: a cabinet asks what material went on it (its unit's Assembly lines, each from 0) first
+		frappe.call({
+			method: "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.task_scan.get_scan_materials",
+			args: { task: this.task_name, qr_text },
+			callback: (r) => {
+				const info = r.message || {};
+				if (info.ask) {
+					this.ask_materials(qr_text, info);
+				} else {
+					this.record_scan(qr_text);
+				}
+			},
+		});
+	}
 
+	ask_materials(qr_text, info) {
+		const d = new frappe.ui.Dialog({
+			title: __("Material used on {0}", [info.code]),
+			fields: [
+				{ fieldtype: "HTML", options: `<div class="text-muted small">${frappe.utils.escape_html(info.name || "")}. ${__("Enter what went on this cabinet; leave the rest at 0.")}</div>` },
+				{
+					fieldname: "materials",
+					fieldtype: "Table",
+					cannot_delete_all_rows: false,
+					in_place_edit: true,
+					data: info.lines,
+					fields: [
+						{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, columns: 5 },
+						{ fieldname: "qty", fieldtype: "Float", label: __("Used"), in_list_view: 1, columns: 2 },
+						{ fieldname: "uom", fieldtype: "Data", label: __("Unit"), in_list_view: 1, read_only: 1, columns: 2 },
+					],
+				},
+			],
+			primary_action_label: __("Save scan"),
+			primary_action: (values) => {
+				d.hide();
+				this.record_scan(qr_text, (values.materials || []).filter((m) => m.item_code && flt(m.qty) > 0));
+			},
+		});
+		d.show();
+	}
+
+	record_scan(qr_text, materials) {
 		frappe.call({
 			method: "fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.task_scan.scan_task_label",
-			args: { task: this.task_name, qr_text },
+			args: { task: this.task_name, qr_text, materials: materials ? JSON.stringify(materials) : null },
 			freeze: true,
 			callback: (r) => {
 				const msg = r.message;

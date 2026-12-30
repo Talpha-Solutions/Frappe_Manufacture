@@ -148,10 +148,76 @@ def get_task_scan_context(task: str):
 
 
 @frappe.whitelist()
-def scan_task_label(task: str, qr_text: str):
+def scan_task_label(task: str, qr_text: str, materials: str | list | None = None):
+	"""A label scanned on the task. On Assembly, the material used on a cabinet (from the scan's Material used
+	step) is taken out of stock onto the factory floor first, so the last scan, which completes the task and makes
+	the unit, finds it there."""
+	_check_scan_access(task)
+	piece = _assembly_piece(task, qr_text)
+	stock_entry, used = None, []
+	if piece and piece["is_cabinet"] and materials is not None:
+		from fitzgerald_kitchens.manufacturing.kitchen_production import as_system
+		from fitzgerald_kitchens.manufacturing.stage_materials import move_to_floor, parse_report
+
+		used = parse_report(materials)
+		if used:
+			who = frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user
+			with as_system():
+				stock_entry = move_to_floor(frappe.get_doc("Task", task), used,
+				                            note=_("Material used on {0} ({1}) by {2}.").format(piece["code"], piece["name"], who))
+	result = record_task_label_scan(task, qr_text)
+	if piece and (used or stock_entry):
+		log = frappe.db.get_value("Task Label Scan Log", {"task": task, "item_instance_code": piece["code"], "status": "Scanned"}, "name")
+		if log:
+			doc = frappe.get_doc("Task Label Scan Log", log)
+			doc.set("materials", [{"item_code": m["item_code"], "qty": m["qty"]} for m in used])
+			doc.stock_entry = stock_entry
+			doc.flags.ignore_permissions = True
+			doc.save()
+	return result
+
+
+def _check_scan_access(task: str):
 	_check_my_tasks_access()
 	if not frappe.db.exists("Task", task):
 		frappe.throw(_("Task not found"), frappe.DoesNotExistError)
 	if not frappe.has_permission("Task", doc=task, ptype="read"):
 		frappe.throw(_("Not permitted to access this task"), frappe.PermissionError)
-	return record_task_label_scan(task, qr_text)
+
+
+def _assembly_piece(task: str, qr_text: str) -> dict | None:
+	"""The Assembly piece a scan would record ({code, name, is_cabinet}), None when it isn't one or won't record
+	(not Assembly, an unknown label, one already scanned)."""
+	from fitzgerald_kitchens.fitzgerald_kitchens.page.task_scan.label_scan import (
+		_build_manifest_code_maps,
+		_get_manifest_rows_for_task,
+		_get_task_scan_meta,
+		_resolve_manifest_code,
+		normalize_scanned_qr_text,
+	)
+
+	meta = _get_task_scan_meta(task)
+	if not meta or meta.type != "Assembly" or not meta.project or meta.status == "Completed":
+		return None
+	rows = _get_manifest_rows_for_task(task, meta.project, meta.type)
+	by_code, canonical = _build_manifest_code_maps(rows)
+	code = _resolve_manifest_code(normalize_scanned_qr_text(qr_text), by_code, canonical)
+	if not code or frappe.db.exists("Task Label Scan Log", {"task": task, "item_instance_code": code, "status": "Scanned"}):
+		return None
+	row = by_code[code]
+	return {"code": code, "name": row.get("item_name") or row.get("item_code"), "is_cabinet": row.get("category") == "Cabinet"}
+
+
+@frappe.whitelist()
+def get_scan_materials(task: str, qr_text: str) -> dict:
+	"""Before an Assembly scan records: whether to ask for the material used (a cabinet), with the unit's Assembly
+	lines (hinges, plates, legs, handles) to fill in, each at 0."""
+	_check_scan_access(task)
+	piece = _assembly_piece(task, qr_text)
+	if not piece or not piece["is_cabinet"]:
+		return {"ask": False}
+	from fitzgerald_kitchens.manufacturing.stage_materials import planned_lines
+
+	lines = planned_lines(frappe.get_doc("Task", task))
+	return {"ask": True, "code": piece["code"], "name": piece["name"],
+	        "lines": [{"item_code": l["item_code"], "item_name": l["item_name"], "qty": 0, "uom": l["uom"]} for l in lines]}

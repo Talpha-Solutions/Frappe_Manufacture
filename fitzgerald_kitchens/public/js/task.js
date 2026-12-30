@@ -215,8 +215,7 @@ function is_label_scan_task_type(task_type) {
 	if (normalized === "dispatch") {
 		return true;
 	}
-	// Assembly is scanned in Cabinet Assembly
-	return ["Despatch", "Dispatch", "Delivery"].includes(task_type);
+	return ["Assembly", "Despatch", "Dispatch", "Delivery"].includes(task_type);
 }
 
 function setup_label_scans_tab(frm) {
@@ -235,7 +234,7 @@ function setup_label_scans_tab(frm) {
 	if (frm.doc.type && !is_label_scan_task_type(frm.doc.type)) {
 		wrapper.html(
 			`<div class="text-muted small">${__(
-				'Label scans are tracked for Despatch and Delivery tasks only (Assembly is scanned in Cabinet Assembly).'
+				'Label scans are tracked for Assembly, Despatch, and Delivery tasks only.'
 			)}</div>`
 		);
 		return;

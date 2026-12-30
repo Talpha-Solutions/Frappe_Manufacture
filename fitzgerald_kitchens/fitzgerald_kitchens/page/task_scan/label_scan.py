@@ -15,9 +15,9 @@ from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_f
 from fitzgerald_kitchens.setup.project_qr_labels import expand_manifest_item_instances
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.qr_codes import generate_qr_png_bytes
 
-# Assembly isn't here: it's scanned in Cabinet Assembly (each piece started and finished, its time and material)
-LABEL_SCAN_TASK_TYPES = frozenset({"Despatch", "Delivery"})
+LABEL_SCAN_TASK_TYPES = frozenset({"Assembly", "Despatch", "Delivery"})
 LABEL_SCAN_TASK_TYPE_ALIASES = {
+	"assembly": "Assembly",
 	"despatch": "Despatch",
 	"dispatch": "Despatch",
 	"delivery": "Delivery",
@@ -126,9 +126,13 @@ def _get_task_scan_meta(task_name: str) -> dict | None:
 
 
 def _get_manifest_rows_for_task(task_name: str, project: str, task_type: str | None = None) -> list[dict]:
-	"""Each Assembly / Despatch / Delivery task uses the full project QR list."""
-	del task_name, task_type
-	return expand_manifest_item_instances(project)
+	"""Despatch / Delivery use the project's full QR list; Assembly only the pieces made here (the lines with
+	their own Item: cabinets, panels, fillers), not the bought-in appliances."""
+	del task_name
+	rows = expand_manifest_item_instances(project)
+	if normalize_label_scan_task_type(task_type) == "Assembly":
+		rows = [r for r in rows if r.get("item_code")]
+	return rows
 
 
 def get_task_label_scan_state(task_name: str) -> dict:

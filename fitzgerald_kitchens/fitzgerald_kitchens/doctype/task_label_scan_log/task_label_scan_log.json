@@ -16,7 +16,10 @@
   "item_name",
   "qr_text",
   "scanned_by",
-  "scan_datetime"
+  "scan_datetime",
+  "section_materials",
+  "materials",
+  "stock_entry"
  ],
  "fields": [
   {
@@ -94,12 +97,32 @@
    "in_list_view": 1,
    "label": "Scan Date & Time",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_materials",
+   "fieldtype": "Section Break",
+   "label": "Material Used",
+   "depends_on": "eval:doc.materials && doc.materials.length"
+  },
+  {
+   "fieldname": "materials",
+   "fieldtype": "Table",
+   "label": "Materials",
+   "options": "Cabinet Assembly Material",
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-06-05 12:00:00.000000",
+ "modified": "2026-12-30 13:42:52.488106",
  "modified_by": "Administrator",
  "module": "fitzgerald_kitchens",
  "name": "Task Label Scan Log",

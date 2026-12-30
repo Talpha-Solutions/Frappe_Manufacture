@@ -28,6 +28,8 @@ order, materials not in stock) is left as a draft, logged and flagged, and the t
 import re
 from contextlib import contextmanager
 
+from datetime import timedelta
+
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, get_datetime, now_datetime, time_diff_in_seconds
@@ -523,9 +525,15 @@ def _face_area(size: str | None) -> float:
 def _hardware_by_item(project: str, item_of_label: dict) -> dict:
 	"""{piece Item: value of the material its cabinets' makers reported using on them}."""
 	out = {}
-	for log in frappe.get_all("Cabinet Assembly Log", filters={"project": project, "stock_entry": ["is", "set"]}, fields=["label_code", "stock_entry"]):
+	logs = frappe.get_all("Cabinet Assembly Log", filters={"project": project, "stock_entry": ["is", "set"]}, fields=["label_code", "stock_entry"])
+	# or reported as each cabinet was scanned on the Assembly task's Scan page
+	logs += frappe.get_all("Task Label Scan Log", filters={"project": project, "status": "Scanned", "stock_entry": ["is", "set"]},
+	                       fields=["item_instance_code as label_code", "stock_entry"])
+	seen = set()
+	for log in logs:
 		item = item_of_label.get(log.label_code)
-		if item:
+		if item and log.stock_entry not in seen:
+			seen.add(log.stock_entry)
 			out[item] = out.get(item, 0) + flt(frappe.db.get_value("Stock Entry", log.stock_entry, "total_outgoing_value"))
 	return out
 
@@ -569,8 +577,12 @@ def split_into_pieces(work_order: str, made) -> str | None:
 	assembly = frappe.db.get_value("Task", {"project": wo.project, "type": STAGES[-1]}, "name")
 	frappe.db.savepoint("fk_pieces")
 	try:
+		# a second after the Manufacture: posted in the same second, the stock ledger can't always tell the kitchen
+		# was made first, and finds no value for it
+		after = get_datetime(f"{made.posting_date} {made.posting_time}") + timedelta(seconds=1)
 		repack = frappe.get_doc({
 			"doctype": "Stock Entry", "stock_entry_type": "Repack", "purpose": "Repack", "company": wo.company, "project": wo.project,
+			"set_posting_time": 1, "posting_date": after.date(), "posting_time": after.strftime("%H:%M:%S.%f"),
 			"fk_task": assembly,
 			"remarks": _("{0} made by {1}, split into its {2} pieces for despatch.").format(wo.production_item, work_order, len(lines)),
 			"items": [{"item_code": wo.production_item, "qty": flt(fg.qty), "s_warehouse": fg.t_warehouse}, *rows],

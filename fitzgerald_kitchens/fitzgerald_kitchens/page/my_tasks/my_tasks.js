@@ -25,8 +25,7 @@ frappe.pages["my-tasks"].on_page_hide = function () {
 
 const COLLAPSE_STORAGE_KEY = "my_tasks_card_sections";
 const PROJECT_FILTER_STORAGE_KEY = "my_tasks_project_filter";
-// Assembly is scanned in Cabinet Assembly (its card opens it), not on the label scan page
-const LABEL_SCAN_TASK_TYPES = new Set(["Despatch", "Dispatch", "Delivery"]);
+const LABEL_SCAN_TASK_TYPES = new Set(["Assembly", "Despatch", "Dispatch", "Delivery"]);
 
 function is_label_scan_task_type(task_type) {
 	if (!task_type) {
@@ -411,10 +410,7 @@ class MyTasksPage {
 			} else {
 				actionButtons = `<button type="button" class="btn btn-primary btn-sm btn-task-start">${__("Start task")}</button>`;
 			}
-			// Assembly done by scanning cabinets: no timer here, it's done in Cabinet Assembly and completes itself
-			if (task.fk_completion === "Cabinet scans") {
-				actionButtons = `<button type="button" class="btn btn-primary btn-sm btn-task-cabinets"><i class="fa fa-qrcode"></i> ${__("Open Cabinet Assembly")}</button>`;
-			}
+			// Assembly is done by scanning its pieces (Scan): the timer runs as usual, the last scan completes it
 			if (is_label_scan_task_type(task.type)) {
 				actionButtons += `<button type="button" class="btn btn-default btn-sm btn-task-scan">${__("Scan")}</button>`;
 			}
