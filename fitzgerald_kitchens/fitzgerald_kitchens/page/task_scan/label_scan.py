@@ -15,9 +15,9 @@ from fitzgerald_kitchens.fitzgerald_kitchens.utils.final_manifest import check_f
 from fitzgerald_kitchens.setup.project_qr_labels import expand_manifest_item_instances
 from fitzgerald_kitchens.fitzgerald_kitchens.utils.qr_codes import generate_qr_png_bytes
 
-LABEL_SCAN_TASK_TYPES = frozenset({"Assembly", "Despatch", "Delivery"})
+# Assembly isn't here: it's scanned in Cabinet Assembly (each piece started and finished, its time and material)
+LABEL_SCAN_TASK_TYPES = frozenset({"Despatch", "Delivery"})
 LABEL_SCAN_TASK_TYPE_ALIASES = {
-	"assembly": "Assembly",
 	"despatch": "Despatch",
 	"dispatch": "Despatch",
 	"delivery": "Delivery",

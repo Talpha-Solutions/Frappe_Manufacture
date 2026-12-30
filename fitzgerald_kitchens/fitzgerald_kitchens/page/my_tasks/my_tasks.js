@@ -25,7 +25,8 @@ frappe.pages["my-tasks"].on_page_hide = function () {
 
 const COLLAPSE_STORAGE_KEY = "my_tasks_card_sections";
 const PROJECT_FILTER_STORAGE_KEY = "my_tasks_project_filter";
-const LABEL_SCAN_TASK_TYPES = new Set(["Assembly", "Despatch", "Dispatch", "Delivery"]);
+// Assembly is scanned in Cabinet Assembly (its card opens it), not on the label scan page
+const LABEL_SCAN_TASK_TYPES = new Set(["Despatch", "Dispatch", "Delivery"]);
 
 function is_label_scan_task_type(task_type) {
 	if (!task_type) {
