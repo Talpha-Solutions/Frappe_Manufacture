@@ -10,7 +10,8 @@ overtime: only its breaks are left out. A night shift (ending before it starts) 
 shift at all, every minute counts.
 
 The Factory Shift is made once, on install and migrate, as the factory gave it (23 Dec): 07:00 to 15:30, breaks
-10:00-10:20 and 13:00-13:40, overtime allowed. It's edited in Shift Type from then on, never put back."""
+10:00-10:20 and 13:00-13:40, overtime allowed as "Factory Overtime" (paid to the "Overtime" salary component off
+Basic: 1.5x, 2x at weekends and on public holidays, placeholders to confirm). It's edited in Shift Type from then on, never put back."""
 
 from datetime import datetime, time, timedelta
 
@@ -22,12 +23,46 @@ FACTORY_SHIFT = {"start_time": "07:00:00", "end_time": "15:30:00",
                  "breaks": [("Tea break", "10:00:00", "10:20:00"), ("Lunch", "13:00:00", "13:40:00")]}
 
 
+OVERTIME_COMPONENT = "Overtime"
+OVERTIME_TYPE = "Factory Overtime"
+# placeholders until the factory confirms its overtime rates: time and a half, double at weekends and on public holidays
+OVERTIME_RATES = {"standard_multiplier": 1.5, "weekend_multiplier": 2.0, "public_holiday_multiplier": 2.0}
+
+
+def ensure_overtime():
+	"""The Overtime salary component and the Factory Overtime type (paid off Basic), the first time: edited in
+	HR afterwards. Returns the Overtime Type (None without HRMS's overtime)."""
+	if not frappe.db.exists("DocType", "Overtime Type") or not frappe.db.exists("DocType", "Salary Component"):
+		return None
+	if not frappe.db.exists("Salary Component", OVERTIME_COMPONENT):
+		frappe.get_doc({"doctype": "Salary Component", "salary_component": OVERTIME_COMPONENT, "salary_component_abbr": "OT",
+		                "type": "Earning", "depends_on_payment_days": 0,
+		                "description": "Overtime pay, from Overtime Slips (hours worked outside the shift)"}).insert(ignore_permissions=True)
+	if not frappe.db.exists("Overtime Type", OVERTIME_TYPE):
+		if not frappe.db.exists("Salary Component", "Basic"):
+			frappe.get_doc({"doctype": "Salary Component", "salary_component": "Basic", "salary_component_abbr": "B",
+			                "type": "Earning"}).insert(ignore_permissions=True)
+		frappe.get_doc({"doctype": "Overtime Type", "__newname": OVERTIME_TYPE, "overtime_salary_component": OVERTIME_COMPONENT,
+		                "overtime_calculation_method": "Salary Component Based",
+		                "applicable_salary_component": [{"salary_component": "Basic"}],
+		                "applicable_for_weekend": 1, "applicable_for_public_holiday": 1, **OVERTIME_RATES}).insert(ignore_permissions=True)
+	return OVERTIME_TYPE
+
+
 def ensure_factory_shift():
-	"""The Factory Shift, the first time (with its breaks): edited in Shift Type afterwards."""
-	if not frappe.db.exists("DocType", "Shift Type") or frappe.db.exists("Shift Type", DEFAULT_SHIFT):
+	"""The Factory Shift, the first time (with its breaks), overtime allowed as Factory Overtime: edited in Shift
+	Type afterwards (only a missing overtime type is filled in)."""
+	if not frappe.db.exists("DocType", "Shift Type"):
+		return
+	overtime_type = ensure_overtime()
+	if frappe.db.exists("Shift Type", DEFAULT_SHIFT):
+		if overtime_type and frappe.db.get_value("Shift Type", DEFAULT_SHIFT, "allow_overtime") \
+				and not frappe.db.get_value("Shift Type", DEFAULT_SHIFT, "overtime_type"):
+			frappe.db.set_value("Shift Type", DEFAULT_SHIFT, "overtime_type", overtime_type)
 		return
 	doc = frappe.get_doc({"doctype": "Shift Type", "__newname": DEFAULT_SHIFT, "start_time": FACTORY_SHIFT["start_time"],
-	                      "end_time": FACTORY_SHIFT["end_time"], "allow_overtime": 1})
+	                      "end_time": FACTORY_SHIFT["end_time"], "allow_overtime": 1 if overtime_type else 0,
+	                      "overtime_type": overtime_type})
 	if frappe.get_meta("Shift Type").has_field("fk_breaks"):
 		for name, start, end in FACTORY_SHIFT["breaks"]:
 			doc.append("fk_breaks", {"break_name": name, "start_time": start, "end_time": end})
