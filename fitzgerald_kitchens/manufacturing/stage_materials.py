@@ -74,7 +74,7 @@ def parse_report(materials) -> list[dict]:
 	return out
 
 
-def move_to_floor(task, reported: list[dict] | None = None) -> str | None:
+def move_to_floor(task, reported: list[dict] | None = None, note: str | None = None) -> str | None:
 	"""The stage's material out of stores onto the Factory Floor: what was reported (else what was planned),
 	linked to the task. Returns the Stock Entry, or None when there's nothing to move."""
 	wo = _work_order(task)
@@ -88,7 +88,7 @@ def move_to_floor(task, reported: list[dict] | None = None) -> str | None:
 	entry = frappe.get_doc({
 		"doctype": "Stock Entry", "stock_entry_type": "Material Transfer", "purpose": "Material Transfer", "company": wo.company,
 		"project": wo.project, "fk_task": task.get("name"),
-		"remarks": _("Material used at {0} ({1}), reported when it was completed.").format(_(task.get("type")), task.get("name")),
+		"remarks": note or _("Material used at {0} ({1}), reported when it was completed.").format(_(task.get("type")), task.get("name")),
 		"items": [{"item_code": l["item_code"], "qty": flt(l["qty"]), "s_warehouse": wo.source_warehouse, "t_warehouse": floor} for l in lines],
 	})
 	entry.flags.ignore_permissions = True

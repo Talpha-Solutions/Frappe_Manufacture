@@ -314,15 +314,49 @@ def resume(log: str, employee: str | None = None) -> dict:
 	return clock_on(frappe.db.get_value("Cabinet Assembly Log", log, "label_code"), employee)
 
 
+def _is_cabinet_log(doc) -> bool:
+	return (frappe.db.get_value("Delivery Manifest Line", doc.manifest_line, "category") or "").strip().lower() in CABINET_CATEGORIES
+
+
+@frappe.whitelist()
+def get_cabinet_materials(log: str) -> dict:
+	"""For clocking off: whether it's a cabinet (only cabinets report material), and its unit's Assembly lines
+	(hinges, plates, legs, handles) to fill in, each at 0."""
+	_check_access()
+	doc = _get_log(log)
+	if not _is_cabinet_log(doc):
+		return {"is_cabinet": False, "lines": []}
+	from fitzgerald_kitchens.manufacturing.stage_materials import planned_lines
+
+	lines = planned_lines(frappe.get_doc("Task", doc.task))
+	return {"is_cabinet": True, "lines": [{"item_code": l["item_code"], "item_name": l["item_name"], "qty": 0, "uom": l["uom"]} for l in lines]}
+
+
+def _take_material(doc, materials) -> str | None:
+	"""The material used on the cabinet, out of stock now (onto the factory floor), recorded on its log."""
+	from fitzgerald_kitchens.manufacturing.kitchen_production import as_system
+	from fitzgerald_kitchens.manufacturing.stage_materials import move_to_floor, parse_report
+
+	used = parse_report(materials)
+	doc.set("materials", [{"item_code": m["item_code"], "qty": m["qty"]} for m in used])
+	if not used:
+		return None
+	task = frappe.get_doc("Task", doc.task)
+	with as_system():
+		return move_to_floor(task, used, note=_("Material used on {0} ({1}) by {2}.").format(doc.label_code, doc.cabinet, doc.employee_name))
+
+
 @frappe.whitelist(methods=["POST"])
-def clock_off(log: str, photo: str | None = None, issue: str | None = None) -> dict:
-	"""The cabinet done: its open session closed, the photo attached and the issue (if any) noted. The unit's last
-	cabinet completes its Assembly task."""
+def clock_off(log: str, photo: str | None = None, issue: str | None = None, materials: str | list | None = None) -> dict:
+	"""The cabinet done: its open session closed, the photo attached, the issue (if any) noted and, for a cabinet,
+	the material used on it taken out of stock. The unit's last piece completes its Assembly task."""
 	_check_access()
 	at = now_datetime()
 	doc = _get_log(log)
 	if doc.status == "Done":
 		frappe.throw(_("Cabinet {0} is already done.").format(frappe.bold(doc.label_code)), title=_("Already done"))
+	if materials is not None and _is_cabinet_log(doc):
+		doc.stock_entry = _take_material(doc, materials)
 	_close_session(doc, at)
 	doc.status = "Done"
 	doc.to_time = at
@@ -439,25 +473,27 @@ def _busy_on_other_cards(employee: str, job_card: str | None, since: datetime) -
 
 
 def time_logs_for_task(task: str) -> list[dict]:
-	"""The Assembly task's cabinet time for its Job Card: [{"employee", "from_time", "to_time"}], one slice per
-	stretch, none overlapping another on the card or the maker's logs on other Job Cards, totalling each
-	maker's working minutes (their sessions merged, breaks and after-shift time left out)."""
+	"""The Assembly task's cabinet time for its Job Card: [{"employee", "from_time", "to_time", "piece"}], one slice
+	per stretch of each cabinet (its label as the piece), none overlapping another on the card or the maker's logs
+	on other Job Cards, totalling each cabinet's working minutes (breaks and after-shift time left out)."""
 	sessions = frappe.db.sql(
-		"""select s.employee, s.from_time, s.to_time from `tabCabinet Assembly Session` s
+		"""select s.employee, s.from_time, s.to_time, l.label_code from `tabCabinet Assembly Session` s
 		join `tabCabinet Assembly Log` l on l.name = s.parent
 		where s.parenttype = 'Cabinet Assembly Log' and l.task = %s and s.from_time is not null and s.to_time is not null""",
 		(task,), as_dict=True)
 	if not sessions:
 		return []
-	by_maker = {}
+	# each cabinet's own stretches (a maker is on one cabinet at a time), so the card shows the time per piece
+	by_piece = {}
 	for s in sessions:
 		start, end = get_datetime(s.from_time).replace(microsecond=0), get_datetime(s.to_time).replace(microsecond=0)
 		if end > start:
-			by_maker.setdefault(s.employee, []).append((start, end))
+			by_piece.setdefault((s.employee, s.label_code), []).append((start, end))
+	by_maker = {employee for employee, _label in by_piece}
 	pieces = []
-	for employee, stretches in by_maker.items():
+	for (employee, label), stretches in by_piece.items():
 		for start, end in _merge(stretches):
-			pieces.extend((employee, s, e) for s, e in _working_parts(start, end))
+			pieces.extend((employee, s, e, label) for s, e in _working_parts(start, end))
 	if not pieces:
 		return []
 	pieces.sort(key=lambda p: (p[1], p[0] or ""))
@@ -469,13 +505,13 @@ def time_logs_for_task(task: str) -> list[dict]:
 		where td.task = %s and ts.docstatus = 1 and td.from_time is not null and td.to_time is not null""", (task,), as_dict=True)]
 	busy = {e: _busy_on_other_cards(e, job_card, since) for e in by_maker if e}
 	logs = []
-	for employee, start, end in pieces:
+	for employee, start, end, label in pieces:
 		blocked = _merge(placed + busy.get(employee, []))
 		left = end - start
 		# its real time, where it's free
 		slots = _free(start, end, blocked)
 		for s, e in slots:
-			logs.append({"employee": employee, "from_time": s, "to_time": e})
+			logs.append({"employee": employee, "from_time": s, "to_time": e, "piece": label})
 			placed.append((s, e))
 			left -= e - s
 		# the rest after the shift, in the first free time
@@ -484,7 +520,7 @@ def time_logs_for_task(task: str) -> list[dict]:
 			for w_start, w_end in _after_shift_windows(start):
 				for s, e in _free(w_start, w_end, blocked):
 					take = min(e - s, left)
-					logs.append({"employee": employee, "from_time": s, "to_time": s + take})
+					logs.append({"employee": employee, "from_time": s, "to_time": s + take, "piece": label})
 					placed.append((s, s + take))
 					left -= take
 					if left <= timedelta(0):

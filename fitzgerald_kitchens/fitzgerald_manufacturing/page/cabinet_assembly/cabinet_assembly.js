@@ -292,9 +292,36 @@ class CabinetAssemblyPage {
 		if (!cab?.name) {
 			return;
 		}
+		// a cabinet reports the material used on it (the unit's Assembly lines, each from 0, and anything added)
+		frappe.call({ method: `${CAB_ASM_API}get_cabinet_materials`, args: { log: cab.name } }).then((r) => {
+			this.clock_off_dialog(cab, r.message || {});
+		});
+	}
+
+	clock_off_dialog(cab, materials) {
+		const material_fields = materials.is_cabinet
+			? [
+					{ fieldtype: "Section Break", label: __("Material used on this cabinet") },
+					{
+						fieldname: "materials",
+						fieldtype: "Table",
+						in_place_edit: true,
+						data: (materials.lines || []).map((l) => ({ ...l })),
+						fields: [
+							{ fieldname: "item_code", fieldtype: "Link", options: "Item", label: __("Item"), in_list_view: 1, reqd: 1, columns: 5,
+								get_query: () => ({ filters: { is_stock_item: 1, disabled: 0 } }) },
+							{ fieldname: "qty", fieldtype: "Float", label: __("Used"), in_list_view: 1, columns: 3 },
+							{ fieldname: "uom", fieldtype: "Data", label: __("Unit"), in_list_view: 1, read_only: 1, columns: 2 },
+						],
+					},
+					{ fieldtype: "Section Break" },
+			  ]
+			: [];
 		const dialog = new frappe.ui.Dialog({
 			title: __("Clock off {0}", [cab.label_code]),
+			size: materials.is_cabinet ? "large" : undefined,
 			fields: [
+				...material_fields,
 				{ fieldtype: "HTML", fieldname: "photo_html" },
 				{ fieldtype: "Check", fieldname: "has_issue", label: __("Flag an issue") },
 				{
@@ -318,7 +345,14 @@ class CabinetAssemblyPage {
 						dialog.hide();
 						this.act(
 							"clock_off",
-							{ log: cab.name, photo: file_url, issue: values.has_issue ? values.issue : "" },
+							{
+								log: cab.name,
+								photo: file_url,
+								issue: values.has_issue ? values.issue : "",
+								...(materials.is_cabinet
+									? { materials: JSON.stringify((values.materials || []).filter((m) => m.item_code && flt(m.qty) > 0).map((m) => ({ item_code: m.item_code, qty: flt(m.qty) }))) }
+									: {}),
+							},
 							(res) => {
 								frappe.show_alert({ message: __("{0} done", [cab.label_code]), indicator: "green" });
 								if (res.assembly_complete) {

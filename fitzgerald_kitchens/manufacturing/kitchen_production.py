@@ -407,7 +407,8 @@ def complete_stage(task):
 		jc.set("time_logs", [])
 		for log in logs:
 			jc.append("time_logs", {"employee": log.get("employee"), "from_time": log["from_time"], "to_time": log["to_time"],
-			                        "time_in_mins": flt(time_diff_in_seconds(log["to_time"], log["from_time"])) / 60, "completed_qty": 0})
+			                        "time_in_mins": flt(time_diff_in_seconds(log["to_time"], log["from_time"])) / 60, "completed_qty": 0,
+			                        "fk_piece": log.get("piece")})
 		if not jc.time_logs:
 			# completed without time booked: a zero-length log carries the completed quantity
 			moment = now_datetime()
@@ -433,8 +434,16 @@ def complete_stage(task):
 		make_unit(jc.work_order)
 
 
+def _scanned(task) -> bool:
+	"""Assembly done by scanning pieces: its material is reported (and taken) cabinet by cabinet."""
+	return frappe.db.get_value("Task", task.get("name") if hasattr(task, "get") else task, "fk_completion") == "Cabinet scans"
+
+
 def _move_stage_materials(task):
 	from fitzgerald_kitchens.manufacturing.stage_materials import move_to_floor
+
+	if _scanned(task):
+		return
 
 	reported = (frappe.flags.fk_stage_materials or {}).get(task.name)
 	frappe.db.savepoint("fk_stage_materials")
@@ -511,6 +520,16 @@ def _face_area(size: str | None) -> float:
 	return dims[-1] * dims[-2] if len(dims) >= 2 else 0.0
 
 
+def _hardware_by_item(project: str, item_of_label: dict) -> dict:
+	"""{piece Item: value of the material its cabinets' makers reported using on them}."""
+	out = {}
+	for log in frappe.get_all("Cabinet Assembly Log", filters={"project": project, "stock_entry": ["is", "set"]}, fields=["label_code", "stock_entry"]):
+		item = item_of_label.get(log.label_code)
+		if item:
+			out[item] = out.get(item, 0) + flt(frappe.db.get_value("Stock Entry", log.stock_entry, "total_outgoing_value"))
+	return out
+
+
 def split_into_pieces(work_order: str, made) -> str | None:
 	"""The unit's Fitted Kitchen repacked into its pieces (the Delivery Manifest lines with their own Item: cabinets,
 	fillers, panels...), each valued by its share of the board (its size: a cabinet's box, a panel's face) in the
@@ -532,12 +551,18 @@ def split_into_pieces(work_order: str, made) -> str | None:
 	for l in lines:
 		by_item[l.item] = by_item.get(l.item, 0) + 1
 		areas[l.item] = areas.get(l.item, 0) + (_face_area(l.size) or 1)
+	# the hardware each cabinet used (its clock-off report) stays with it; the rest (the board) is shared by size
+	own = _hardware_by_item(wo.project, {l.label_code: l.item for l in frappe.get_all(
+		"Delivery Manifest Line", filters={"parent": manifest, "parenttype": "Delivery Manifest", "item": ["is", "set"]}, fields=["label_code", "item"])})
+	if sum(own.values()) > value:
+		own = {}
+	shared = value - sum(own.values())
 	total_area = sum(areas.values())
 	items = list(by_item)
 	rows, given = [], 0.0
 	for i, code in enumerate(items):
 		# the last piece takes what rounding leaves, so the pieces add up to the kitchen exactly
-		amount = flt(value * areas[code] / total_area, 2) if i < len(items) - 1 else flt(value - given, 2)
+		amount = flt(shared * areas[code] / total_area + own.get(code, 0), 2) if i < len(items) - 1 else flt(value - given, 2)
 		given += amount
 		rows.append({"item_code": code, "qty": by_item[code], "t_warehouse": fg.t_warehouse, "is_finished_item": 1,
 		             "set_basic_rate_manually": 1, "basic_rate": flt(amount / by_item[code], 6)})
@@ -567,12 +592,18 @@ def _use_what_was_moved(entry, work_order: str):
 	from fitzgerald_kitchens.manufacturing.stage_materials import moved_for
 
 	moved = moved_for(work_order)
-	if not moved:
+	assembly = frappe.db.get_value("Task", {"fk_job_card": ["in", frappe.get_all("Job Card", filters={"work_order": work_order, "operation": STAGES[-1]},
+	                                                                            pluck="name") or [""]]}, "name")
+	scanned = bool(assembly and _scanned(assembly))
+	if not moved and not scanned:
 		return
 	stages_moved = set(frappe.db.sql_list(
 		"""select distinct t.type from `tabStock Entry` se join `tabTask` t on t.name = se.fk_task
 		join `tabJob Card` jc on jc.name = t.fk_job_card
 		where se.docstatus = 1 and se.purpose = 'Material Transfer' and jc.work_order = %s""", work_order))
+	if scanned:
+		# reported cabinet by cabinet: only what was reported is used, nothing planned is added at the end
+		stages_moved.add(STAGES[-1])
 	operation_of = dict(frappe.get_all("Work Order Item", filters={"parent": work_order, "parenttype": "Work Order"},
 	                                   fields=["item_code", "operation"], as_list=True))
 	# what it makes (the unit, any scrap or by-product: rows with no source) stays, and a stage's lines that

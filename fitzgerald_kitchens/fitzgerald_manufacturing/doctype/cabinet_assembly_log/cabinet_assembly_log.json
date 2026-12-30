@@ -28,7 +28,10 @@
   "photo",
   "column_break_finish",
   "has_issue",
-  "issue"
+  "issue",
+  "section_materials",
+  "materials",
+  "stock_entry"
  ],
  "fields": [
   {
@@ -56,7 +59,7 @@
   {
    "fieldname": "size",
    "fieldtype": "Data",
-   "label": "Size (W × H × D mm)",
+   "label": "Size (W \u00d7 H \u00d7 D mm)",
    "read_only": 1
   },
   {
@@ -192,11 +195,31 @@
    "label": "Issue",
    "depends_on": "has_issue",
    "mandatory_depends_on": "has_issue"
+  },
+  {
+   "fieldname": "section_materials",
+   "fieldtype": "Section Break",
+   "label": "Material Used"
+  },
+  {
+   "fieldname": "materials",
+   "fieldtype": "Table",
+   "label": "Materials",
+   "options": "Cabinet Assembly Material",
+   "read_only": 1
+  },
+  {
+   "fieldname": "stock_entry",
+   "fieldtype": "Link",
+   "label": "Stock Entry",
+   "options": "Stock Entry",
+   "read_only": 1,
+   "description": "The material taken out of stock (onto the factory floor) for this cabinet"
   }
  ],
  "image_field": "photo",
  "links": [],
- "modified": "2026-12-27 03:45:34.459653",
+ "modified": "2026-12-30 04:44:04.091876",
  "modified_by": "Administrator",
  "module": "Fitzgerald Manufacturing",
  "name": "Cabinet Assembly Log",
