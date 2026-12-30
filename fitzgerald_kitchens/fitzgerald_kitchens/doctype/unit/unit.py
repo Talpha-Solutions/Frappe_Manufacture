@@ -295,6 +295,7 @@ def _fitted_unit_production(project: str) -> dict:
 			"material": round(moved.get(stage, {}).get("value", 0), 2), "entries": moved.get(stage, {}).get("entries", []),
 		})
 
+	usage = _usage(project, wo, tasks) if wo else []
 	cost, made = None, None
 	if wo:
 		made = _made_on([wo.name]).get(wo.name)
@@ -315,7 +316,7 @@ def _fitted_unit_production(project: str) -> dict:
 		"project": project, "label": label, "status": _where(by_type, wo, made),
 		"pending_final": final_manifest_pending(project),
 		"work_order": wo.name if wo else None, "work_order_status": wo.status if wo else None, "made_on": made,
-		"stages": stages, "cost": cost, "pieces": pieces,
+		"stages": stages, "cost": cost, "pieces": pieces, "usage": usage,
 		"in_stock": [{"warehouse": r.warehouse, "qty": r.qty} for r in in_stock],
 	}
 
@@ -336,3 +337,34 @@ def _where(by_type: dict, wo, made) -> str:
 		if t and t.status == "Completed":
 			return _("{0} done").format(_(stage))
 	return _("Not started")
+
+
+def _usage(project: str, wo, tasks) -> list[dict]:
+	"""Planned vs used, per stage and item: the Work Order's lines (what its BOM puts on each operation) against
+	what was reported and moved onto the floor for that stage, with the difference in qty and value (at the rate
+	it moved at, else the item's valuation rate). Items used but not planned show with 0 planned."""
+	stage_of = {t.name: t.type for t in tasks}
+	planned = {}
+	for r in frappe.get_all("Work Order Item", filters={"parent": wo.name, "parenttype": "Work Order"},
+	                        fields=["item_code", "item_name", "operation", "required_qty", "stock_uom", "rate"]):
+		k = (r.operation or "", r.item_code)
+		row = planned.setdefault(k, {"stage": r.operation or "", "item_code": r.item_code, "item_name": r.item_name, "uom": r.stock_uom,
+		                             "planned": 0.0, "used": 0.0, "used_value": 0.0, "rate": r.rate or 0})
+		row["planned"] += r.required_qty or 0
+	for d in frappe.db.sql("""select se.fk_task, sed.item_code, sed.item_name, sed.stock_uom, sed.transfer_qty, sed.amount
+		from `tabStock Entry Detail` sed join `tabStock Entry` se on se.name = sed.parent
+		where se.project = %s and se.docstatus = 1 and se.purpose = 'Material Transfer'""", project, as_dict=True):
+		stage = stage_of.get(d.fk_task) or ""
+		k = (stage, d.item_code)
+		row = planned.setdefault(k, {"stage": stage, "item_code": d.item_code, "item_name": d.item_name, "uom": d.stock_uom,
+		                             "planned": 0.0, "used": 0.0, "used_value": 0.0, "rate": 0})
+		row["used"] += d.transfer_qty or 0
+		row["used_value"] += d.amount or 0
+	order = {s: i for i, s in enumerate(PRODUCTION_STAGES)}
+	out = []
+	for row in planned.values():
+		rate = row["used_value"] / row["used"] if row["used"] else (row["rate"] or frappe.db.get_value("Item", row["item_code"], "valuation_rate") or 0)
+		diff = row["used"] - row["planned"]
+		out.append({**row, "difference": round(diff, 3), "difference_value": round(diff * rate, 2),
+		            "pct": round(diff / row["planned"] * 100, 1) if row["planned"] else None})
+	return sorted(out, key=lambda r: (order.get(r["stage"], 99), r["item_code"]))

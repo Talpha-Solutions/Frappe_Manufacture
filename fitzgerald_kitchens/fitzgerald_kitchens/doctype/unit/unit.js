@@ -331,6 +331,29 @@ function render_unit_production(frm) {
 					</div>
 					${!c.labour_cost && c.labour_hours ? `<div class="text-muted small">${__("Labour shows €0 until costing rates are set for the activities or employees.")}</div>` : ""}`
 					: `<div class="text-muted">${__("No Work Order yet: it's made when Programming is completed.")}</div>`;
+				const qty = (v) => String(flt(v, 3));
+				const usage_rows = (u.usage || [])
+					.map((m) => {
+						const colour = m.difference > 0 ? "var(--red-600)" : m.difference < 0 ? "var(--green-600)" : "var(--text-muted)";
+						const sign = m.difference > 0 ? "+" : "";
+						return `<tr>
+							<td>${esc(__(m.stage || ""))}</td>
+							<td>${link("Item", m.item_code, m.item_name || m.item_code)}<div class="text-muted small">${esc(m.item_code)}</div></td>
+							<td class="text-right">${qty(m.planned)} ${esc(m.uom || "")}</td>
+							<td class="text-right">${qty(m.used)}</td>
+							<td class="text-right" style="color:${colour}">${m.difference ? sign + qty(m.difference) : "—"}${m.pct != null && m.difference ? `<div class="small">${sign}${m.pct}%</div>` : !m.planned && m.used ? `<div class="small">${__("not planned")}</div>` : ""}</td>
+							<td class="text-right" style="color:${colour}">${m.difference_value ? sign + money(m.difference_value) : "—"}</td>
+						</tr>`;
+					})
+					.join("");
+				const usage_total = (u.usage || []).reduce((t, m) => t + (m.difference_value || 0), 0);
+				const usage = usage_rows
+					? `<div class="fk-prod-sub">${__("Material: planned vs used")}</div>
+						<table class="fk-prod-table"><thead><tr><th>${__("Stage")}</th><th>${__("Item")}</th><th class="text-right">${__("Planned")}</th><th class="text-right">${__("Used")}</th><th class="text-right">${__("Difference")}</th><th class="text-right">${__("Value")}</th></tr></thead>
+						<tbody>${usage_rows}</tbody>
+						<tfoot><tr><td colspan="5" class="text-right"><b>${__("Net difference")}</b></td><td class="text-right" style="color:${usage_total > 0 ? "var(--red-600)" : "var(--green-600)"}"><b>${usage_total > 0 ? "+" : ""}${money(usage_total)}</b></td></tr></tfoot></table>
+						<div class="text-muted small" style="margin:-6px 0 12px">${__("A stage not done yet shows 0 used. Red: more than planned; green: less.")}</div>`
+					: "";
 				const pieces = u.pieces.length
 					? u.pieces
 							.map((p) => `<div class="fk-prod-piece">${link("Task", p.task, __(p.stage))}<div class="fk-prod-bar"><span style="width:${p.total ? Math.round((p.scanned / p.total) * 100) : 0}%"></span></div><div class="small">${__("{0} of {1} scanned", [p.scanned, p.total])}</div></div>`)
@@ -347,6 +370,7 @@ function render_unit_production(frm) {
 							${u.work_order ? `<span class="small" style="margin-left:6px">${link("Work Order", u.work_order)} · ${esc(__(u.work_order_status))}</span>` : ""}</div>
 					</div>
 					${stage_rows ? `<table class="fk-prod-table"><thead><tr><th>${__("Stage")}</th><th>${__("Status")}</th><th>${__("Who")}</th><th class="text-right">${__("Time")}</th><th>${__("Machine")}</th><th class="text-right">${__("Material")}</th><th>${__("Job Card")}</th></tr></thead><tbody>${stage_rows}</tbody></table>` : ""}
+					${usage}
 					<div class="fk-prod-grid">
 						<div><div class="fk-prod-sub">${__("Cost")}</div>${cost}</div>
 						<div><div class="fk-prod-sub">${__("Pieces")}</div>${pieces || `<div class="text-muted">${__("No pieces yet.")}</div>`}${stock}</div>
